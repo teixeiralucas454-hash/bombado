@@ -1,0 +1,58 @@
+// Persistência local (localStorage). Tudo fica no telemóvel; não há servidor.
+import type { State } from './types';
+
+const KEY = 'bombado.v1';
+
+export const defaultState = (): State => ({
+  v: 1,
+  profile: null,
+  settings: { sound: true, voice: true, vibrate: true, model: 'lite', restSec: 90 },
+  xp: 0,
+  slots: {},
+  bests: {},
+  totals: {},
+  history: [],
+  checkins: [],
+  achievements: {},
+  shields: 1,
+  usedShields: [],
+  titles: [],
+  title: null,
+});
+
+function load(): State {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const s = JSON.parse(raw) as Partial<State>;
+      const d = defaultState();
+      return { ...d, ...s, settings: { ...d.settings, ...s.settings } };
+    }
+  } catch {
+    /* dados corrompidos: começa do zero */
+  }
+  return defaultState();
+}
+
+export const state: State = load();
+
+export function save() {
+  localStorage.setItem(KEY, JSON.stringify(state));
+}
+
+export function resetAll() {
+  localStorage.removeItem(KEY);
+  location.hash = '';
+  location.reload();
+}
+
+export function exportData(): string {
+  return JSON.stringify(state);
+}
+
+export function importData(json: string) {
+  const s = JSON.parse(json) as State;
+  if (s.v !== 1) throw new Error('Formato inválido');
+  localStorage.setItem(KEY, json);
+  location.reload();
+}

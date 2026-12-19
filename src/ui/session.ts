@@ -1,0 +1,354 @@
+// Ecrã de treino com câmara: cada série só avança com repetições verificadas pela pose.
+import { EX } from '../data/exercises';
+import { buildWorkout, type PlannedItem } from '../data/plan';
+import { finishSession, type Summary } from '../game/finish';
+import { fx, speak } from '../game/fx';
+import { comboMult, holdXpPerSec, repXp } from '../game/rewards';
+import { HoldTimer, RepCounter, type Landmark, type Tracker } from '../pose/engine';
+import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
+import { save, state } from '../store';
+import type { SetLog, WorkoutKind } from '../types';
+import { $, app, bind, fmtTime, modal } from './dom';
+import { figureSvg } from './figure';
+
+type Phase = 'loading' | 'intro' | 'countdown' | 'active' | 'rest' | 'done';
+
+const AUTO_END_MS = 4000; // fim automático depois de atingir o alvo e parar
+const GOOD = '#c6ff3d', BAD = '#ff4d4d', IDLE = 'rgba(255,255,255,.55)';
+
+export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void) {
+  const items = buildWorkout(kind, state);
+  const steps = items.flatMap((it) => Array.from({ length: it.sets }, (_, i) => ({ it, set: i + 1 })));
+  const logs: SetLog[] = [];
+  let stepIdx = 0;
+  let phase: Phase = 'loading';
+  let tracker: Tracker | null = null;
+  let xp = 0, combo = 0, bestCombo = 0;
+  let lastRepAt = 0, targetHitAt = 0, holdXpSecs = 0, invalidSince = 0;
+  let flash = 0;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let wake: WakeLockSentinel | null = null;
+
+  app.innerHTML = `
+  <main class="session">
+    <div class="stage"><video id="vid" playsinline muted></video><canvas id="cv"></canvas></div>
+    <header class="hud">
+      <button class="icon" data-action="quit" aria-label="Sair">✕</button>
+      <div class="hud-title"><b id="exName"></b><small id="setInfo"></small></div>
+      <button class="icon" data-action="flip" aria-label="Trocar câmara">⟲</button>
+    </header>
+    <div class="counter"><b id="count">0</b><small id="target"></small></div>
+    <div class="depth"><i id="depth"></i></div>
+    <div class="combo" id="combo"></div>
+    <div class="xp-total"><b id="xp">0</b> XP</div>
+    <div class="hint" id="hint"></div>
+    <div class="demo" id="demo"></div>
+    <div class="floaters" id="floaters"></div>
+    <footer class="controls"><button class="btn" id="endSet" data-action="endSet">Terminar série</button></footer>
+    <div class="panel" id="panel"></div>
+  </main>`;
+
+  const video = $<HTMLVideoElement>('#vid');
+  const canvas = $<HTMLCanvasElement>('#cv');
+  const stage = $('.stage');
+  const el = {
+    exName: $('#exName'), setInfo: $('#setInfo'), count: $('#count'), target: $('#target'),
+    depth: $('#depth'), combo: $('#combo'), xp: $('#xp'), hint: $('#hint'), demo: $('#demo'),
+    floaters: $('#floaters'), panel: $('#panel'), endSet: $('#endSet'),
+  };
+  const setText = (e: HTMLElement, t: string) => {
+    if (e.textContent !== t) e.textContent = t;
+  };
+
+  const showPanel = (html: string) => {
+    el.panel.innerHTML = html;
+    el.panel.classList.add('open');
+  };
+  const hidePanel = () => el.panel.classList.remove('open');
+
+  const cur = () => steps[stepIdx]!;
+
+  function cleanup() {
+    clearInterval(timer);
+    cam?.close();
+    void wake?.release().catch(() => {});
+    document.removeEventListener('visibilitychange', onVis);
+    speechSynthesis?.cancel();
+  }
+  const onVis = async () => {
+    if (document.visibilityState === 'visible' && phase !== 'done') wake = await navigator.wakeLock?.request('screen').catch(() => null);
+  };
+
+  // ---------- arranque: modelo + câmara ----------
+  showPanel(`<div class="loading"><div class="spinner"></div><p>A preparar a visão…</p><small>Na primeira vez descarrega o modelo (~6 MB).</small></div>`);
+  let cam: PoseCamera | null = null;
+  try {
+    const detector = await getLandmarker(state.settings.model);
+    cam = new PoseCamera(video, detector);
+    await cam.open('user');
+  } catch (err) {
+    const denied = err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+    showPanel(`<div class="intro"><h2>${denied ? 'Sem acesso à câmara' : 'Não foi possível iniciar'}</h2>
+      <p>${denied ? 'Autoriza a câmara nas definições do browser para este site e tenta de novo.' : 'Verifica a ligação e se a câmara não está a ser usada por outra app.'}</p>
+      <small class="muted">${String((err as Error)?.message ?? err)}</small>
+      <a class="btn big" href="#/">Voltar</a></div>`);
+    cam?.close();
+    return;
+  }
+  stage.classList.toggle('mirror', cam.facing === 'user');
+  wake = await navigator.wakeLock?.request('screen').catch(() => null);
+  document.addEventListener('visibilitychange', onVis);
+  window.addEventListener('hashchange', cleanup, { once: true });
+
+  cam.start(onFrame);
+  intro();
+
+  // ---------- fases ----------
+  function intro() {
+    phase = 'intro';
+    const { it, set } = cur();
+    const e = EX[it.ex]!;
+    prepareHud(it, set);
+    showPanel(`<div class="intro">
+      <small class="tag">Exercício ${items.indexOf(it) + 1} de ${items.length}</small>
+      <h2>${e.name}</h2>
+      ${figureSvg(e.figure, 'big')}
+      <p class="target">${it.sets} séries × ${it.hold ? fmtTime(it.target) : `${it.target} reps`}</p>
+      <ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul>
+      <p class="cam">📱 ${e.camera}</p>
+      <button class="btn big" data-action="ready">Começar série</button>
+      <button class="link" data-action="skip">Saltar exercício</button>
+    </div>`);
+  }
+
+  function prepareHud(it: PlannedItem, set: number) {
+    const e = EX[it.ex]!;
+    setText(el.exName, e.name);
+    setText(el.setInfo, `Série ${set} de ${it.sets}`);
+    setText(el.target, it.hold ? `/ ${fmtTime(it.target)}` : `/ ${it.target}`);
+    setText(el.count, it.hold ? '0s' : '0');
+    el.demo.innerHTML = figureSvg(e.figure, 'tiny');
+    el.depth.parentElement!.hidden = it.hold;
+    el.endSet.classList.remove('glow');
+    tracker = e.detect.kind === 'hold' ? new HoldTimer(e.detect) : new RepCounter(e.detect);
+    lastRepAt = targetHitAt = holdXpSecs = invalidSince = 0;
+  }
+
+  function countdown() {
+    phase = 'countdown';
+    hidePanel();
+    let n = 3;
+    const tick = () => {
+      if (n === 0) {
+        clearInterval(timer);
+        fx.go();
+        speak('Vai!');
+        showHint('Vai!', 900);
+        phase = 'active';
+        return;
+      }
+      fx.tick();
+      showHint(String(n), 900, 'big');
+      n--;
+    };
+    tick();
+    timer = setInterval(tick, 1000);
+  }
+
+  function endSet() {
+    if (phase !== 'active' || !tracker) return;
+    const { it } = cur();
+    const done = tracker instanceof RepCounter ? tracker.count : Math.floor(tracker.seconds);
+    logs.push({ ex: it.ex, done, target: it.target });
+    fx.setDone();
+    speak(done >= it.target ? 'Série concluída!' : 'Série terminada');
+    stepIdx++;
+    if (stepIdx >= steps.length) return finish();
+    rest(done >= it.target);
+  }
+
+  function rest(hit: boolean) {
+    phase = 'rest';
+    const next = cur();
+    const ne = EX[next.it.ex]!;
+    const sameEx = next.set > 1;
+    let left = next.it.hold || EX[steps[stepIdx - 1]!.it.ex]!.detect.kind === 'hold' ? Math.min(60, state.settings.restSec) : state.settings.restSec;
+    const render = () =>
+      showPanel(`<div class="rest">
+        <small class="tag">${hit ? 'Alvo cumprido 💪' : 'Série registada'}</small>
+        <h2>Descanso</h2>
+        <div class="rest-time">${fmtTime(left)}</div>
+        <div class="row"><button class="btn ghost" data-action="more">+15 s</button><button class="btn" data-action="skipRest">Saltar</button></div>
+        <div class="next">${figureSvg(ne.figure, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : `${next.it.target} reps`}</small></div></div>
+      </div>`);
+    render();
+    const done = () => {
+      clearInterval(timer);
+      if (sameEx) {
+        prepareHud(next.it, next.set);
+        countdown();
+      } else intro();
+    };
+    restCtl = {
+      more: () => {
+        left += 15;
+        render();
+      },
+      skip: done,
+    };
+    timer = setInterval(() => {
+      left--;
+      if (left <= 3 && left > 0) fx.tick();
+      if (left <= 0) return done();
+      const t = el.panel.querySelector('.rest-time');
+      if (t) t.textContent = fmtTime(left);
+    }, 1000);
+  }
+  let restCtl = { more: () => {}, skip: () => {} };
+
+  function finish() {
+    phase = 'done';
+    cleanup();
+    const summary = finishSession(state, kind, items, logs, xp, bestCombo);
+    save();
+    onDone(summary);
+  }
+
+  function skipExercise() {
+    const { it } = cur();
+    while (stepIdx < steps.length && cur().it === it) stepIdx++;
+    if (stepIdx >= steps.length) return finish();
+    intro();
+  }
+
+  // ---------- frames ----------
+  function onFrame(lm: Landmark[] | null, t: number) {
+    if (phase === 'done') return;
+    if (canvas.width !== video.videoWidth && video.videoWidth) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+    }
+    const color = t < flash ? BAD : lm ? GOOD : IDLE;
+    drawSkeleton(canvas, lm, color);
+    stage.classList.toggle('seen', !!lm);
+    if (phase !== 'active' || !tracker) return;
+    const { it } = cur();
+
+    if (tracker instanceof RepCounter) {
+      const f = tracker.update(lm, t);
+      el.depth.style.transform = `scaleY(${f.depth.toFixed(3)})`;
+      if (f.event?.type === 'rep') onRep(it, f.count, t);
+      else if (f.event?.type === 'reject') onReject(f.event.msg, t);
+      else if (f.hint) showHint(f.hint, 400, 'soft');
+      if (targetHitAt && t - lastRepAt > AUTO_END_MS) endSet();
+    } else {
+      const f = tracker.update(lm, t);
+      setText(el.count, fmtTime(f.seconds));
+      stage.classList.toggle('holding', f.valid);
+      if (!f.valid && f.hint) showHint(f.hint, 400, 'soft');
+      while (holdXpSecs + 1 <= f.seconds) {
+        holdXpSecs++;
+        addXp(holdXpPerSec(it.ex), false);
+        if (holdXpSecs % 10 === 0) speak(String(holdXpSecs));
+      }
+      if (f.seconds >= it.target && !targetHitAt) {
+        targetHitAt = t;
+        fx.setDone();
+        speak('Alvo! Aguenta mais se conseguires');
+        el.endSet.classList.add('glow');
+      }
+      invalidSince = f.valid ? 0 : invalidSince || t;
+      if (targetHitAt && invalidSince && t - invalidSince > 1200) endSet();
+    }
+  }
+
+  function onRep(it: PlannedItem, count: number, t: number) {
+    combo++;
+    bestCombo = Math.max(bestCombo, combo);
+    lastRepAt = t;
+    setText(el.count, String(count));
+    el.count.classList.remove('pop');
+    void el.count.offsetWidth;
+    el.count.classList.add('pop');
+    fx.rep(combo);
+    speak(String(count));
+    addXp(repXp(it.ex) * comboMult(combo), true);
+    const m = comboMult(combo);
+    el.combo.innerHTML = combo >= 3 ? `<b>${combo}</b> combo${m > 1 ? ` <i>×${m.toFixed(1)}</i>` : ''}` : '';
+    if (count === it.target) {
+      targetHitAt = t;
+      el.endSet.classList.add('glow');
+      showHint('Alvo! Mais uma para bónus?', 1500);
+    }
+  }
+
+  function onReject(msg: string, t: number) {
+    combo = 0;
+    flash = t + 500;
+    el.combo.innerHTML = '';
+    fx.reject();
+    speak(msg);
+    showHint(`✕ ${msg}`, 1600, 'bad');
+  }
+
+  function addXp(n: number, float: boolean) {
+    xp += n;
+    setText(el.xp, String(Math.round(xp)));
+    if (!float) return;
+    const f = document.createElement('span');
+    f.textContent = `+${Math.round(n)}`;
+    el.floaters.append(f);
+    setTimeout(() => f.remove(), 1000);
+  }
+
+  let hintUntil = 0;
+  function showHint(text: string, ms: number, cls = '') {
+    const now = performance.now();
+    // Mensagens importantes não são tapadas por dicas suaves.
+    if (cls === 'soft' && now < hintUntil) return;
+    hintUntil = cls === 'soft' ? 0 : now + ms;
+    el.hint.className = `hint show ${cls}`;
+    setText(el.hint, text);
+    clearTimeout((showHint as unknown as { t?: number }).t);
+    (showHint as unknown as { t?: number }).t = window.setTimeout(() => (el.hint.className = 'hint'), ms);
+  }
+
+  // ---------- ações ----------
+  bind(app.querySelector('.session')!, {
+    ready: countdown,
+    skip: skipExercise,
+    endSet,
+    more: () => restCtl.more(),
+    skipRest: () => restCtl.skip(),
+    flip: async () => {
+      if (!cam) return;
+      await cam.open(cam.facing === 'user' ? 'environment' : 'user').catch(() => {});
+      stage.classList.toggle('mirror', cam.facing === 'user');
+    },
+    quit: () => {
+      const prev = phase;
+      let leaving = false;
+      const m = modal(`<h2>Sair do treino?</h2>
+        <p>${logs.length ? `Já fizeste ${logs.length} séries. Podes guardar o que fizeste (com menos de 75% das séries não conta como treino completo).` : 'Ainda não fizeste nenhuma série.'}</p>
+        <div class="col">
+          <button class="btn" data-close>Continuar a treinar</button>
+          ${logs.length ? '<button class="btn ghost" id="saveQuit">Guardar e sair</button>' : ''}
+          <button class="btn danger" id="quit">Sair sem guardar</button>
+        </div>`, () => {
+        if (!leaving) phase = prev;
+      });
+      if (phase === 'active') phase = 'intro'; // pausa a contagem enquanto o diálogo está aberto
+      $('#quit', m.el).onclick = () => {
+        leaving = true;
+        m.close();
+        cleanup();
+        location.hash = '#/';
+      };
+      m.el.querySelector<HTMLElement>('#saveQuit')?.addEventListener('click', () => {
+        leaving = true;
+        m.close();
+        finish();
+      });
+    },
+  });
+}

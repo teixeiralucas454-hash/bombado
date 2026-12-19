@@ -1,0 +1,159 @@
+// Tipos partilhados por toda a app.
+
+/** Articulação sem lado; o motor escolhe esquerda/direita conforme a visibilidade. */
+export type Joint = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle';
+export type Triple = readonly [Joint, Joint, Joint];
+
+/** Limites de um ângulo em graus (lt = menor que, gt = maior que). */
+export interface Range {
+  lt?: number;
+  gt?: number;
+}
+
+/**
+ * Como combinar os dois lados do corpo:
+ * best = lado mais visível (câmara de lado), avg = média (câmara de frente),
+ * min = menor ângulo dos dois (exercícios alternados, ex. lunges),
+ * max = maior ângulo dos dois (ex. agachamento búlgaro, perna de trás sempre dobrada).
+ */
+export type SideMode = 'best' | 'avg' | 'min' | 'max';
+
+export interface AngleGuard {
+  kind: 'angle';
+  joints: Triple;
+  range: Range;
+  msg: string;
+}
+/** Queixo (nariz) acima das mãos: confirma elevações completas. */
+export interface ChinGuard {
+  kind: 'chinOverHands';
+  msg: string;
+}
+/** Mãos acima da cabeça: confirma que está pendurado na barra. */
+export interface HangGuard {
+  kind: 'handsOverHead';
+  msg: string;
+}
+/** Orientação do tronco (ombro→anca): distingue deitado de pé. */
+export interface TorsoGuard {
+  kind: 'torso';
+  orient: 'horizontal' | 'vertical';
+  msg: string;
+}
+export type Guard = AngleGuard | ChinGuard | HangGuard | TorsoGuard;
+
+/** Repetição = repouso → pico → repouso, medido num ângulo. */
+export interface RepSpec {
+  kind: 'reps';
+  joints: Triple;
+  side: SideMode;
+  rest: Range;
+  peak: Range;
+  /** Condições extra que têm de se verificar no pico. */
+  peakGuards?: Guard[];
+  /** Condições que têm de se manter durante toda a repetição. */
+  formGuards?: Guard[];
+}
+
+/** Isometria: o tempo só conta enquanto todas as condições se verificam. */
+export interface HoldSpec {
+  kind: 'hold';
+  side: SideMode;
+  guards: Guard[];
+}
+
+export type DetectSpec = RepSpec | HoldSpec;
+
+export type Point = readonly [number, number];
+export type Pose = Record<string, Point>;
+
+export interface Figure {
+  /** 'side' ou 'front': só informativo para o texto de posicionamento. */
+  view: 'side' | 'front';
+  /** Segmentos desenhados como polilinhas; prefixo '~' = membro de trás (mais ténue). */
+  segs: string[];
+  head: string;
+  poses: readonly [Pose, Pose];
+  /** SVG extra (barra, cadeira, chão…) em coordenadas 0..120 x 0..100. */
+  props?: string;
+  /** Pontos onde desenhar halteres. */
+  weights?: string[];
+  /** Duração do ciclo em segundos. */
+  dur?: number;
+}
+
+export type Equipment = 'none' | 'bar' | 'chair' | 'dumbbells';
+
+export interface Exercise {
+  id: string;
+  name: string;
+  muscles: string;
+  equipment: Equipment;
+  /** 1..5, multiplica o XP. */
+  difficulty: number;
+  /** Intervalo de progressão: reps ou segundos. */
+  range: readonly [number, number];
+  cues: string[];
+  camera: string;
+  detect: DetectSpec;
+  figure: Figure;
+}
+
+export type WorkoutKind = 'push' | 'pull' | 'legs';
+
+export interface SetLog {
+  ex: string;
+  done: number;
+  target: number;
+}
+
+export interface SessionLog {
+  date: string; // ISO
+  kind: WorkoutKind;
+  xp: number;
+  reps: number;
+  sets: SetLog[];
+  perfect: boolean;
+  /** Todas as séries feitas (só treinos completos contam para streak e rotação). */
+  complete: boolean;
+  bestCombo: number;
+}
+
+export interface SlotState {
+  idx: number; // posição na escada de progressão
+  target: number;
+}
+
+export interface Profile {
+  name: string;
+  maxPush: number;
+  maxPull: number;
+  days: number[]; // 0 = domingo
+  gymDays: number[];
+  dumbbells: boolean;
+}
+
+export interface Settings {
+  sound: boolean;
+  voice: boolean;
+  vibrate: boolean;
+  model: 'lite' | 'full';
+  restSec: number;
+}
+
+export interface State {
+  v: 1;
+  profile: Profile | null;
+  settings: Settings;
+  xp: number;
+  slots: Record<string, SlotState>;
+  bests: Record<string, number>;
+  totals: Record<string, number>;
+  history: SessionLog[];
+  checkins: string[]; // datas YYYY-MM-DD de ginásio
+  achievements: Record<string, number>;
+  shields: number;
+  usedShields: string[]; // datas protegidas
+  titles: string[];
+  title: string | null;
+}

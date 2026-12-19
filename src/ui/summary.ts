@@ -1,0 +1,92 @@
+// Ecrã de fim de treino: XP a subir, baú para abrir, conquistas e subidas de nível.
+import { EX } from '../data/exercises';
+import { WORKOUTS } from '../data/plan';
+import type { Summary } from '../game/finish';
+import { confetti, fx } from '../game/fx';
+import { levelInfo, rankFor } from '../game/rewards';
+import { $, app, bind, countUp, esc } from './dom';
+import { figureSvg } from './figure';
+
+const RARITY_CLS: Record<string, string> = { comum: 'common', raro: 'rare', 'épico': 'epic', 'lendário': 'legendary' };
+
+export function summaryScreen(s: Summary) {
+  const before = levelInfo(s.xpBefore);
+  const chestXp = s.chest?.xp ?? 0;
+  const achXp = s.achievements.reduce((a, b) => a + b.xp, 0);
+
+  app.innerHTML = `
+  <main class="screen summary">
+    <h1>${s.complete ? (s.perfect ? 'Treino perfeito!' : 'Treino completo!') : 'Treino guardado'}</h1>
+    <p class="muted">${WORKOUTS[s.kind].short} · ${s.reps} reps verificadas${s.streak > 1 ? ` · 🔥 ${s.streak} dias` : ''}</p>
+    <section class="card xpcard">
+      <div class="big-xp">+<b id="xpGain">0</b> XP</div>
+      <ul class="list">
+        <li><span>Repetições e isometrias</span><b>+${s.repXp}</b></li>
+        ${s.bonuses.map((b) => `<li><span>${b.label}</span><b>+${b.xp}</b></li>`).join('')}
+        ${achXp ? `<li><span>Conquistas</span><b>+${achXp}</b></li>` : ''}
+        ${s.chest ? `<li class="chest-line" hidden><span>Baú ${s.chest.rarity}</span><b>+${chestXp}</b></li>` : ''}
+      </ul>
+      <div class="lvl"><span>Nível <b id="lvlNum">${before.level}</b></span><div class="xpbar"><i id="lvlBar" style="width:${before.pct * 100}%"></i></div></div>
+    </section>
+    ${s.chest ? `<section class="chest-wrap"><button class="chest ${RARITY_CLS[s.chest.rarity]}" data-action="open" aria-label="Abrir baú"><span class="lid"></span><span class="box"></span></button><p class="muted">Toca para abrir o baú</p></section>` : ''}
+    ${s.unlocks.map((u) => `<section class="card unlock">${figureSvg(EX[u.to]!.figure, 'tiny')}<div><small>Novo exercício desbloqueado</small><b>${EX[u.to]!.name}</b><small class="muted">Dominaste ${EX[u.from]!.name}</small></div></section>`).join('')}
+    ${s.achievements.length ? `<h3>Conquistas desbloqueadas</h3><section class="badges">${s.achievements.map((a) => `<div class="badge new"><span>${a.icon}</span><small>${a.name}</small><em>+${a.xp} XP</em></div>`).join('')}</section>` : ''}
+    <a class="btn big" href="#/">Continuar</a>
+  </main>`;
+
+  const gain = s.xpAfter - s.xpBefore - chestXp;
+  countUp($('#xpGain'), 0, gain, 1200);
+  fx.setDone();
+  if (s.complete) confetti();
+  animateLevel(s.xpBefore, s.xpAfter - chestXp);
+  if (s.achievements.length || s.unlocks.length) setTimeout(() => fx.unlock(), 1300);
+
+  bind(app, {
+    open: (el) => {
+      if (el.classList.contains('opened') || !s.chest) return;
+      const c = s.chest;
+      el.classList.add('shake');
+      setTimeout(() => {
+        el.classList.remove('shake');
+        el.classList.add('opened');
+        fx.chest(c.rarity);
+        confetti(c.rarity === 'comum' ? 60 : 200);
+        el.parentElement!.querySelector('p')!.innerHTML = `<b class="rarity ${RARITY_CLS[c.rarity]}">${c.rarity.toUpperCase()}</b><br>+${c.xp} XP${c.shield ? '<br>🛡️ Escudo de streak (protege um dia falhado)' : ''}${c.title ? `<br>🏷️ Novo título: <b>${esc(c.title)}</b>` : ''}`;
+        const line = app.querySelector<HTMLElement>('.chest-line');
+        if (line) line.hidden = false;
+        countUp($('#xpGain'), gain, gain + c.xp, 800);
+        animateLevel(s.xpAfter - c.xp, s.xpAfter);
+      }, 900);
+    },
+  });
+
+  // Sobe a barra de nível, com explosão a cada nível novo.
+  function animateLevel(from: number, to: number) {
+    const bar = $('#lvlBar'), num = $('#lvlNum');
+    const t0 = performance.now(), ms = 1400;
+    let shown = levelInfo(from).level;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms);
+      const xp = from + (to - from) * (1 - Math.pow(1 - k, 3));
+      const li = levelInfo(xp);
+      bar.style.width = `${(li.pct * 100).toFixed(1)}%`;
+      if (li.level > shown) {
+        shown = li.level;
+        num.textContent = String(li.level);
+        levelUpBanner(li.level);
+      }
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+}
+
+function levelUpBanner(level: number) {
+  fx.levelUp();
+  confetti(220);
+  const b = document.createElement('div');
+  b.className = 'levelup';
+  b.innerHTML = `<small>SUBISTE DE NÍVEL</small><b>${level}</b><span>${rankFor(level)}</span>`;
+  document.body.append(b);
+  setTimeout(() => b.remove(), 2600);
+}

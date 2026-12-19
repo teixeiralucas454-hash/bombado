@@ -1,0 +1,56 @@
+// Teste ponta a ponta num telemóvel emulado com câmara falsa.
+// Uso: node scripts/e2e.cjs [url] [pasta-de-screenshots]
+const { chromium, devices } = require('playwright');
+
+(async () => {
+  const url = process.argv[2] || 'https://localhost:4173/';
+  const out = process.argv[3] || 'screens';
+  require('fs').mkdirSync(out, { recursive: true });
+  const browser = await chromium.launch({
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  });
+  const ctx = await browser.newContext({ ...devices['Pixel 7'], ignoreHTTPSErrors: true, permissions: ['camera'] });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+  const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
+
+  await page.goto(url);
+  await page.waitForSelector('#ob');
+  await shot('01-onboarding');
+  await page.fill('input[name=name]', 'Lucas');
+  await page.fill('input[name=maxPush]', '15');
+  await page.fill('input[name=maxPull]', '2');
+  await page.click('#ob button');
+  await page.waitForSelector('.hero');
+  await shot('02-home');
+
+  await page.click('[data-action=start]');
+  await page.waitForSelector('[data-action=go]');
+  await shot('03-preview');
+  await page.click('[data-action=go]');
+  await page.waitForSelector('[data-action=ready]', { timeout: 60000 });
+  await shot('04-intro');
+  await page.click('[data-action=ready]');
+  await page.waitForTimeout(4500);
+  await shot('05-active');
+  await page.click('[data-action=endSet]');
+  await page.waitForSelector('.rest-time');
+  await shot('06-rest');
+
+  // Termina o treino a meio para ver o resumo.
+  await page.click('[data-action=quit]');
+  await page.click('#saveQuit');
+  await page.waitForSelector('.summary');
+  await page.waitForTimeout(1500);
+  await shot('07-summary');
+
+  for (const [h, n] of [['#/progress', '08-progress'], ['#/exercises', '09-exercises'], ['#/settings', '10-settings']]) {
+    await page.goto(url + h);
+    await page.waitForTimeout(400);
+    await shot(n);
+  }
+  await browser.close();
+  console.log(errors.length ? errors.join('\n') : 'sem erros');
+})();
