@@ -34,11 +34,11 @@ interface BlockerPlugin {
 }
 
 type Cap = { isNativePlatform?: () => boolean; getPlatform?: () => string };
-export const isNative = () => !!(window as unknown as { Capacitor?: Cap }).Capacitor?.isNativePlatform?.();
+export const isNative = () => !!(globalThis as unknown as { Capacitor?: Cap }).Capacitor?.isNativePlatform?.();
 export const isAndroidApp = () => isNative() && (window as unknown as { Capacitor: Cap }).Capacitor.getPlatform?.() === 'android';
 
 let plugin: Promise<BlockerPlugin> | null = null;
-const mock = (window as unknown as { __bombadoBlockerMock?: BlockerPlugin }).__bombadoBlockerMock; // só nos testes do browser
+const mock = (globalThis as unknown as { __bombadoBlockerMock?: BlockerPlugin }).__bombadoBlockerMock; // só nos testes do browser
 export const blocker = () =>
   (plugin ??= mock ? Promise.resolve(mock) : import('@capacitor/core').then(({ registerPlugin }) => registerPlugin<BlockerPlugin>('Blocker')));
 

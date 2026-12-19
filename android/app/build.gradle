@@ -25,6 +25,9 @@ android {
     buildTypes {
         release {
             minifyEnabled true
+            shrinkResources true
+            // APK pessoal: assinado com a chave de debug deste PC (instalação direta, sem Play Store).
+            signingConfig signingConfigs.debug
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

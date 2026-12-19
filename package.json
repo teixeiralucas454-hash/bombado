@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "android": "npm run build && npx cap sync android && node -e \"require('fs').rmSync('android/app/src/main/assets/public/models/pose_full.task',{force:true})\" && cd android && .\\gradlew.bat assembleRelease"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

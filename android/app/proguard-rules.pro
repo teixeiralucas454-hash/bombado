@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Plugins da Bombado (chamados por reflexão pelo Capacitor e pelo Android)
+-keep class pt.bombado.app.** { *; }
+-keep class com.getcapacitor.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod

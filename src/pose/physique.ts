@@ -3,6 +3,7 @@
 // ombros vs cintura (V-taper), braço e coxa relativos à cintura e inclinações (postura).
 // Não mede massa muscular com precisão: serve para ver tendências e decidir onde pôr mais volume.
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
+import { modelUrl } from './model';
 import type { Landmark } from './engine';
 
 export interface Measures {
@@ -20,7 +21,7 @@ function getImageLandmarker() {
   imageLm ??= (async () => {
     const fileset = await FilesetResolver.forVisionTasks(new URL('mediapipe', document.baseURI).href);
     const opts = (delegate: 'GPU' | 'CPU') => ({
-      baseOptions: { modelAssetPath: new URL('models/pose_full.task', document.baseURI).href, delegate },
+      baseOptions: { modelAssetPath: modelUrl('full'), delegate },
       runningMode: 'IMAGE' as const,
       numPoses: 1,
       outputSegmentationMasks: true,

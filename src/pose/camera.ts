@@ -1,13 +1,14 @@
 // Câmara + MediaPipe Pose Landmarker. Corre tudo no telemóvel (WASM/GPU), nada sai do dispositivo.
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import type { Landmark } from './engine';
+import { modelUrl } from './model';
 
 let cached: { model: string; lm: Promise<PoseLandmarker> } | null = null;
 
 async function create(model: 'lite' | 'full'): Promise<PoseLandmarker> {
   const fileset = await FilesetResolver.forVisionTasks(new URL('mediapipe', document.baseURI).href);
   const opts = (delegate: 'GPU' | 'CPU') => ({
-    baseOptions: { modelAssetPath: new URL(`models/pose_${model}.task`, document.baseURI).href, delegate },
+    baseOptions: { modelAssetPath: modelUrl(model), delegate },
     runningMode: 'VIDEO' as const,
     numPoses: 1,
     minPoseDetectionConfidence: 0.5,
