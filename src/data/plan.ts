@@ -99,7 +99,9 @@ export function buildWorkout(kind: WorkoutKind, s: State): PlannedItem[] {
     .map((d) => {
       const st = s.slots[d.id] ?? { idx: 0, target: EX[d.chain[0]!]!.range[0] };
       const ex = d.chain[Math.min(st.idx, d.chain.length - 1)]!;
-      return { slot: d.id, ex, sets: d.sets, target: st.target, hold: isHold(ex) };
+      // Músculos em foco (avaliação do físico) ganham uma série extra.
+      const extra = s.profile?.focus?.includes(d.id) ? 1 : 0;
+      return { slot: d.id, ex, sets: d.sets + extra, target: st.target, hold: isHold(ex) };
     });
 }
 

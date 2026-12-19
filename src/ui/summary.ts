@@ -3,7 +3,9 @@ import { EX } from '../data/exercises';
 import { WORKOUTS } from '../data/plan';
 import type { Summary } from '../game/finish';
 import { confetti, fx } from '../game/fx';
+import { questLabel, QUEST_XP } from '../game/quests';
 import { levelInfo, rankFor } from '../game/rewards';
+import { gradeOf } from '../pose/engine';
 import { $, app, bind, countUp, esc } from './dom';
 import { figureSvg } from './figure';
 
@@ -18,17 +20,21 @@ export function summaryScreen(s: Summary) {
   <main class="screen summary">
     <h1>${s.complete ? (s.perfect ? 'Treino perfeito!' : 'Treino completo!') : 'Treino guardado'}</h1>
     <p class="muted">${WORKOUTS[s.kind].short} · ${s.reps} reps verificadas${s.streak > 1 ? ` · 🔥 ${s.streak} dias` : ''}</p>
+    ${s.quality !== null ? `<section class="grade-card g${gradeOf(s.quality)}"><b>${gradeOf(s.quality)}</b><div><small>Nota de técnica</small><span>${Math.round(s.quality * 100)}% de qualidade média</span></div></section>` : ''}
     <section class="card xpcard">
       <div class="big-xp">+<b id="xpGain">0</b> XP</div>
       <ul class="list">
         <li><span>Repetições e isometrias</span><b>+${s.repXp}</b></li>
         ${s.bonuses.map((b) => `<li><span>${b.label}</span><b>+${b.xp}</b></li>`).join('')}
+        ${s.quests.length ? `<li><span>Missões (${s.quests.length})</span><b>+${s.quests.length * QUEST_XP}</b></li>` : ''}
+        ${s.dailyChest ? `<li><span>🎁 Baú das missões (${s.dailyChest.rarity})</span><b>+${s.dailyChest.xp}</b></li>` : ''}
         ${achXp ? `<li><span>Conquistas</span><b>+${achXp}</b></li>` : ''}
         ${s.chest ? `<li class="chest-line" hidden><span>Baú ${s.chest.rarity}</span><b>+${chestXp}</b></li>` : ''}
       </ul>
       <div class="lvl"><span>Nível <b id="lvlNum">${before.level}</b></span><div class="xpbar"><i id="lvlBar" style="width:${before.pct * 100}%"></i></div></div>
     </section>
     ${s.chest ? `<section class="chest-wrap"><button class="chest ${RARITY_CLS[s.chest.rarity]}" data-action="open" aria-label="Abrir baú"><span class="lid"></span><span class="box"></span></button><p class="muted">Toca para abrir o baú</p></section>` : ''}
+    ${s.quests.length ? `<h3>Missões cumpridas</h3><section class="card">${s.quests.map((q) => `<div class="quest done"><span>${questLabel(q)}</span><small>✓</small></div>`).join('')}${s.dailyChest ? `<p class="ok">As 3 missões de hoje completas! Baú ${s.dailyChest.rarity}: +${s.dailyChest.xp} XP${s.dailyChest.shield ? ' e 🛡️ escudo' : ''}</p>` : ''}</section>` : ''}
     ${s.unlocks.map((u) => `<section class="card unlock">${figureSvg(EX[u.to]!.figure, 'tiny')}<div><small>Novo exercício desbloqueado</small><b>${EX[u.to]!.name}</b><small class="muted">Dominaste ${EX[u.from]!.name}</small></div></section>`).join('')}
     ${s.achievements.length ? `<h3>Conquistas desbloqueadas</h3><section class="badges">${s.achievements.map((a) => `<div class="badge new"><span>${a.icon}</span><small>${a.name}</small><em>+${a.xp} XP</em></div>`).join('')}</section>` : ''}
     <a class="btn big" href="#/">Continuar</a>

@@ -105,6 +105,9 @@ export interface SetLog {
   ex: string;
   done: number;
   target: number;
+  /** Qualidade média das reps (0..1) e quantas tiveram nota A. */
+  q?: number;
+  a?: number;
 }
 
 export interface SessionLog {
@@ -131,6 +134,11 @@ export interface Profile {
   days: number[]; // 0 = domingo
   gymDays: number[];
   dumbbells: boolean;
+  heightCm?: number;
+  weightKg?: number;
+  age?: number;
+  /** Slots com uma série extra, escolhidos pela avaliação do físico. */
+  focus?: string[];
 }
 
 export interface Settings {
@@ -139,6 +147,45 @@ export interface Settings {
   vibrate: boolean;
   model: 'lite' | 'full';
   restSec: number;
+}
+
+export type QuestKind = 'reps' | 'combo' | 'aReps' | 'hold' | 'complete' | 'perfect' | 'mainReps' | 'active';
+
+export interface Quest {
+  kind: QuestKind;
+  target: number;
+  progress: number;
+  done: boolean;
+}
+
+export interface QuestDay {
+  day: string;
+  list: Quest[];
+  bonus: boolean; // baú diário já recebido
+}
+
+export interface PhysiqueLog {
+  date: string;
+  /** Largura ombros / cintura (silhueta de frente). */
+  vtaper: number;
+  /** Braço e coxa relativos à cintura (null se não deu para medir). */
+  arm: number | null;
+  thigh: number | null;
+  /** Inclinação dos ombros e da anca em graus (postura). */
+  shoulderTilt: number;
+  hipTilt: number;
+  focus: string[];
+  photoId: string;
+  ai?: AiReview;
+}
+
+export interface AiReview {
+  resumo: string;
+  pontos_fortes: string[];
+  a_melhorar: { musculo: string; porque: string }[];
+  foco: string[];
+  postura: string;
+  nutricao: string;
 }
 
 export interface State {
@@ -156,4 +203,7 @@ export interface State {
   usedShields: string[]; // datas protegidas
   titles: string[];
   title: string | null;
+  quests: QuestDay | null;
+  physique: PhysiqueLog[];
+  weights: { date: string; kg: number }[];
 }

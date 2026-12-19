@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@mediapipe/tasks-vision": "^1.5.0"
   },
   "devDependencies": {

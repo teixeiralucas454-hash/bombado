@@ -18,6 +18,9 @@ export const defaultState = (): State => ({
   usedShields: [],
   titles: [],
   title: null,
+  quests: null,
+  physique: [],
+  weights: [],
 });
 
 function load(): State {

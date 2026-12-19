@@ -1,7 +1,10 @@
 // Ecrãs principais: boas-vindas, hoje, pré-treino, progresso, exercícios e definições.
 import { EX, EXERCISES } from '../data/exercises';
 import { buildWorkout, dayKey, initialSlots, isGymDay, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
+import { getApiKey, setApiKey } from '../ai/coach';
 import { gymCheckIn } from '../game/finish';
+import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
+import { GROUPS, recovery } from '../game/recovery';
 import { confetti, fx, primeAudio } from '../game/fx';
 import { ACHIEVEMENTS, levelInfo, rankFor, streak } from '../game/rewards';
 import { exportData, importData, resetAll, save, state } from '../store';
@@ -12,11 +15,12 @@ import { figureSvg } from './figure';
 const DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-const nav = (active: string) => `
+export const nav = (active: string) => `
   <nav class="tabbar">
     ${[
       ['#/', 'Hoje', 'M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z'],
       ['#/progress', 'Progresso', 'M4 20V10h3v10zm6 0V4h3v16zm6 0v-7h3v7z'],
+      ['#/pt', 'PT', 'M12 2a4 4 0 110 8 4 4 0 010-8zm-7 20v-3c0-3.3 3.1-6 7-6s7 2.7 7 6v3h-3v-3h-2v3h-4v-3H8v3z'],
       ['#/exercises', 'Exercícios', 'M2 10h3V7h2v10H5v-3H2zm20 0h-3V7h-2v10h2v-3h3zM8 11h8v2H8z'],
       ['#/settings', 'Definições', 'M12 8a4 4 0 100 8 4 4 0 000-8zm8.9 5.5l2-1.6-2-3.4-2.4.9a8 8 0 00-1.7-1L16.4 6h-4l-.4 2.4a8 8 0 00-1.7 1l-2.4-.9-2 3.4 2 1.6a8 8 0 000 2l-2 1.6 2 3.4 2.4-.9a8 8 0 001.7 1l.4 2.4h4l.4-2.4a8 8 0 001.7-1l2.4.9 2-3.4-2-1.6a8 8 0 000-2z'],
     ]
@@ -74,6 +78,11 @@ export function onboarding() {
       </div>
       <div class="field"><span>Dias de treino em casa</span><div class="chips">${chips('days', days)}</div></div>
       <div class="field"><span>Dias em que às vezes vais ao ginásio</span><div class="chips">${chips('gym', gym)}</div></div>
+      <div class="row3">
+        <label class="field">Altura (cm)<input name="h" type="number" inputmode="numeric" min="120" max="230" value="${p?.heightCm ?? ''}" placeholder="186"></label>
+        <label class="field">Peso (kg)<input name="w" type="number" inputmode="decimal" step="0.1" min="35" max="250" value="${p?.weightKg ?? ''}" placeholder="85"></label>
+        <label class="field">Idade<input name="a" type="number" inputmode="numeric" min="12" max="99" value="${p?.age ?? ''}"></label>
+      </div>
       <label class="toggle"><input type="checkbox" name="dumbbells" ${p?.dumbbells ? 'checked' : ''}><span>Já tenho halteres</span></label>
       <button class="btn big">${p ? 'Guardar' : 'Criar o meu plano'}</button>
     </form>
@@ -90,7 +99,15 @@ export function onboarding() {
       days: nums('days'),
       gymDays: nums('gym'),
       dumbbells: f.get('dumbbells') === 'on',
+      heightCm: Number(f.get('h')) || undefined,
+      weightKg: Number(f.get('w')) || undefined,
+      age: Number(f.get('a')) || undefined,
+      focus: p?.focus ?? [],
     };
+    if (profile.weightKg && profile.weightKg !== p?.weightKg) {
+      const today = dayKey(new Date());
+      state.weights = [...state.weights.filter((x) => x.date !== today), { date: today, kg: profile.weightKg }];
+    }
     if (!profile.days.length) return toast('Escolhe pelo menos um dia de treino');
     const retest = !p || p.maxPush !== profile.maxPush || p.maxPull !== profile.maxPull;
     state.profile = profile;
@@ -156,8 +173,10 @@ export function home() {
   app.innerHTML = `
   <main class="screen">
     ${playerCard()}
-    <section class="week">${week}</section>
+    <section class="weekrow">${weekRing(monday)}<div class="week">${week}</div></section>
     ${hero}
+    ${questsCard()}
+    ${recoveryCard(kind)}
     ${recent ? `<h3>Conquistas recentes</h3><section class="badges">${recent}</section>` : ''}
   </main>${nav('#/')}`;
 
@@ -172,10 +191,52 @@ export function home() {
       if (!r) return;
       fx.setDone();
       confetti(80);
+      if (r.quests.chest) toast(`🎁 Missões do dia completas! Baú ${r.quests.chest.rarity}: +${r.quests.chest.xp} XP`, 4000);
       toast(`+${r.xp} XP · Ginásio registado${r.achievements.map((a) => `<br>${a.icon} ${a.name}`).join('')}`);
       home();
     },
   });
+}
+
+function questsCard() {
+  const qd = ensureQuests(state);
+  save();
+  const all = qd.list.every((q) => q.done);
+  return `<section class="card quests">
+    <div class="qhead"><b>Missões de hoje</b><small class="muted">${all ? (qd.bonus ? 'Baú recebido 🎁' : '') : `+${QUEST_XP} XP cada · as 3 dão um baú`}</small></div>
+    ${qd.list
+      .map(
+        (q) => `<div class="quest ${q.done ? 'done' : ''}"><span>${questLabel(q)}</span>
+          <div class="qbar"><i style="width:${((q.progress / q.target) * 100).toFixed(0)}%"></i></div>
+          <small>${q.done ? '✓' : `${q.progress}/${q.target}`}</small></div>`,
+      )
+      .join('')}
+  </section>`;
+}
+
+/** Anel semanal (ideia dos anéis do Apple Fitness): treinos feitos vs planeados. */
+function weekRing(monday: Date) {
+  const p = state.profile!;
+  const from = monday.getTime();
+  const done =
+    state.history.filter((h) => h.complete && new Date(h.date).getTime() >= from).length +
+    state.checkins.filter((c) => new Date(c + 'T12:00').getTime() >= from).length;
+  const goal = Math.max(1, p.days.length);
+  const pct = Math.min(1, done / goal);
+  const C = 2 * Math.PI * 22;
+  return `<div class="ring ${pct >= 1 ? 'full' : ''}" title="Treinos desta semana">
+    <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="22" class="track"/><circle cx="26" cy="26" r="22" class="prog" stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}"/></svg>
+    <b>${done}/${goal}</b></div>`;
+}
+
+function recoveryCard(next: WorkoutKind) {
+  const r = recovery(state);
+  if (!state.history.some((h) => h.complete)) return '';
+  return `<h3>Recuperação muscular</h3><section class="card recovery">${r
+    .map(
+      (g) => `<div class="rec ${g.kind === next ? 'next' : ''}"><span>${g.group}</span><div class="qbar"><i class="${g.pct >= 1 ? 'ok' : g.pct > 0.5 ? 'mid' : 'low'}" style="width:${(g.pct * 100).toFixed(0)}%"></i></div><small>${g.pct >= 1 ? 'Pronto' : `${Math.round(g.pct * 100)}%`}</small></div>`,
+    )
+    .join('')}<small class="muted">O treino de hoje (${GROUPS[next].join(', ')}) está destacado.</small></section>`;
 }
 
 // ---------------------------------------------------------------- pré-treino
@@ -260,6 +321,25 @@ export function progressScreen() {
   });
 }
 
+/** Escadas de progressão como árvore de skills (ideia das apps de calistenia tipo Thenx). */
+function skillPaths() {
+  return Object.values(WORKOUTS)
+    .flatMap((w) => w.slots.filter((d) => d.chain.length > 1))
+    .map((d) => {
+      const st = state.slots[d.id] ?? { idx: 0, target: 0 };
+      const cur = EX[d.chain[st.idx]!]!;
+      const pct = Math.min(1, st.target / cur.range[1]);
+      return `<section class="card path">${d.chain
+        .map((id, i) => {
+          const e = EX[id]!;
+          const cls = i < st.idx ? 'got' : i === st.idx ? 'cur' : 'lock';
+          return `<div class="node ${cls}">${figureSvg(e.figure, 'tiny')}<small>${e.name}</small>${i === st.idx && d.chain[i + 1] ? `<div class="qbar"><i style="width:${(pct * 100).toFixed(0)}%"></i></div><em>${st.target}/${e.range[1]} para desbloquear</em>` : i < st.idx ? '<em>✓ dominado</em>' : i > st.idx ? '<em>🔒</em>' : '<em>nível máximo</em>'}</div>`;
+        })
+        .join('<span class="arrow">›</span>')}</section>`;
+    })
+    .join('');
+}
+
 // ---------------------------------------------------------------- biblioteca
 export function exercisesScreen() {
   const groups: [string, string[]][] = [
@@ -271,6 +351,8 @@ export function exercisesScreen() {
   app.innerHTML = `
   <main class="screen">
     <h1>Exercícios</h1>
+    <h3>Caminhos de progressão</h3>
+    ${skillPaths()}
     ${groups
       .map(
         ([g, ids]) => `<h3>${g}</h3>${ids
@@ -308,6 +390,12 @@ export function settingsScreen() {
       </label>
     </section>
     <section class="card form">
+      <label class="field">Chave da API do Claude (opcional, para o PT com IA)
+        <input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-..." value="${getApiKey() ? '••••••••' : ''}">
+      </label>
+      <p class="muted small">Fica só neste telemóvel. Cria-a em platform.claude.com (paga por uso: cada análise custa poucos cêntimos). Só é usada quando pedes a análise por IA, e aí a foto é enviada à Anthropic.</p>
+    </section>
+    <section class="card form">
       <button class="btn ghost" data-action="profile">Editar perfil, dias e halteres</button>
       <button class="btn ghost" data-action="export">Exportar progresso</button>
       <button class="btn ghost" data-action="import">Importar progresso</button>
@@ -323,6 +411,12 @@ export function settingsScreen() {
       save();
     };
   }
+  const keyInput = $<HTMLInputElement>('#apiKey');
+  keyInput.onchange = () => {
+    if (keyInput.value.includes('•')) return;
+    setApiKey(keyInput.value);
+    toast(keyInput.value ? 'Chave guardada' : 'Chave removida');
+  };
   bind(app, {
     profile: () => (location.hash = '#/start'),
     export: async () => {

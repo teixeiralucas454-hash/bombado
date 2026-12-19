@@ -23,6 +23,8 @@ function route() {
       return onboarding();
     case 'progress':
       return progressScreen();
+    case 'pt':
+      return void import('./ui/pt').then(({ ptScreen }) => ptScreen());
     case 'exercises':
       return exercisesScreen();
     case 'settings':

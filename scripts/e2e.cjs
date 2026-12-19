@@ -22,6 +22,9 @@ const { chromium, devices } = require('playwright');
   await page.fill('input[name=name]', 'Lucas');
   await page.fill('input[name=maxPush]', '15');
   await page.fill('input[name=maxPull]', '2');
+  await page.fill('input[name=h]', '186');
+  await page.fill('input[name=w]', '85');
+  await page.fill('input[name=a]', '25');
   await page.click('#ob button');
   await page.waitForSelector('.hero');
   await shot('02-home');
@@ -46,7 +49,13 @@ const { chromium, devices } = require('playwright');
   await page.waitForTimeout(1500);
   await shot('07-summary');
 
-  for (const [h, n] of [['#/progress', '08-progress'], ['#/exercises', '09-exercises'], ['#/settings', '10-settings']]) {
+  // PT: foto sem pessoa deve dar erro claro.
+  await page.goto(url + '#/pt');
+  await page.waitForSelector('#photo', { state: 'attached' });
+  await page.setInputFiles('#photo', require('path').join(__dirname, '../public/icon-512.png'));
+  await page.waitForSelector('#result .bad, #result .mrow', { timeout: 60000 });
+  await shot('11-pt');
+  for (const [h, n] of [['#/', '02b-home-after'], ['#/progress', '08-progress'], ['#/exercises', '09-exercises'], ['#/settings', '10-settings']]) {
     await page.goto(url + h);
     await page.waitForTimeout(400);
     await shot(n);

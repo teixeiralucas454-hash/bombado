@@ -4,7 +4,7 @@ import { buildWorkout, type PlannedItem } from '../data/plan';
 import { finishSession, type Summary } from '../game/finish';
 import { fx, speak } from '../game/fx';
 import { comboMult, holdXpPerSec, repXp } from '../game/rewards';
-import { HoldTimer, RepCounter, type Landmark, type Tracker } from '../pose/engine';
+import { HoldTimer, RepCounter, type Grade, type Landmark, type Tracker } from '../pose/engine';
 import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
 import { save, state } from '../store';
 import type { SetLog, WorkoutKind } from '../types';
@@ -14,6 +14,9 @@ import { figureSvg } from './figure';
 type Phase = 'loading' | 'intro' | 'countdown' | 'active' | 'rest' | 'done';
 
 const AUTO_END_MS = 4000; // fim automático depois de atingir o alvo e parar
+const GRADE_TEXT: Record<Grade, string> = { A: 'A · Perfeita', B: 'B · Boa', C: 'C · No limite' };
+const GRADE_MULT: Record<Grade, number> = { A: 1.25, B: 1, C: 0.75 };
+let gradeT = 0;
 const GOOD = '#c6ff3d', BAD = '#ff4d4d', IDLE = 'rgba(255,255,255,.55)';
 
 export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void) {
@@ -24,6 +27,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   let phase: Phase = 'loading';
   let tracker: Tracker | null = null;
   let xp = 0, combo = 0, bestCombo = 0;
+  let setQ = 0, setA = 0, prShown = false;
   let lastRepAt = 0, targetHitAt = 0, holdXpSecs = 0, invalidSince = 0;
   let flash = 0;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -40,6 +44,8 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     <div class="counter"><b id="count">0</b><small id="target"></small></div>
     <div class="depth"><i id="depth"></i></div>
     <div class="combo" id="combo"></div>
+    <div class="lastrun" id="ghost"></div>
+    <div class="grade" id="grade"></div>
     <div class="xp-total"><b id="xp">0</b> XP</div>
     <div class="hint" id="hint"></div>
     <div class="demo" id="demo"></div>
@@ -54,7 +60,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   const el = {
     exName: $('#exName'), setInfo: $('#setInfo'), count: $('#count'), target: $('#target'),
     depth: $('#depth'), combo: $('#combo'), xp: $('#xp'), hint: $('#hint'), demo: $('#demo'),
-    floaters: $('#floaters'), panel: $('#panel'), endSet: $('#endSet'),
+    floaters: $('#floaters'), ghost: $('#ghost'), grade: $('#grade'), panel: $('#panel'), endSet: $('#endSet'),
   };
   const setText = (e: HTMLElement, t: string) => {
     if (e.textContent !== t) e.textContent = t;
@@ -132,6 +138,32 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     el.endSet.classList.remove('glow');
     tracker = e.detect.kind === 'hold' ? new HoldTimer(e.detect) : new RepCounter(e.detect);
     lastRepAt = targetHitAt = holdXpSecs = invalidSince = 0;
+    setQ = setA = 0;
+    prShown = false;
+    // "Última vez": o teu próprio fantasma a bater (mecânica de Strava/jogos de corrida).
+    const prev = lastTime(it.ex, set);
+    const best = state.bests[it.ex];
+    el.ghost.innerHTML = prev !== null
+      ? `Última vez <b>${it.hold ? fmtTime(prev) : prev}</b>${best ? ` · Recorde <b>${it.hold ? fmtTime(best) : best}</b>` : ''}`
+      : best ? `Recorde <b>${it.hold ? fmtTime(best) : best}</b>` : '';
+  }
+
+  /** Resultado da mesma série no último treino com este exercício. */
+  function lastTime(ex: string, set: number): number | null {
+    for (let i = state.history.length - 1; i >= 0; i--) {
+      const sets = state.history[i]!.sets.filter((l) => l.ex === ex);
+      if (sets.length) return sets[set - 1]?.done ?? sets[sets.length - 1]!.done;
+    }
+    return null;
+  }
+
+  function checkRecord(it: PlannedItem, value: number) {
+    const best = state.bests[it.ex] ?? 0;
+    if (prShown || best === 0 || value <= best) return;
+    prShown = true;
+    fx.unlock();
+    speak('Novo recorde!');
+    showHint('🏆 Novo recorde!', 1800, 'gold');
   }
 
   function countdown() {
@@ -159,7 +191,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     if (phase !== 'active' || !tracker) return;
     const { it } = cur();
     const done = tracker instanceof RepCounter ? tracker.count : Math.floor(tracker.seconds);
-    logs.push({ ex: it.ex, done, target: it.target });
+    logs.push(tracker instanceof RepCounter && done ? { ex: it.ex, done, target: it.target, q: setQ / done, a: setA } : { ex: it.ex, done, target: it.target });
     fx.setDone();
     speak(done >= it.target ? 'Série concluída!' : 'Série terminada');
     stepIdx++;
@@ -237,13 +269,14 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     if (tracker instanceof RepCounter) {
       const f = tracker.update(lm, t);
       el.depth.style.transform = `scaleY(${f.depth.toFixed(3)})`;
-      if (f.event?.type === 'rep') onRep(it, f.count, t);
+      if (f.event?.type === 'rep') onRep(it, f.count, f.event.grade, f.event.quality, t);
       else if (f.event?.type === 'reject') onReject(f.event.msg, t);
       else if (f.hint) showHint(f.hint, 400, 'soft');
       if (targetHitAt && t - lastRepAt > AUTO_END_MS) endSet();
     } else {
       const f = tracker.update(lm, t);
       setText(el.count, fmtTime(f.seconds));
+      checkRecord(it, Math.floor(f.seconds));
       stage.classList.toggle('holding', f.valid);
       if (!f.valid && f.hint) showHint(f.hint, 400, 'soft');
       while (holdXpSecs + 1 <= f.seconds) {
@@ -262,7 +295,13 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     }
   }
 
-  function onRep(it: PlannedItem, count: number, t: number) {
+  function onRep(it: PlannedItem, count: number, grade: Grade, quality: number, t: number) {
+    setQ += quality;
+    if (grade === 'A') setA++;
+    el.grade.className = `grade show g${grade}`;
+    el.grade.textContent = GRADE_TEXT[grade];
+    clearTimeout(gradeT);
+    gradeT = window.setTimeout(() => (el.grade.className = 'grade'), 700);
     combo++;
     bestCombo = Math.max(bestCombo, combo);
     lastRepAt = t;
@@ -272,7 +311,8 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     el.count.classList.add('pop');
     fx.rep(combo);
     speak(String(count));
-    addXp(repXp(it.ex) * comboMult(combo), true);
+    addXp(repXp(it.ex) * comboMult(combo) * GRADE_MULT[grade], true);
+    checkRecord(it, count);
     const m = comboMult(combo);
     el.combo.innerHTML = combo >= 3 ? `<b>${combo}</b> combo${m > 1 ? ` <i>×${m.toFixed(1)}</i>` : ''}` : '';
     if (count === it.target) {

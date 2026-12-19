@@ -91,9 +91,13 @@ function failing(lm: Landmark[], guards: Guard[] | undefined, mode: SideMode): G
 }
 
 export type RepEvent =
-  | { type: 'rep'; count: number }
+  | { type: 'rep'; count: number; grade: Grade; quality: number }
   | { type: 'reject'; msg: string }
   | null;
+
+/** Nota de uma repetição: A = perfeita, B = boa, C = válida mas no limite. */
+export type Grade = 'A' | 'B' | 'C';
+export const gradeOf = (q: number): Grade => (q >= 0.85 ? 'A' : q >= 0.7 ? 'B' : 'C');
 
 export interface RepFrame {
   visible: boolean;
@@ -112,6 +116,7 @@ const MIN_REP_MS = 450;
 const MAX_REP_MS = 12000;
 const LOST_MS = 1500;
 const MAX_FORM_FAIL = 0.3;
+const SLOW_REP_MS = 1100; // abaixo disto a rep perde pontos de controlo
 
 /** Conta repetições: só conta repouso → pico (com condições válidas) → repouso. */
 export class RepCounter {
@@ -126,6 +131,7 @@ export class RepCounter {
   private formFails = 0;
   private formMsg: string | null = null;
   private maxDepth = 0;
+  private rawMax = 0;
   private readonly restEdge: number;
   private readonly peakEdge: number;
 
@@ -160,6 +166,7 @@ export class RepCounter {
       case 'moving': {
         this.frames++;
         this.maxDepth = Math.max(this.maxDepth, this.depthOf(a));
+        this.rawMax = Math.max(this.rawMax, this.rawDepth(a));
         const bad = failing(lm, s.formGuards, s.side);
         if (bad) {
           this.formFails++;
@@ -192,6 +199,7 @@ export class RepCounter {
     this.formFails = 0;
     this.formMsg = null;
     this.maxDepth = 0;
+    this.rawMax = 0;
   }
 
   private finishRep(t: number): RepEvent {
@@ -203,11 +211,27 @@ export class RepCounter {
     if (this.frames > 0 && this.formFails / this.frames > MAX_FORM_FAIL)
       return { type: 'reject', msg: this.formMsg ?? 'Técnica inválida' };
     if (t - this.t0 < MIN_REP_MS) return { type: 'reject', msg: 'Demasiado rápido' };
-    return { type: 'rep', count: ++this.count };
+    return { type: 'rep', count: ++this.count, ...this.score(t - this.t0) };
+  }
+
+  /**
+   * Qualidade 0..1: amplitude além do mínimo exigido, técnica mantida e controlo (não despachar).
+   * Inspirado nas notas por rep das apps de treino com câmara.
+   */
+  private score(ms: number) {
+    const depth = Math.min(1, 0.7 + Math.max(0, this.rawMax - 1) * 1.5);
+    const form = this.frames ? 1 - this.formFails / this.frames : 1;
+    const tempo = ms >= SLOW_REP_MS ? 1 : 0.85 + (0.15 * (ms - MIN_REP_MS)) / (SLOW_REP_MS - MIN_REP_MS);
+    const quality = Math.max(0, Math.min(1, depth * (0.6 + 0.4 * form) * tempo));
+    return { quality, grade: gradeOf(quality) };
+  }
+
+  private rawDepth(a: number) {
+    return (a - this.restEdge) / (this.peakEdge - this.restEdge);
   }
 
   private depthOf(a: number) {
-    return Math.max(0, Math.min(1, (a - this.restEdge) / (this.peakEdge - this.restEdge)));
+    return Math.max(0, Math.min(1, this.rawDepth(a)));
   }
 
   private frame(visible: boolean, hint: string | null, event: RepEvent): RepFrame {
