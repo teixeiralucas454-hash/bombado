@@ -47,7 +47,8 @@ export function claimBoss(s: State, now = new Date()): Chest | null {
   if (!b.dead || b.claimed) return null;
   s.bossClaimed.push(b.week);
   let c = rollChest(s.titles);
-  for (let i = 0; i < 5 && c.rarity === 'comum'; i++) c = rollChest(s.titles);
+  // Garantido raro ou melhor: um comum passa a raro.
+  if (c.rarity === 'comum') c = { ...c, rarity: 'raro', xp: 100 + Math.round(Math.random() * 100) };
   s.xp += c.xp;
   if (c.shield) s.shields++;
   if (c.title) s.titles.push(c.title);
