@@ -22,6 +22,12 @@ export const defaultState = (): State => ({
   physique: [],
   weights: [],
   backupAt: null,
+  habits: {},
+  bossClaimed: [],
+  screenSpent: 0,
+  screenUntil: null,
+  updatedAt: null,
+  league: null,
 });
 
 function load(): State {
@@ -40,8 +46,21 @@ function load(): State {
 
 export const state: State = load();
 
-export function save() {
+const listeners: (() => void)[] = [];
+/** Avisa quem precisa (ex.: sincronização na nuvem) sempre que o estado é gravado. */
+export const onSave = (cb: () => void) => void listeners.push(cb);
+
+export function save(touch = true) {
+  if (touch) state.updatedAt = new Date().toISOString();
   localStorage.setItem(KEY, JSON.stringify(state));
+  for (const cb of listeners) cb();
+}
+
+/** Substitui o estado em memória (ex.: progresso vindo da nuvem) sem recarregar a página. */
+export function replaceState(next: State) {
+  const d = defaultState();
+  Object.assign(state, d, next, { settings: { ...d.settings, ...next.settings } });
+  save(false);
 }
 
 export function resetAll() {

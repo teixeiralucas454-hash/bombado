@@ -2,15 +2,18 @@
 import { EX, EXERCISES } from '../data/exercises';
 import { buildWorkout, dayKey, initialSlots, isGymDay, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
 import { getApiKey, setApiKey } from '../ai/coach';
-import { gymCheckIn } from '../game/finish';
+import { dayStatus, gymCheckIn, logDay, MANUAL_XP, unlogDay, type DayLog } from '../game/finish';
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
 import { GROUPS, recovery } from '../game/recovery';
 import { confetti, fx, primeAudio } from '../game/fx';
-import { ACHIEVEMENTS, levelInfo, rankFor, streak } from '../game/rewards';
+import { ACHIEVEMENTS, BONUS, levelInfo, rankFor, streak } from '../game/rewards';
 import { exportData, importData, resetAll, save, state } from '../store';
 import type { Profile, WorkoutKind } from '../types';
 import { $, $$, app, bind, esc, fmtTime, modal, toast } from './dom';
 import { figureSvg } from './figure';
+import { avatarSvg } from './avatar';
+import { cloudEnabled } from '../cloud/config';
+import { bossCard, cardActions, habitsCard, payBoss, screenCard } from './cards';
 import { barChart, lineChart } from './charts';
 import { bestSetTrend, weeklyReps } from '../game/stats';
 import { canPromptInstall, isInstalled, isIOS, promptInstall, reminderIcs, shareFile } from './pwa';
@@ -40,7 +43,7 @@ function playerCard() {
   const st = streak(state);
   return `
   <header class="player">
-    <div class="avatar">${esc(p.name.slice(0, 1).toUpperCase())}<span class="lv">${lv.level}</span></div>
+    <div class="avatar" title="O teu boneco fica mais musculado a cada nível">${avatarSvg(lv.level)}<span class="lv">${lv.level}</span></div>
     <div class="who">
       <b>${esc(p.name)}</b>
       <small>${esc(state.title ?? rankFor(lv.level))}</small>
@@ -67,6 +70,7 @@ export function onboarding() {
   <main class="screen onboard">
     <h1 class="brand">BOMBADO<span>.</span></h1>
     <p class="lead">Treino em casa que só conta o que fazes mesmo. A câmara verifica cada repetição.</p>
+    ${!p && cloudEnabled() ? '<a class="btn ghost" href="#/login">☁️ Já tenho conta: recuperar progresso</a>' : ''}
     <form id="ob">
       <label class="field">Como te chamas?<input name="name" required maxlength="20" value="${esc(p?.name ?? '')}" autocomplete="given-name"></label>
       <div class="field">
@@ -142,7 +146,8 @@ export function home() {
     const g = state.checkins.includes(k);
     const shield = state.usedShields.includes(k);
     const cls = done ? 'd-done' : g ? 'd-gym' : shield ? 'd-shield' : isTrainingDay(p, d) ? 'd-plan' : 'd-off';
-    return `<div class="day ${cls} ${k === key ? 'today' : ''}"><small>${DAYS[d.getDay()]![0]}</small><i>${done ? '✓' : g ? '🏋️' : shield ? '🛡️' : d.getDate()}</i></div>`;
+    const tag = d <= today ? `button data-action="day" data-k="${k}"` : 'div';
+    return `<${tag} class="day ${cls} ${k === key ? 'today' : ''}"><small>${DAYS[d.getDay()]![0]}</small><i>${done ? '✓' : g ? '🏋️' : shield ? '🛡️' : d.getDate()}</i></${tag.split(' ')[0]}>`;
   }).join('');
 
   let hero: string;
@@ -173,12 +178,17 @@ export function home() {
     .map((a) => `<div class="badge"><span>${a!.icon}</span><small>${a!.name}</small></div>`)
     .join('');
 
+  payBoss();
   app.innerHTML = `
   <main class="screen">
     ${playerCard()}
     <section class="weekrow">${weekRing(monday)}<div class="week">${week}</div></section>
+    <p class="week-hint">Treinaste fora da app ou noutro dia? Toca no dia para registar.</p>
     ${hero}
+    ${bossCard()}
     ${questsCard()}
+    ${habitsCard()}
+    ${screenCard()}
     ${recoveryCard(kind)}
     ${backupCard()}
     ${recent ? `<h3>Conquistas recentes</h3><section class="badges">${recent}</section>` : ''}
@@ -200,6 +210,47 @@ export function home() {
       home();
     },
     backup: () => void backup().then(home),
+    day: (el) => dayModal(el.dataset.k!),
+    ...cardActions(home),
+  });
+}
+
+/** Registar o que se fez num dia da semana (treino fora do plano, ginásio, ou engano). */
+function dayModal(k: string) {
+  const [y, mo, d] = k.split('-').map(Number) as [number, number, number];
+  const date = new Date(y, mo - 1, d);
+  const st = dayStatus(state, k);
+  const label = date.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
+  const kinds = (['push', 'pull', 'legs'] as const).map((w) => `<button class="btn ghost" data-log="${w}" ${st.manual || st.camera ? 'disabled' : ''}>🏠 ${WORKOUTS[w].short} em casa (+${MANUAL_XP} XP)</button>`).join('');
+  const m = modal(`<h2 class="cap">${label}</h2>
+    ${st.camera ? '<p class="ok">✓ Treino com câmara feito neste dia</p>' : ''}
+    ${st.manual ? `<p class="ok">✓ ${WORKOUTS[st.manual.kind].short} registado à mão · <button class="link inline" data-undo="manual">desfazer</button></p>` : ''}
+    ${st.gym ? '<p class="ok">✓ Ginásio registado · <button class="link inline" data-undo="gym">desfazer</button></p>' : ''}
+    <p class="muted small">O que fizeste neste dia? Conta para a streak e a rotação avança. Treinos sem câmara dão menos XP porque não são verificados.</p>
+    <div class="stack">
+      <button class="btn" data-log="gym" ${st.gym ? 'disabled' : ''}>🏋️ Fui ao ginásio (+${BONUS.gym} XP)</button>
+      ${kinds}
+      <button class="btn ghost" data-close>Fechar</button>
+    </div>`);
+  m.el.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-log],[data-undo]');
+    if (!b || b.disabled) return;
+    if (b.dataset.undo) {
+      unlogDay(state, k, b.dataset.undo as 'gym' | 'manual');
+      save();
+      toast('Registo removido');
+    } else {
+      const r = logDay(state, date, b.dataset.log as DayLog);
+      save();
+      if (r) {
+        fx.setDone();
+        confetti(60);
+        toast(`+${r.xp} XP · registado${r.refunded ? '<br>🛡️ Escudo devolvido' : ''}${r.achievements.map((a) => `<br>${a.icon} ${a.name}`).join('')}`, 3500);
+        if (r.quests?.chest) toast(`🎁 Missões do dia completas! Baú ${r.quests.chest.rarity}: +${r.quests.chest.xp} XP`, 4000);
+      }
+    }
+    m.close();
+    home();
   });
 }
 
@@ -326,6 +377,7 @@ export function progressScreen() {
       <div><b>${reps}</b><small>Reps verificadas</small></div>
       <div><b>${streak(state)}</b><small>Streak</small></div>
     </section>
+    ${cloudEnabled() ? '<section class="card form" id="league"><b>🏆 Liga dos amigos</b><p class="muted small">A carregar…</p></section>' : ''}
     <h3>Reps verificadas por semana</h3>
     <section class="card">${barChart(wk.values, wk.labels, 'repetições')}</section>
     ${trend.length ? `<h3>Melhor série por treino</h3>${trend.map((t) => `<section class="card"><b class="chart-t">${WORKOUTS[t.k].short}</b>${lineChart(t.v, ' reps')}</section>`).join('')}` : ''}
@@ -339,6 +391,8 @@ export function progressScreen() {
     <h3>Conquistas ${Object.keys(state.achievements).length}/${ACHIEVEMENTS.length}</h3>
     <section class="badges grid">${badges}</section>
   </main>${nav('#/progress')}`;
+  const lg = $('#league');
+  if (lg) void import('./account').then((m) => m.leagueCard(lg));
   bind(app, {
     title: (el) => {
       const i = Number(el.dataset.i);
@@ -403,6 +457,7 @@ export function settingsScreen() {
   app.innerHTML = `
   <main class="screen">
     <h1>Definições</h1>
+    ${cloudEnabled() ? '<section class="card form" id="account"><b>☁️ Conta</b><p class="muted small">A carregar…</p></section>' : ''}
     <section class="card form">
       ${tg('sound', 'Sons')}
       ${tg('voice', 'Contagem por voz')}
@@ -451,6 +506,8 @@ export function settingsScreen() {
       save();
     };
   }
+  const acc = $('#account');
+  if (acc) void import('./account').then((m) => m.accountCard(acc));
   const keyInput = $<HTMLInputElement>('#apiKey');
   keyInput.onchange = () => {
     if (keyInput.value.includes('•')) return;
@@ -496,4 +553,17 @@ async function backup() {
   await shareFile(file);
   state.backupAt = new Date().toISOString();
   save();
+}
+
+/** Entrar numa conta num telemóvel novo, antes de criar perfil. */
+export function loginScreen() {
+  app.innerHTML = `<main class="screen"><a href="#/start" class="back">← Voltar</a><h1>Recuperar progresso</h1>
+    <section class="card form" id="account"><p class="muted small">A carregar…</p></section></main>`;
+  void import('./account').then(async (m) => {
+    const sync = await import('../cloud/sync');
+    sync.onStatus(() => {
+      if (sync.status.email && state.profile && location.hash === '#/login') location.hash = '#/';
+    });
+    await m.accountCard($('#account'), 'in');
+  });
 }

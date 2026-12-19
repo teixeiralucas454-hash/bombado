@@ -5,22 +5,27 @@ import { applyShields } from './game/rewards';
 import { save, state } from './store';
 import type { WorkoutKind } from './types';
 import { toast } from './ui/dom';
-import { exercisesScreen, home, onboarding, progressScreen, settingsScreen, workoutPreview } from './ui/screens';
+import { exercisesScreen, home, loginScreen, onboarding, progressScreen, settingsScreen, workoutPreview } from './ui/screens';
 import { initUpdates } from './ui/pwa';
+import { cloudEnabled, hasSession } from './cloud/config';
 import { summaryScreen } from './ui/summary';
 
 initUpdates();
+// Com conta: sincroniza em segundo plano depois do primeiro ecrã aparecer.
+if (cloudEnabled() && hasSession()) setTimeout(() => void import('./cloud/sync').then((c) => c.start()).catch(() => {}), 800);
 
 let lastSummary: Summary | null = null;
 const KINDS: WorkoutKind[] = ['push', 'pull', 'legs'];
 
 function route() {
   const [, page = '', arg] = location.hash.split('/');
-  if (!state.profile && page !== 'start') return void (location.hash = '#/start');
+  if (!state.profile && page !== 'start' && page !== 'login') return void (location.hash = '#/start');
   window.scrollTo(0, 0);
   switch (page) {
     case 'start':
       return onboarding();
+    case 'login':
+      return loginScreen();
     case 'progress':
       return progressScreen();
     case 'pt':

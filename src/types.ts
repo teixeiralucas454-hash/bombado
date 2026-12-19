@@ -120,6 +120,8 @@ export interface SessionLog {
   /** Todas as séries feitas (só treinos completos contam para streak e rotação). */
   complete: boolean;
   bestCombo: number;
+  /** Registado à mão (sem câmara): conta para streak e rotação, não para recordes. */
+  manual?: boolean;
 }
 
 export interface SlotState {
@@ -209,4 +211,16 @@ export interface State {
   physique: PhysiqueLog[];
   weights: { date: string; kg: number }[];
   backupAt: string | null;
+  /** Hábitos cumpridos por dia (YYYY-MM-DD → ids). */
+  habits: Record<string, string[]>;
+  /** Semanas (YYYY-MM-DD da segunda) cujo boss já foi derrotado e pago. */
+  bossClaimed: string[];
+  /** Minutos de ecrã já gastos do banco. */
+  screenSpent: number;
+  /** Fim da pausa de ecrã em curso (ISO). */
+  screenUntil: string | null;
+  /** Última alteração (para a sincronização escolher o mais recente). */
+  updatedAt: string | null;
+  /** Código da liga de amigos. */
+  league: string | null;
 }

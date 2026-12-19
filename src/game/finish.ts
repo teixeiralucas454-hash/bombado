@@ -104,3 +104,60 @@ export function gymCheckIn(s: State, now = new Date()) {
   const achievements = checkAchievements(s);
   return { xp: BONUS.gym, achievements, quests, levelUp: levelInfo(s.xp).level > before };
 }
+
+export const MANUAL_XP = 40;
+export type DayLog = 'gym' | WorkoutKind;
+
+/** O que ficou registado num dia (para o calendário). */
+export function dayStatus(s: State, k: string) {
+  const sessions = s.history.filter((h) => h.complete && h.date.startsWith(k));
+  return { gym: s.checkins.includes(k), camera: sessions.some((h) => !h.manual), manual: sessions.find((h) => h.manual) ?? null };
+}
+
+/**
+ * Regista um treino feito noutro dia (ou hoje sem câmara). Ginásio dá o bónus normal;
+ * treino em casa sem câmara dá menos XP porque não foi verificado. Devolve o escudo se esse dia o tinha gasto.
+ */
+export function logDay(s: State, date: Date, what: DayLog, now = new Date()) {
+  const k = dayKey(date);
+  const st = dayStatus(s, k);
+  if (what === 'gym' ? st.gym : st.manual || st.camera) return null;
+  const before = levelInfo(s.xp).level;
+  let xp: number;
+  if (what === 'gym') {
+    s.checkins.push(k);
+    xp = BONUS.gym;
+  } else {
+    const iso = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12).toISOString();
+    const log = { date: iso, kind: what, xp: MANUAL_XP, reps: 0, sets: [], perfect: false, complete: true, bestCombo: 0, manual: true };
+    // Mantém o histórico por ordem cronológica: a rotação de treinos usa o último.
+    const i = s.history.findIndex((h) => h.date > iso);
+    s.history.splice(i < 0 ? s.history.length : i, 0, log);
+    xp = MANUAL_XP;
+  }
+  s.xp += xp;
+  const sh = s.usedShields.indexOf(k);
+  if (sh >= 0) {
+    s.usedShields.splice(sh, 1);
+    s.shields++;
+  }
+  const quests = dayKey(now) === k ? updateQuests(s, { active: true }, now) : null;
+  const achievements = checkAchievements(s);
+  return { xp, refunded: sh >= 0, quests, achievements, levelUp: levelInfo(s.xp).level > before };
+}
+
+/** Desfaz um registo manual (enganos acontecem). */
+export function unlogDay(s: State, k: string, what: 'gym' | 'manual') {
+  if (what === 'gym') {
+    const i = s.checkins.indexOf(k);
+    if (i < 0) return false;
+    s.checkins.splice(i, 1);
+    s.xp = Math.max(0, s.xp - BONUS.gym);
+  } else {
+    const i = s.history.findIndex((h) => h.manual && h.date.startsWith(k));
+    if (i < 0) return false;
+    s.history.splice(i, 1);
+    s.xp = Math.max(0, s.xp - MANUAL_XP);
+  }
+  return true;
+}

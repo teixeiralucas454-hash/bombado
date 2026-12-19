@@ -37,6 +37,7 @@ export function summaryScreen(s: Summary) {
     ${s.quests.length ? `<h3>Missões cumpridas</h3><section class="card">${s.quests.map((q) => `<div class="quest done"><span>${questLabel(q)}</span><small>✓</small></div>`).join('')}${s.dailyChest ? `<p class="ok">As 3 missões de hoje completas! Baú ${s.dailyChest.rarity}: +${s.dailyChest.xp} XP${s.dailyChest.shield ? ' e 🛡️ escudo' : ''}</p>` : ''}</section>` : ''}
     ${s.unlocks.map((u) => `<section class="card unlock">${figureSvg(EX[u.to]!.figure, 'tiny')}<div><small>Novo exercício desbloqueado</small><b>${EX[u.to]!.name}</b><small class="muted">Dominaste ${EX[u.from]!.name}</small></div></section>`).join('')}
     ${s.achievements.length ? `<h3>Conquistas desbloqueadas</h3><section class="badges">${s.achievements.map((a) => `<div class="badge new"><span>${a.icon}</span><small>${a.name}</small><em>+${a.xp} XP</em></div>`).join('')}</section>` : ''}
+    ${s.reps ? '<button class="btn ghost" data-action="share">📸 Partilhar treino</button>' : ''}
     <a class="btn big" href="#/">Continuar</a>
   </main>`;
 
@@ -48,6 +49,21 @@ export function summaryScreen(s: Summary) {
   if (s.achievements.length || s.unlocks.length) setTimeout(() => fx.unlock(), 1300);
 
   bind(app, {
+    share: () => {
+      const lv = levelInfo(s.xpAfter);
+      void import('./share').then(({ shareCard }) =>
+        shareCard({
+          title: s.perfect ? 'Treino perfeito' : s.complete ? 'Treino completo' : 'Treino feito',
+          sub: `${WORKOUTS[s.kind].short} · ${new Date().toLocaleDateString('pt-PT')}`,
+          xp: s.xpAfter - s.xpBefore,
+          reps: s.reps,
+          streak: s.streak,
+          level: lv.level,
+          rank: `nível · ${rankFor(lv.level)}`,
+          grade: s.quality !== null ? gradeOf(s.quality) : null,
+        }),
+      );
+    },
     open: (el) => {
       if (el.classList.contains('opened') || !s.chest) return;
       const c = s.chest;
