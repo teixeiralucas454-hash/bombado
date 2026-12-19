@@ -11,6 +11,9 @@ import { exportData, importData, resetAll, save, state } from '../store';
 import type { Profile, WorkoutKind } from '../types';
 import { $, $$, app, bind, esc, fmtTime, modal, toast } from './dom';
 import { figureSvg } from './figure';
+import { barChart, lineChart } from './charts';
+import { bestSetTrend, weeklyReps } from '../game/stats';
+import { canPromptInstall, isInstalled, isIOS, promptInstall, reminderIcs, shareFile } from './pwa';
 
 const DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -177,6 +180,7 @@ export function home() {
     ${hero}
     ${questsCard()}
     ${recoveryCard(kind)}
+    ${backupCard()}
     ${recent ? `<h3>Conquistas recentes</h3><section class="badges">${recent}</section>` : ''}
   </main>${nav('#/')}`;
 
@@ -195,7 +199,17 @@ export function home() {
       toast(`+${r.xp} XP · Ginásio registado${r.achievements.map((a) => `<br>${a.icon} ${a.name}`).join('')}`);
       home();
     },
+    backup: () => void backup().then(home),
   });
+}
+
+/** Lembra a cópia de segurança a cada 14 dias, quando já há progresso que valha a pena guardar. */
+function backupCard() {
+  const done = state.history.filter((h) => h.complete).length;
+  const last = state.backupAt ? Date.parse(state.backupAt) : 0;
+  if (done < 3 || Date.now() - last < 14 * 86_400_000) return '';
+  return `<section class="card backup"><div><b>💾 Guarda o teu progresso</b><p class="muted small">Se mudares de telemóvel ou limpares o browser, perdes tudo. Envia uma cópia para ti (WhatsApp, Drive…).</p></div>
+    <button class="btn" data-action="backup">Guardar cópia</button></section>`;
 }
 
 function questsCard() {
@@ -234,7 +248,7 @@ function recoveryCard(next: WorkoutKind) {
   if (!state.history.some((h) => h.complete)) return '';
   return `<h3>Recuperação muscular</h3><section class="card recovery">${r
     .map(
-      (g) => `<div class="rec ${g.kind === next ? 'next' : ''}"><span>${g.group}</span><div class="qbar"><i class="${g.pct >= 1 ? 'ok' : g.pct > 0.5 ? 'mid' : 'low'}" style="width:${(g.pct * 100).toFixed(0)}%"></i></div><small>${g.pct >= 1 ? 'Pronto' : `${Math.round(g.pct * 100)}%`}</small></div>`,
+      (g) => `<div class="rec ${g.kind === next ? 'rec-now' : ''}"><span>${g.group}</span><div class="qbar"><i class="${g.pct >= 1 ? 'ok' : g.pct > 0.5 ? 'mid' : 'low'}" style="width:${(g.pct * 100).toFixed(0)}%"></i></div><small>${g.pct >= 1 ? 'Pronto' : `${Math.round(g.pct * 100)}%`}</small></div>`,
     )
     .join('')}<small class="muted">O treino de hoje (${GROUPS[next].join(', ')}) está destacado.</small></section>`;
 }
@@ -262,9 +276,16 @@ export function workoutPreview(kind: WorkoutKind, onStart: () => void) {
         </article>`;
       })
       .join('')}
-    <button class="btn big sticky" data-action="go">Estou pronto</button>
+    <div class="sticky stack">${
+      state.settings.warmup
+        ? '<button class="btn big" data-action="warm">🔥 Aquecer 2 min e começar</button><button class="btn ghost" data-action="go">Começar sem aquecer</button>'
+        : '<button class="btn big" data-action="go">Estou pronto</button>'
+    }</div>
   </main>`;
-  bind(app, { go: onStart });
+  bind(app, { go: onStart, warm: () => void import('./warmup').then(({ runWarmup }) => runWarmup(kind, onStart)) });
+  // Pré-carrega o modelo de pose enquanto se lê o plano: o treino arranca logo.
+  const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 300));
+  idle(() => void import('../pose/camera').then(({ getLandmarker }) => getLandmarker(state.settings.model)).catch(() => {}));
 }
 
 // ---------------------------------------------------------------- progresso
@@ -292,6 +313,10 @@ export function progressScreen() {
     return `<div class="badge ${got ? '' : 'locked'}" title="${a.desc}"><span>${a.icon}</span><small>${a.name}</small><em>${a.desc}</em></div>`;
   }).join('');
   const titles = [rankFor(lv.level), ...state.titles];
+  const wk = weeklyReps(state.history);
+  const trend = (['push', 'pull', 'legs'] as const)
+    .map((k) => ({ k, v: bestSetTrend(state.history, k) }))
+    .filter((t) => t.v.length);
   app.innerHTML = `
   <main class="screen">
     <h1>Progresso</h1>
@@ -301,6 +326,9 @@ export function progressScreen() {
       <div><b>${reps}</b><small>Reps verificadas</small></div>
       <div><b>${streak(state)}</b><small>Streak</small></div>
     </section>
+    <h3>Reps verificadas por semana</h3>
+    <section class="card">${barChart(wk.values, wk.labels, 'repetições')}</section>
+    ${trend.length ? `<h3>Melhor série por treino</h3>${trend.map((t) => `<section class="card"><b class="chart-t">${WORKOUTS[t.k].short}</b>${lineChart(t.v, ' reps')}</section>`).join('')}` : ''}
     <h3>Últimas 12 semanas</h3>
     <section class="heat">${cells}</section>
     <h3>Título</h3>
@@ -370,7 +398,7 @@ export function exercisesScreen() {
 // ---------------------------------------------------------------- definições
 export function settingsScreen() {
   const s = state.settings;
-  const tg = (k: 'sound' | 'voice' | 'vibrate', label: string) =>
+  const tg = (k: 'sound' | 'voice' | 'vibrate' | 'warmup', label: string) =>
     `<label class="toggle"><input type="checkbox" data-set="${k}" ${s[k] ? 'checked' : ''}><span>${label}</span></label>`;
   app.innerHTML = `
   <main class="screen">
@@ -379,6 +407,7 @@ export function settingsScreen() {
       ${tg('sound', 'Sons')}
       ${tg('voice', 'Contagem por voz')}
       ${tg('vibrate', 'Vibração')}
+      ${tg('warmup', 'Aquecimento guiado antes do treino')}
       <label class="field">Descanso entre séries
         <select data-set="restSec">${[45, 60, 90, 120, 150, 180].map((v) => `<option value="${v}" ${s.restSec === v ? 'selected' : ''}>${v} s</option>`).join('')}</select>
       </label>
@@ -389,6 +418,17 @@ export function settingsScreen() {
         </select>
       </label>
     </section>
+    <section class="card form">
+      <b>Lembretes de treino</b>
+      <label class="field">Hora do lembrete
+        <select data-set="remindHour">${[7, 8, 9, 12, 13, 17, 18, 19, 20, 21, 22].map((h) => `<option value="${h}" ${s.remindHour === h ? 'selected' : ''}>${h}:00</option>`).join('')}</select>
+      </label>
+      <button class="btn ghost" data-action="remind">📅 Adicionar lembretes ao calendário</button>
+      <p class="muted small">Cria um evento semanal com alarme nos teus dias de treino (${(state.profile?.days ?? []).map((d) => DAYS[d]).join(', ') || 'nenhum'}). Funciona mesmo com a app fechada.</p>
+    </section>
+    ${isInstalled() ? '' : `<section class="card form"><b>Instalar a app</b>
+      ${canPromptInstall() ? '<button class="btn" data-action="install">📲 Instalar no ecrã principal</button>' : `<p class="muted small">${isIOS() ? 'No Safari: botão Partilhar e depois "Adicionar ao ecrã principal".' : 'No Chrome: menu ⋮ e depois "Instalar app".'} Fica com ícone, ecrã inteiro e funciona sem internet.</p>`}
+    </section>`}
     <section class="card form">
       <label class="field">Chave da API do Claude (opcional, para o PT com IA)
         <input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-..." value="${getApiKey() ? '••••••••' : ''}">
@@ -407,7 +447,7 @@ export function settingsScreen() {
     el.onchange = () => {
       const k = el.dataset.set as keyof typeof s;
       const v = el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : el.value;
-      (s as unknown as Record<string, unknown>)[k] = k === 'restSec' ? Number(v) : v;
+      (s as unknown as Record<string, unknown>)[k] = k === 'restSec' || k === 'remindHour' ? Number(v) : v;
       save();
     };
   }
@@ -419,16 +459,15 @@ export function settingsScreen() {
   };
   bind(app, {
     profile: () => (location.hash = '#/start'),
-    export: async () => {
-      const data = exportData();
-      const file = new File([data], `bombado-${dayKey(new Date())}.json`, { type: 'application/json' });
-      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] }).catch(() => {});
-      else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(file);
-        a.download = file.name;
-        a.click();
-      }
+    export: () => void backup(),
+    remind: () => {
+      const days = state.profile?.days ?? [];
+      if (!days.length) return toast('Escolhe primeiro os dias de treino no perfil');
+      const ics = reminderIcs(days, s.remindHour, location.href.split('#')[0]!);
+      void shareFile(new File([ics], 'treino-bombado.ics', { type: 'text/calendar' }));
+    },
+    install: async () => {
+      if (await promptInstall()) settingsScreen();
     },
     import: () => {
       const inp = document.createElement('input');
@@ -449,4 +488,12 @@ export function settingsScreen() {
       $('#yes', m.el).onclick = resetAll;
     },
   });
+}
+
+/** Cópia de segurança: partilha o JSON (WhatsApp, Drive, email…) e regista a data. */
+async function backup() {
+  const file = new File([exportData()], `bombado-${dayKey(new Date())}.json`, { type: 'application/json' });
+  await shareFile(file);
+  state.backupAt = new Date().toISOString();
+  save();
 }

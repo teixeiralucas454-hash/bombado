@@ -55,6 +55,29 @@ const { chromium, devices } = require('playwright');
   await page.setInputFiles('#photo', require('path').join(__dirname, '../public/icon-512.png'));
   await page.waitForSelector('#result .bad, #result .mrow', { timeout: 60000 });
   await shot('11-pt');
+
+  // Aquecimento guiado.
+  await page.goto(url + '#/workout/legs');
+  await page.click('[data-action=warm]');
+  await page.waitForSelector('.warmup');
+  await page.waitForTimeout(1200);
+  await shot('12-warmup');
+  await page.goto(url + '#/');
+
+  // Histórico falso para ver gráficos e o lembrete de cópia de segurança.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('bombado.v1'));
+    const kinds = ['push', 'pull', 'legs'];
+    for (let i = 0; i < 18; i++) {
+      const d = new Date(Date.now() - (50 - i * 2.8) * 864e5);
+      const best = 6 + Math.round(i / 2) + (i % 3);
+      s.history.push({ date: d.toISOString(), kind: kinds[i % 3], xp: 200, reps: 30 + i * 3, perfect: false, complete: true, bestCombo: 5,
+        sets: [{ ex: 'pushup', done: best, target: 10 }, { ex: 'plank', done: 40, target: 30 }] });
+    }
+    localStorage.setItem('bombado.v1', JSON.stringify(s));
+  });
+  await page.reload();
+  console.log('history', await page.evaluate(() => JSON.parse(localStorage.getItem('bombado.v1')).history.length));
   for (const [h, n] of [['#/', '02b-home-after'], ['#/progress', '08-progress'], ['#/exercises', '09-exercises'], ['#/settings', '10-settings']]) {
     await page.goto(url + h);
     await page.waitForTimeout(400);

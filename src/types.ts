@@ -147,6 +147,8 @@ export interface Settings {
   vibrate: boolean;
   model: 'lite' | 'full';
   restSec: number;
+  warmup: boolean;
+  remindHour: number;
 }
 
 export type QuestKind = 'reps' | 'combo' | 'aReps' | 'hold' | 'complete' | 'perfect' | 'mainReps' | 'active';
@@ -206,4 +208,5 @@ export interface State {
   quests: QuestDay | null;
   physique: PhysiqueLog[];
   weights: { date: string; kg: number }[];
+  backupAt: string | null;
 }

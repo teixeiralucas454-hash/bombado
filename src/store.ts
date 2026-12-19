@@ -6,7 +6,7 @@ const KEY = 'bombado.v1';
 export const defaultState = (): State => ({
   v: 1,
   profile: null,
-  settings: { sound: true, voice: true, vibrate: true, model: 'lite', restSec: 90 },
+  settings: { sound: true, voice: true, vibrate: true, model: 'lite', restSec: 90, warmup: true, remindHour: 19 },
   xp: 0,
   slots: {},
   bests: {},
@@ -21,6 +21,7 @@ export const defaultState = (): State => ({
   quests: null,
   physique: [],
   weights: [],
+  backupAt: null,
 });
 
 function load(): State {

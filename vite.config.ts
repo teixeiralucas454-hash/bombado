@@ -10,7 +10,7 @@ export default defineConfig({
   plugins: [
     basicSsl(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: ['icon.svg'],
       manifest: {
         name: 'Bombado: treino em casa',

@@ -1,15 +1,15 @@
 // Arranque e router por hash.
 import './styles.css';
-import { registerSW } from 'virtual:pwa-register';
 import type { Summary } from './game/finish';
 import { applyShields } from './game/rewards';
 import { save, state } from './store';
 import type { WorkoutKind } from './types';
 import { toast } from './ui/dom';
 import { exercisesScreen, home, onboarding, progressScreen, settingsScreen, workoutPreview } from './ui/screens';
+import { initUpdates } from './ui/pwa';
 import { summaryScreen } from './ui/summary';
 
-registerSW({ immediate: true });
+initUpdates();
 
 let lastSummary: Summary | null = null;
 const KINDS: WorkoutKind[] = ['push', 'pull', 'legs'];
@@ -57,5 +57,14 @@ if (used.length) {
   setTimeout(() => toast(`🛡️ Usaste ${used.length} escudo${used.length > 1 ? 's' : ''}: a tua streak está salva!`, 4000), 600);
 }
 
-window.addEventListener('hashchange', route);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+window.addEventListener('hashchange', () => {
+  // View Transitions: troca de ecrã com fade nativo (ignorado nos browsers sem suporte).
+  if (!reduce && document.startViewTransition && !location.hash.startsWith('#/session')) {
+    const vt = document.startViewTransition(route);
+    vt.ready.catch(() => {});
+    vt.finished.catch(() => {});
+  }
+  else route();
+});
 route();
