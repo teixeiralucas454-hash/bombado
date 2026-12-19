@@ -45,4 +45,20 @@ final class HomeNetwork {
         String now = ssid(c);
         return now == null || now.equals(homeSsid);
     }
+
+    /**
+     * "Em casa" = Wi-Fi de casa OU horário de casa (fins de semana, feriados e fora do horário de trabalho).
+     * Assim desligar o Wi-Fi não chega para escapar ao bloqueio.
+     */
+    static boolean homeNow(Context c, android.content.SharedPreferences sp) {
+        if (atHome(c, sp.getString(BlockerPrefs.HOME_SSID, null))) return true;
+        if (!sp.getBoolean(BlockerPrefs.SCHED, true)) return false;
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        int dow = cal.get(java.util.Calendar.DAY_OF_WEEK);
+        if (dow == java.util.Calendar.SATURDAY || dow == java.util.Calendar.SUNDAY) return true;
+        String day = String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH) + 1, cal.get(java.util.Calendar.DAY_OF_MONTH));
+        if (("," + sp.getString(BlockerPrefs.HOLIDAYS, "") + ",").contains("," + day + ",")) return true;
+        int h = cal.get(java.util.Calendar.HOUR_OF_DAY);
+        return h >= sp.getInt(BlockerPrefs.FREE_TO, 18) || h < sp.getInt(BlockerPrefs.FREE_FROM, 9);
+    }
 }

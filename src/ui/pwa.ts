@@ -1,6 +1,7 @@
 // Instalação, atualizações seguras e lembretes no calendário.
 import { registerSW } from 'virtual:pwa-register';
 import { toast } from './dom';
+import { isNative } from '../native/blocker';
 export { reminderIcs } from '../game/reminder';
 
 // ---------- atualizações: nunca recarregar a meio de um treino ----------
@@ -60,6 +61,7 @@ export async function promptInstall() {
 }
 
 export async function shareFile(file: File) {
+  if (isNative()) return void (await import('../native/device').then((d) => d.shareNative(file)).catch(() => {}));
   if (navigator.canShare?.({ files: [file] })) {
     await navigator.share({ files: [file] }).catch(() => {});
     return;

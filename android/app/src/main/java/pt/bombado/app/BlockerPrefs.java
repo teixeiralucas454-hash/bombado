@@ -18,6 +18,10 @@ final class BlockerPrefs {
     static final String FREE_TO = "freeTo"; // hora em que chegas a casa (18)
     static final String HOLIDAYS = "holidays"; // "2026-12-25,2027-01-01,..."
     static final String LAST_BLOCKED = "lastBlocked";
+    static final String LAST_SEEN = "lastSeen";
+    static final String LAST_SEEN_AT = "lastSeenAt";
+    static final String CONNECTED_AT = "connectedAt";
+    static final String IG_IDS = "igIds";
     static final String LAST_BLOCKED_AT = "lastBlockedAt";
 
     private BlockerPrefs() {}

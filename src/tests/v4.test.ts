@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { mergeStates } from '../cloud/merge';
-import { weekXp } from '../cloud/league';
 import { bossState, claimBoss, habitStreak, screenBalance, spendScreen, toggleHabit } from '../game/extras';
 import { dayStatus, logDay, unlogDay, MANUAL_XP } from '../game/finish';
 import { nextKind } from '../data/plan';
@@ -84,12 +83,6 @@ describe('sincronização', () => {
     const remote = base();
     remote.xp = 900;
     expect(mergeStates(defaultState(), remote).xp).toBe(900);
-  });
-  it('XP da semana só conta esta semana', () => {
-    const s = base();
-    s.history.push(sess('2026-12-15T18:00:00.000Z', 'push', 10, 150), sess('2026-12-08T18:00:00.000Z', 'push', 10, 999));
-    s.checkins.push('2026-12-19');
-    expect(weekXp(s, new Date(2026, 11, 19, 12))).toBe(210);
   });
 });
 

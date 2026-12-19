@@ -42,7 +42,7 @@ export function screenCard() {
   const bal = screenBalance(state);
   const until = state.screenUntil ? Date.parse(state.screenUntil) : 0;
   const active = until > Date.now();
-  return `<section class="card screenbank">
+  return `${isAndroidApp() ? '<a class="card blk-warn" id="blkwarn" href="#/settings" hidden></a>' : ''}<section class="card screenbank">
     <div><small>📱 Tempo de ecrã ganho</small><b>${bal} min</b>${active ? `<small class="ok">Pausa em curso até ${new Date(until).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</small>` : '<small class="muted">1 rep verificada = 1 min de reels/TikTok</small>'}</div>
     <button class="btn ${bal ? '' : 'ghost'}" data-action="screen">${bal ? 'Usar' : 'Como funciona'}</button>
   </section>`;
@@ -70,7 +70,7 @@ export const cardActions = (rerender: () => void) => ({
       ${isAndroidApp() ? '<a class="btn ghost" href="#/settings" data-close>🔒 Configurar o bloqueio de reels e TikTok</a>' : `<details class="howto"><summary>Bloquear mesmo os reels e o TikTok</summary>
         <p class="small">Uma app web não consegue bloquear outras apps. Para ficar a sério:</p>
         <p class="small"><b>Android:</b> Definições → Bem-estar digital → Temporizadores de apps. Põe Instagram e TikTok a 5 min por dia. Quando quiseres mais, gasta minutos aqui e aumenta o limite à mão.</p>
-        <p class="small"><b>iPhone:</b> Definições → Tempo de ecrã → Limites de apps, com um código que um amigo escolhe.</p>
+        <p class="small"><b>iPhone:</b> Definições → Tempo de ecrã → Limites de apps, com um código que outra pessoa escolhe.</p>
         <p class="small">No Android, a app Bombado (APK) bloqueia mesmo o TikTok e os Reels até treinares.</p>
       </details>`}
       <button class="btn ghost" data-close>Fechar</button>`);

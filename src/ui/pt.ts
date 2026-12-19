@@ -1,11 +1,11 @@
 // Ecrã "PT": dados do corpo, nutrição, avaliação do físico por foto e evolução.
-import { aiReview, FOCUS_SLOTS, getApiKey } from '../ai/coach';
+import { FOCUS_SLOTS } from '../data/focus';
 import { dayKey } from '../data/plan';
 import { analyzePhysique, chooseFocus, loadImage, PhysiqueError, REF, type Measures } from '../pose/physique';
 import { getPhoto, savePhoto } from '../photos';
 import { save, state } from '../store';
-import type { AiReview, PhysiqueLog } from '../types';
-import { $, app, bind, esc, toast } from './dom';
+import type { PhysiqueLog } from '../types';
+import { $, app, bind, toast } from './dom';
 import { nav } from './screens';
 
 const pct = (v: number, r: { avg: number; good: number }) => Math.max(4, Math.min(100, ((v - r.avg * 0.8) / (r.good * 1.15 - r.avg * 0.8)) * 100));
@@ -42,16 +42,6 @@ function bars(m: Pick<PhysiqueLog, 'vtaper' | 'arm' | 'thigh'>) {
     <small class="muted">Traço branco = média · traço verde = atlético. Estimativas pela silhueta: compara sobretudo contigo próprio ao longo do tempo.</small>`;
 }
 
-function aiBlock(r: AiReview) {
-  return `<div class="ai">
-    <p>${esc(r.resumo)}</p>
-    ${r.pontos_fortes.length ? `<b>Pontos fortes</b><ul>${r.pontos_fortes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-    ${r.a_melhorar.length ? `<b>A melhorar</b><ul>${r.a_melhorar.map((x) => `<li><b>${esc(x.musculo)}</b>: ${esc(x.porque)}</li>`).join('')}</ul>` : ''}
-    <b>Postura</b><p>${esc(r.postura)}</p>
-    <b>Nutrição</b><p>${esc(r.nutricao)}</p>
-  </div>`;
-}
-
 export function ptScreen() {
   const p = state.profile!;
   const last = state.physique[state.physique.length - 1];
@@ -84,7 +74,6 @@ export function ptScreen() {
       ${first && first !== last ? `<div class="compare"><figure><img data-photo="${first.photoId}" alt=""><figcaption>${first.date.slice(0, 10)}</figcaption></figure><figure><img data-photo="${last.photoId}" alt=""><figcaption>${last.date.slice(0, 10)}</figcaption></figure></div>
         <p class="delta">V-taper ${fmt(first.vtaper)} → <b>${fmt(last.vtaper)}</b> · Braço ${fmt(first.arm)} → <b>${fmt(last.arm)}</b> · Coxa ${fmt(first.thigh)} → <b>${fmt(last.thigh)}</b></p>` : `<img class="single" data-photo="${last.photoId}" alt="">`}
       ${bars(last)}
-      ${last.ai ? aiBlock(last.ai) : ''}
       <small class="muted">${state.physique.length} avaliações. Repete de 2 em 2 ou 4 em 4 semanas, mesma luz e posição.</small>
     </section>` : ''}
   </main>${nav('#/pt')}`;
@@ -146,45 +135,17 @@ async function runAnalysis(file: File) {
   await savePhoto(log.photoId, m.preview);
   state.physique.push(log);
   save();
-  const hasKey = !!getApiKey();
   out.innerHTML = `
     <img class="single" src="${m.preview}" alt="Foto com medidas">
     ${bars(m)}
     ${posture.length ? `<p class="warn">⚠️ Postura: ${posture.join(', ')}. Pode ser da foto; se se repetir, trabalha cada lado em separado (lunges, búlgaro) e não compenses.</p>` : '<p class="ok">✓ Ombros e anca nivelados.</p>'}
     <div class="rec-focus">${focus.map((f) => `<div><b>🎯 ${f.label}</b><small>${f.why}</small></div>`).join('')}</div>
     <button class="btn" id="apply">Aplicar foco ao plano (+1 série)</button>
-    ${hasKey ? '<button class="btn ghost" id="ai">🤖 Análise detalhada por IA (envia a foto ao Claude)</button>' : '<p class="muted small">Queres uma análise detalhada por IA? Põe a tua chave da API do Claude nas Definições.</p>'}
-    <div id="aiOut"></div>`;
+`;
   $('#apply', out).onclick = () => {
     state.profile!.focus = [...new Set(log.focus)];
     save();
     toast('🎯 Plano ajustado');
     ptScreen();
   };
-  const aiBtn = out.querySelector<HTMLButtonElement>('#ai');
-  if (aiBtn)
-    aiBtn.onclick = async () => {
-      aiBtn.disabled = true;
-      aiBtn.textContent = 'A analisar com IA… (pode demorar ~30 s)';
-      const measures = `ombros/cintura ${fmt(m.vtaper)}, braço/cintura ${fmt(m.arm)}, coxa/cintura ${fmt(m.thigh)}, inclinação ombros ${m.shoulderTilt.toFixed(1)}°`;
-      try {
-        // Envia a foto original (sem as linhas desenhadas).
-        const clean = await loadImage(file);
-        const review = await aiReview(state, clean.toDataURL('image/jpeg', 0.85), measures);
-        log.ai = review;
-        save();
-        $('#aiOut', out).innerHTML = `${aiBlock(review)}${review.foco.length ? `<button class="btn" id="applyAi">Aplicar foco da IA: ${review.foco.map((f) => FOCUS_SLOTS[f]).join(', ')}</button>` : ''}`;
-        out.querySelector<HTMLButtonElement>('#applyAi')?.addEventListener('click', () => {
-          state.profile!.focus = review.foco;
-          save();
-          toast('🎯 Plano ajustado pela IA');
-          ptScreen();
-        });
-        aiBtn.remove();
-      } catch (err) {
-        aiBtn.disabled = false;
-        aiBtn.textContent = '🤖 Tentar de novo';
-        toast(esc((err as Error).message), 4000);
-      }
-    };
 }

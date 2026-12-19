@@ -37,6 +37,11 @@ export function unlockScreen(what: string) {
 
 const hours = (sel: number) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === sel ? 'selected' : ''}>${h}h</option>`).join('');
 
+const ago = (t: number) => {
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} dias`;
+};
+
 const tick = (on: boolean) => (on ? '<span class="ok">✓</span>' : '<span class="todo">○</span>');
 
 /** Cartão das Definições para ligar e afinar o bloqueio. */
@@ -71,7 +76,18 @@ export async function blockerCard(el: HTMLElement) {
             <option value="off" ${s.instagram === 'off' ? 'selected' : ''}>Não bloquear</option></select></label>
           <label class="toggle"><input type="checkbox" data-c="shorts" ${s.shorts ? 'checked' : ''}> Shorts do YouTube</label></div></div>
       </div>
-      <button class="btn ${s.enabled ? 'ghost' : ''}" data-b="toggle" ${ready ? '' : 'disabled'}>${s.enabled ? 'Desligar bloqueio' : 'Ligar bloqueio'}</button>`;
+      <button class="btn ${s.enabled ? 'ghost' : ''}" data-b="toggle" ${ready ? '' : 'disabled'}>${s.enabled ? 'Desligar bloqueio' : 'Ligar bloqueio'}</button>
+      <details class="diag"><summary>Diagnóstico (manda print se algo falhar)</summary>
+        <ul class="small">
+          <li>Acesso de acessibilidade: ${s.service ? '✓ dado' : '✗ falta (passo 1)'}${s.connectedAt ? ` · serviço arrancou ${ago(s.connectedAt)}` : ''}</li>
+          <li>Bloqueio: ${s.enabled ? '✓ ligado' : '✗ desligado'}</li>
+          <li>Agora conta como casa: ${s.where === 'always' ? 'sempre' : s.homeNow ? '✓ sim' : '✗ não'} · Wi-Fi: ${s.onWifi ? esc(s.ssid ?? 'nome escondido') : 'não'}</li>
+          <li>Minutos livres: ${s.unlockUntil > Date.now() ? `até às ${hhmm(s.unlockUntil)}` : 'nenhum, está a bloquear'}</li>
+          <li>Última app vista: ${s.lastSeen ? `${esc(s.lastSeen)} ${ago(s.lastSeenAt)}` : 'nenhuma (abre o TikTok ou o Instagram e volta aqui)'}</li>
+          <li>Último bloqueio: ${s.lastBlockedAt ? ago(s.lastBlockedAt) : 'nenhum'}</li>
+          ${s.igIds ? `<li>Ecrãs do Instagram: <code>${esc(s.igIds.slice(0, 300))}</code></li>` : ''}
+        </ul>
+      </details>`;
   };
   const set = async (c: BlockerConfig) => draw(await b.configure(c));
   el.addEventListener('click', async (e) => {

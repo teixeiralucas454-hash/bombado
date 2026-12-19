@@ -1,5 +1,4 @@
-// Fotos do físico guardadas só no telemóvel (IndexedDB). Nunca saem do dispositivo
-// a não ser que o utilizador peça explicitamente a análise por IA.
+// Fotos do físico guardadas só no telemóvel (IndexedDB). Nunca saem do dispositivo.
 const DB = 'bombado-photos';
 const STORE = 'photos';
 

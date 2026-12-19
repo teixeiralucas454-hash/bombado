@@ -84,9 +84,23 @@ small { font-size: 12px; }
 .figure { width: 100%; height: 140px; display: block; }
 .figure.tiny { width: 56px; height: 46px; flex: none; }
 .figure.big { height: 200px; margin: 8px 0; }
-.figure .limb { fill: none; stroke: var(--acc); stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
-.figure .limb.far { stroke: #6f8a2e; }
-.figure .head { fill: var(--acc); }
+.figure { --skin: var(--acc); --skin-far: #5f7a22; --hot: #ff7a3d; }
+.figure line { stroke-linecap: round; fill: none; }
+.figure .ol line { stroke: #07090c; }
+.figure .ol .torso-ol { fill: #07090c; stroke: #07090c; stroke-width: 2.6; stroke-linejoin: round; }
+.figure .near { stroke: var(--skin); }
+.figure .far { stroke: var(--skin-far); }
+.figure .hot { stroke: var(--hot); }
+.figure .shine { stroke: #fff; opacity: 0.22; }
+.figure .torso { fill: var(--skin); stroke: var(--skin); stroke-width: 3; stroke-linejoin: round; }
+.figure .torso.hot { fill: var(--hot); stroke: var(--hot); }
+.figure .joint.hot { fill: var(--hot); stroke: #07090c; stroke-width: 1.2; }
+.figure .hand { fill: var(--skin); stroke: #07090c; stroke-width: 1.2; }
+.figure .hand.far { fill: var(--skin-far); }
+.figure .head { fill: var(--skin); stroke: #07090c; stroke-width: 1.6; }
+.figure .hot { animation: hotpulse 1.6s ease-in-out infinite; }
+@keyframes hotpulse { 50% { opacity: 0.75; } }
+@media (prefers-reduced-motion: reduce) { .figure .hot { animation: none; } }
 .figure .weight { fill: var(--gold); stroke: #0008; stroke-width: 1; }
 .figure .floor { stroke: var(--line); stroke-width: 1.5; }
 .figure .prop rect { fill: #4b5563; }
@@ -417,3 +431,5 @@ img[data-photo]:not([src]) { visibility: hidden; }
 #blocker select { width: 100%; }
 #blocker select.mini { width: auto; display: inline-block; padding: 2px 6px; }
 .comeback { background: color-mix(in srgb, var(--gold) 14%, transparent); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+#blocker .diag { margin-top: 12px; } #blocker .diag ul { padding-left: 18px; color: var(--muted); } #blocker .diag code { word-break: break-all; font-size: 11px; }
+.blk-warn { display: block; border: 1px solid var(--gold); color: var(--text); text-decoration: none; font-size: 14px; } .blk-warn[hidden] { display: none; }

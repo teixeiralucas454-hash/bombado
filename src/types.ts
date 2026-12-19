@@ -184,16 +184,6 @@ export interface PhysiqueLog {
   hipTilt: number;
   focus: string[];
   photoId: string;
-  ai?: AiReview;
-}
-
-export interface AiReview {
-  resumo: string;
-  pontos_fortes: string[];
-  a_melhorar: { musculo: string; porque: string }[];
-  foco: string[];
-  postura: string;
-  nutricao: string;
 }
 
 export interface State {
@@ -225,6 +215,4 @@ export interface State {
   screenUntil: string | null;
   /** Última alteração (para a sincronização escolher o mais recente). */
   updatedAt: string | null;
-  /** Código da liga de amigos. */
-  league: string | null;
 }

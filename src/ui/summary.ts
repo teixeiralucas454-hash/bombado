@@ -7,7 +7,7 @@ import { questLabel, QUEST_XP } from '../game/quests';
 import { levelInfo, rankFor } from '../game/rewards';
 import { gradeOf } from '../pose/engine';
 import { $, app, bind, countUp, esc } from './dom';
-import { figureSvg } from './figure';
+import { exFigure } from './figure';
 
 const RARITY_CLS: Record<string, string> = { comum: 'common', raro: 'rare', 'épico': 'epic', 'lendário': 'legendary' };
 
@@ -35,7 +35,7 @@ export function summaryScreen(s: Summary) {
     </section>
     ${s.chest ? `<section class="chest-wrap"><button class="chest ${RARITY_CLS[s.chest.rarity]}" data-action="open" aria-label="Abrir baú"><span class="lid"></span><span class="box"></span></button><p class="muted">Toca para abrir o baú</p></section>` : ''}
     ${s.quests.length ? `<h3>Missões cumpridas</h3><section class="card">${s.quests.map((q) => `<div class="quest done"><span>${questLabel(q)}</span><small>✓</small></div>`).join('')}${s.dailyChest ? `<p class="ok">As 3 missões de hoje completas! Baú ${s.dailyChest.rarity}: +${s.dailyChest.xp} XP${s.dailyChest.shield ? ' e 🛡️ escudo' : ''}</p>` : ''}</section>` : ''}
-    ${s.unlocks.map((u) => `<section class="card unlock">${figureSvg(EX[u.to]!.figure, 'tiny')}<div><small>Novo exercício desbloqueado</small><b>${EX[u.to]!.name}</b><small class="muted">Dominaste ${EX[u.from]!.name}</small></div></section>`).join('')}
+    ${s.unlocks.map((u) => `<section class="card unlock">${exFigure(EX[u.to]!, 'tiny')}<div><small>Novo exercício desbloqueado</small><b>${EX[u.to]!.name}</b><small class="muted">Dominaste ${EX[u.from]!.name}</small></div></section>`).join('')}
     ${s.achievements.length ? `<h3>Conquistas desbloqueadas</h3><section class="badges">${s.achievements.map((a) => `<div class="badge new"><span>${a.icon}</span><small>${a.name}</small><em>+${a.xp} XP</em></div>`).join('')}</section>` : ''}
     ${s.reps ? '<button class="btn ghost" data-action="share">📸 Partilhar treino</button>' : ''}
     <a class="btn big" href="#/">Continuar</a>

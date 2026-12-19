@@ -3,7 +3,7 @@ import { EX } from '../data/exercises';
 import { fx, primeAudio, speak } from '../game/fx';
 import type { WorkoutKind } from '../types';
 import { $, app, bind } from './dom';
-import { figureSvg } from './figure';
+import { exFigure } from './figure';
 
 interface Move { name: string; cue: string; fig?: string; icon?: string }
 
@@ -49,7 +49,7 @@ export function runWarmup(kind: WorkoutKind, onDone: () => void) {
     <main class="screen warmup">
       <div class="wu-top"><span>Aquecimento ${i + 1}/${moves.length}</span><button class="link" data-action="skipAll">Saltar aquecimento</button></div>
       <div class="wu-steps">${moves.map((_, k) => `<i class="${k < i ? 'done' : k === i ? 'now' : ''}"></i>`).join('')}</div>
-      <div class="wu-fig">${ex ? figureSvg(ex.figure) : `<span class="wu-icon">${m.icon}</span>`}</div>
+      <div class="wu-fig">${ex ? exFigure(ex) : `<span class="wu-icon">${m.icon}</span>`}</div>
       <h1>${m.name}</h1>
       <p class="muted">${m.cue}</p>
       <div class="wu-ring" style="--p:${left / SEC}"><b id="wuLeft">${left}</b></div>

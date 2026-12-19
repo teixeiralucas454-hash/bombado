@@ -9,7 +9,8 @@ import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
 import { save, state } from '../store';
 import type { SetLog, WorkoutKind } from '../types';
 import { $, app, bind, fmtTime, modal } from './dom';
-import { figureSvg } from './figure';
+import { exFigure } from './figure';
+import { isNative } from '../native/blocker';
 
 type Phase = 'loading' | 'intro' | 'countdown' | 'active' | 'rest' | 'done';
 
@@ -95,7 +96,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   } catch (err) {
     const denied = err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
     showPanel(`<div class="intro"><h2>${denied ? 'Sem acesso à câmara' : 'Não foi possível iniciar'}</h2>
-      <p>${denied ? 'Autoriza a câmara nas definições do browser para este site e tenta de novo.' : 'Verifica a ligação e se a câmara não está a ser usada por outra app.'}</p>
+      <p>${denied ? (isNative() ? 'Autoriza a câmara: Definições do Android → Apps → Bombado → Permissões.' : 'Autoriza a câmara nas definições do browser para este site e tenta de novo.') : 'Verifica a ligação e se a câmara não está a ser usada por outra app.'}</p>
       <small class="muted">${String((err as Error)?.message ?? err)}</small>
       <a class="btn big" href="#/">Voltar</a></div>`);
     cam?.close();
@@ -118,7 +119,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     showPanel(`<div class="intro">
       <small class="tag">Exercício ${items.indexOf(it) + 1} de ${items.length}</small>
       <h2>${e.name}</h2>
-      ${figureSvg(e.figure, 'big')}
+      ${exFigure(e, 'big')}
       <p class="target">${it.sets} séries × ${it.hold ? fmtTime(it.target) : `${it.target} reps`}</p>
       <ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul>
       <p class="cam">📱 ${e.camera}</p>
@@ -133,7 +134,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     setText(el.setInfo, `Série ${set} de ${it.sets}`);
     setText(el.target, it.hold ? `/ ${fmtTime(it.target)}` : `/ ${it.target}`);
     setText(el.count, it.hold ? '0s' : '0');
-    el.demo.innerHTML = figureSvg(e.figure, 'tiny');
+    el.demo.innerHTML = exFigure(e, 'tiny');
     el.depth.parentElement!.hidden = it.hold;
     el.endSet.classList.remove('glow');
     tracker = e.detect.kind === 'hold' ? new HoldTimer(e.detect) : new RepCounter(e.detect);
@@ -212,7 +213,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         <h2>Descanso</h2>
         <div class="rest-time">${fmtTime(left)}</div>
         <div class="row"><button class="btn ghost" data-action="more">+15 s</button><button class="btn" data-action="skipRest">Saltar</button></div>
-        <div class="next">${figureSvg(ne.figure, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : `${next.it.target} reps`}</small></div></div>
+        <div class="next">${exFigure(ne, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : `${next.it.target} reps`}</small></div></div>
       </div>`);
     render();
     // Descanso guiado por voz: o que vem a seguir, uma dica de técnica e a contagem final.

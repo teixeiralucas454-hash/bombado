@@ -1,9 +1,8 @@
 // Ecrãs principais: boas-vindas, hoje, pré-treino, progresso, exercícios e definições.
 import { EX, EXERCISES } from '../data/exercises';
-import { isAndroidApp } from '../native/blocker';
+import { isAndroidApp, isNative } from '../native/blocker';
 import { buildWorkout, comeback, dayKey, initialSlots, isGymDay, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
 import { isHoliday } from '../data/holidays';
-import { getApiKey, setApiKey } from '../ai/coach';
 import { dayStatus, gymCheckIn, logDay, MANUAL_XP, unlogDay, type DayLog } from '../game/finish';
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
 import { GROUPS, recovery } from '../game/recovery';
@@ -12,9 +11,9 @@ import { ACHIEVEMENTS, BONUS, levelInfo, rankFor, streak } from '../game/rewards
 import { exportData, importData, resetAll, save, state } from '../store';
 import type { Profile, WorkoutKind } from '../types';
 import { $, $$, app, bind, esc, fmtTime, modal, toast } from './dom';
-import { figureSvg } from './figure';
+import { exFigure } from './figure';
 import { avatarSvg } from './avatar';
-import { cloudEnabled } from '../cloud/config';
+import { cloudEnabled, hasSession } from '../cloud/config';
 import { bossCard, cardActions, habitsCard, payBoss, screenCard } from './cards';
 import { barChart, lineChart } from './charts';
 import { bestSetTrend, weeklyReps } from '../game/stats';
@@ -77,12 +76,12 @@ export function onboarding() {
       <label class="field">Como te chamas?<input name="name" required maxlength="20" value="${esc(p?.name ?? '')}" autocomplete="given-name"></label>
       <div class="field">
         <span>Teste rápido: quantas <b>flexões seguidas</b> consegues fazer com boa técnica?</span>
-        <div class="mini">${figureSvg(EX['pushup']!.figure)}</div>
+        <div class="mini">${exFigure(EX['pushup']!)}</div>
         <input name="maxPush" type="number" inputmode="numeric" min="0" max="150" required value="${p?.maxPush ?? ''}" placeholder="ex. 12">
       </div>
       <div class="field">
         <span>E quantas <b>elevações</b> na barra da porta? (0 é normal no início)</span>
-        <div class="mini">${figureSvg(EX['pullup']!.figure)}</div>
+        <div class="mini">${exFigure(EX['pullup']!)}</div>
         <input name="maxPull" type="number" inputmode="numeric" min="0" max="60" required value="${p?.maxPull ?? ''}" placeholder="ex. 0">
       </div>
       <div class="field"><span>Dias de treino em casa</span><div class="chips">${chips('days', days)}</div></div>
@@ -180,7 +179,7 @@ export function home() {
       ${back.factor < 1 ? `<p class="comeback">👋 Voltas ao fim de ${back.days} dias: hoje os alvos baixam ${Math.round((1 - back.factor) * 100)}% para entrares bem.</p>` : ''}
       ${quickDay ? `<p class="muted small">Mantém a força durante a semana e ganha ~${items.reduce((a, i) => a + i.sets * (i.hold ? 3 : i.target), 0)} min de reels.</p>` : ''}<p class="muted">${w.name} · ${items.length} exercícios · ~${Math.round(items.reduce((a, i) => a + i.sets, 0) * 2.2)} min</p>
       <ul class="plan">${items
-        .map((i) => `<li>${figureSvg(EX[i.ex]!.figure, 'tiny')}<span>${EX[i.ex]!.name}</span><b>${i.sets}×${i.hold ? fmtTime(i.target) : i.target}</b></li>`)
+        .map((i) => `<li>${exFigure(EX[i.ex]!, 'tiny')}<span>${EX[i.ex]!.name}</span><b>${i.sets}×${i.hold ? fmtTime(i.target) : i.target}</b></li>`)
         .join('')}</ul>
       <button class="btn big pulse" data-action="start" data-kind="${kind}">Começar treino</button>
     </section>`;
@@ -229,6 +228,17 @@ export function home() {
     day: (el) => dayModal(el.dataset.k!),
     ...cardActions(home),
   });
+  if (isAndroidApp()) void warnBlocker();
+}
+
+/** Na app Android: avisa no ecrã Hoje se o bloqueio de reels ainda não está a funcionar. */
+async function warnBlocker() {
+  const { blocker } = await import('../native/blocker');
+  const st = await (await blocker()).status().catch(() => null);
+  const slot = document.getElementById('blkwarn');
+  if (!st || !slot || (st.service && st.enabled)) return;
+  slot.hidden = false;
+  slot.innerHTML = `⚠️ <b>O bloqueio de reels está desligado.</b> ${st.service ? 'Liga-o' : 'Falta dar acesso de acessibilidade'} em Definições →`;
 }
 
 /** Registar o que se fez num dia da semana (treino fora do plano, ginásio, ou engano). */
@@ -274,8 +284,8 @@ function dayModal(k: string) {
 function backupCard() {
   const done = state.history.filter((h) => h.complete).length;
   const last = state.backupAt ? Date.parse(state.backupAt) : 0;
-  if (done < 3 || Date.now() - last < 14 * 86_400_000) return '';
-  return `<section class="card backup"><div><b>💾 Guarda o teu progresso</b><p class="muted small">Se mudares de telemóvel ou limpares o browser, perdes tudo. Envia uma cópia para ti (WhatsApp, Drive…).</p></div>
+  if (hasSession() || done < 3 || Date.now() - last < 14 * 86_400_000) return '';
+  return `<section class="card backup"><div><b>💾 Guarda o teu progresso</b><p class="muted small">Se mudares de telemóvel ou apagares a app sem conta, perdes tudo. Envia uma cópia para ti (WhatsApp, Drive…).</p></div>
     <button class="btn" data-action="backup">Guardar cópia</button></section>`;
 }
 
@@ -336,7 +346,7 @@ export function workoutPreview(kind: WorkoutKind, onStart: () => void) {
       .map((i) => {
         const e = EX[i.ex]!;
         return `<article class="card ex">
-          ${figureSvg(e.figure)}
+          ${exFigure(e)}
           <div><h3>${e.name}</h3><p class="muted">${e.muscles}</p>
           <p class="target">${i.sets} séries × ${i.hold ? fmtTime(i.target) : `${i.target} reps`}</p>
           <p class="cam">📱 ${e.camera}</p></div>
@@ -393,7 +403,6 @@ export function progressScreen() {
       <div><b>${reps}</b><small>Reps verificadas</small></div>
       <div><b>${streak(state)}</b><small>Streak</small></div>
     </section>
-    ${cloudEnabled() ? '<section class="card form" id="league"><b>🏆 Liga dos amigos</b><p class="muted small">A carregar…</p></section>' : ''}
     <h3>Reps verificadas por semana</h3>
     <section class="card">${barChart(wk.values, wk.labels, 'repetições')}</section>
     ${trend.length ? `<h3>Melhor série por treino</h3>${trend.map((t) => `<section class="card"><b class="chart-t">${WORKOUTS[t.k].short}</b>${lineChart(t.v, ' reps')}</section>`).join('')}` : ''}
@@ -407,8 +416,6 @@ export function progressScreen() {
     <h3>Conquistas ${Object.keys(state.achievements).length}/${ACHIEVEMENTS.length}</h3>
     <section class="badges grid">${badges}</section>
   </main>${nav('#/progress')}`;
-  const lg = $('#league');
-  if (lg) void import('./account').then((m) => m.leagueCard(lg));
   bind(app, {
     title: (el) => {
       const i = Number(el.dataset.i);
@@ -431,7 +438,7 @@ function skillPaths() {
         .map((id, i) => {
           const e = EX[id]!;
           const cls = i < st.idx ? 'got' : i === st.idx ? 'cur' : 'lock';
-          return `<div class="node ${cls}">${figureSvg(e.figure, 'tiny')}<small>${e.name}</small>${i === st.idx && d.chain[i + 1] ? `<div class="qbar"><i style="width:${(pct * 100).toFixed(0)}%"></i></div><em>${st.target}/${e.range[1]} para desbloquear</em>` : i < st.idx ? '<em>✓ dominado</em>' : i > st.idx ? '<em>🔒</em>' : '<em>nível máximo</em>'}</div>`;
+          return `<div class="node ${cls}">${exFigure(e, 'tiny')}<small>${e.name}</small>${i === st.idx && d.chain[i + 1] ? `<div class="qbar"><i style="width:${(pct * 100).toFixed(0)}%"></i></div><em>${st.target}/${e.range[1]} para desbloquear</em>` : i < st.idx ? '<em>✓ dominado</em>' : i > st.idx ? '<em>🔒</em>' : '<em>nível máximo</em>'}</div>`;
         })
         .join('<span class="arrow">›</span>')}</section>`;
     })
@@ -456,8 +463,8 @@ export function exercisesScreen() {
         ([g, ids]) => `<h3>${g}</h3>${ids
           .map((id) => {
             const e = EX[id]!;
-            return `<details class="card ex"><summary>${figureSvg(e.figure, 'tiny')}<span>${e.name}<small class="muted">${e.muscles}</small></span></summary>
-              ${figureSvg(e.figure)}<ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul><p class="cam">📱 ${e.camera}</p></details>`;
+            return `<details class="card ex"><summary>${exFigure(e, 'tiny')}<span>${e.name}<small class="muted">${e.muscles}</small></span></summary>
+              ${exFigure(e)}<ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul><p class="cam">📱 ${e.camera}</p></details>`;
           })
           .join('')}`,
       )
@@ -495,25 +502,19 @@ export function settingsScreen() {
       <label class="field">Hora do lembrete
         <select data-set="remindHour">${[7, 8, 9, 12, 13, 17, 18, 19, 20, 21, 22].map((h) => `<option value="${h}" ${s.remindHour === h ? 'selected' : ''}>${h}:00</option>`).join('')}</select>
       </label>
-      <button class="btn ghost" data-action="remind">📅 Adicionar lembretes ao calendário</button>
-      <p class="muted small">Cria um evento semanal com alarme nos teus dias de treino (${(state.profile?.days ?? []).map((d) => DAYS[d]).join(', ') || 'nenhum'}). Funciona mesmo com a app fechada.</p>
+      <button class="btn ghost" data-action="remind">${isNative() ? '🔔 Ativar notificações de treino' : '📅 Adicionar lembretes ao calendário'}</button>
+      <p class="muted small">${isNative() ? 'Uma notificação' : 'Um evento semanal com alarme'} nos teus dias de treino (${(state.profile?.days ?? []).map((d) => DAYS[d]).join(', ') || 'nenhum'}). Funciona mesmo com a app fechada.</p>
     </section>
-    ${isInstalled() ? '' : `<section class="card form"><b>Instalar a app</b>
+    ${isInstalled() || isNative() ? '' : `<section class="card form"><b>Instalar a app</b>
       ${canPromptInstall() ? '<button class="btn" data-action="install">📲 Instalar no ecrã principal</button>' : `<p class="muted small">${isIOS() ? 'No Safari: botão Partilhar e depois "Adicionar ao ecrã principal".' : 'No Chrome: menu ⋮ e depois "Instalar app".'} Fica com ícone, ecrã inteiro e funciona sem internet.</p>`}
     </section>`}
-    <section class="card form">
-      <label class="field">Chave da API do Claude (opcional, para o PT com IA)
-        <input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-..." value="${getApiKey() ? '••••••••' : ''}">
-      </label>
-      <p class="muted small">Fica só neste telemóvel. Cria-a em platform.claude.com (paga por uso: cada análise custa poucos cêntimos). Só é usada quando pedes a análise por IA, e aí a foto é enviada à Anthropic.</p>
-    </section>
     <section class="card form">
       <button class="btn ghost" data-action="profile">Editar perfil, dias e halteres</button>
       <button class="btn ghost" data-action="export">Exportar progresso</button>
       <button class="btn ghost" data-action="import">Importar progresso</button>
       <button class="btn danger" data-action="reset">Apagar tudo</button>
     </section>
-    <p class="muted center">Bombado v${__APP_VERSION__} · os dados ficam só neste telemóvel</p>
+    <p class="muted center">Bombado v${__APP_VERSION__} · ${cloudEnabled() ? 'com conta, o progresso fica também na nuvem' : 'os dados ficam só neste telemóvel'}</p>
   </main>${nav('#/settings')}`;
   for (const el of $$<HTMLInputElement | HTMLSelectElement>('[data-set]', app)) {
     el.onchange = () => {
@@ -527,18 +528,16 @@ export function settingsScreen() {
   if (acc) void import('./account').then((m) => m.accountCard(acc));
   const blk = $('#blocker');
   if (blk) void import('./blocker').then((m) => m.blockerCard(blk));
-  const keyInput = $<HTMLInputElement>('#apiKey');
-  keyInput.onchange = () => {
-    if (keyInput.value.includes('•')) return;
-    setApiKey(keyInput.value);
-    toast(keyInput.value ? 'Chave guardada' : 'Chave removida');
-  };
   bind(app, {
     profile: () => (location.hash = '#/start'),
     export: () => void backup(),
     remind: () => {
       const days = state.profile?.days ?? [];
       if (!days.length) return toast('Escolhe primeiro os dias de treino no perfil');
+      if (isNative())
+        return void import('../native/device')
+          .then((d) => d.scheduleReminders(days, s.remindHour))
+          .then((ok) => toast(ok ? `🔔 Lembretes às ${s.remindHour}:00 nos dias de treino` : 'Autoriza as notificações nas definições do Android', 3500));
       const ics = reminderIcs(days, s.remindHour, location.href.split('#')[0]!);
       void shareFile(new File([ics], 'treino-bombado.ics', { type: 'text/calendar' }));
     },

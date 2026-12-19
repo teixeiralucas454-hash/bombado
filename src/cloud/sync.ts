@@ -4,8 +4,6 @@ import { onSave, replaceState, state } from '../store';
 import type { State } from '../types';
 import { mergeStates } from './merge';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
-import { weekXp } from './league';
-import { mondayKey } from '../game/extras';
 
 let sb: SupabaseClient | null = null;
 export const client = () =>
@@ -93,17 +91,6 @@ export async function push() {
   if (!u.user) return;
   const { error } = await c.from('progress').upsert({ user_id: u.user.id, data: state, updated_at: new Date().toISOString() });
   if (error) return fail(error.message);
-  if (state.league && state.profile) {
-    await c.from('league_members').upsert({
-      user_id: u.user.id,
-      league: state.league,
-      name: state.profile.name.slice(0, 24),
-      week: mondayKey(),
-      week_xp: weekXp(state),
-      xp: state.xp,
-      updated_at: new Date().toISOString(),
-    });
-  }
   status.at = new Date().toISOString();
   status.error = null;
   emit();

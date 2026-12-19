@@ -46,7 +46,7 @@ public class BlockerPlugin extends Plugin {
         r.put("location", getPermissionState("location") == PermissionState.GRANTED);
         r.put("onWifi", HomeNetwork.onWifi(getContext()));
         r.put("ssid", HomeNetwork.ssid(getContext()));
-        r.put("enabled", sp.getBoolean(BlockerPrefs.ENABLED, false));
+        r.put("enabled", sp.getBoolean(BlockerPrefs.ENABLED, true));
         r.put("where", sp.getString(BlockerPrefs.WHERE, "home"));
         r.put("homeSsid", sp.getString(BlockerPrefs.HOME_SSID, null));
         r.put("tiktok", sp.getBoolean(BlockerPrefs.TIKTOK, true));
@@ -57,6 +57,13 @@ public class BlockerPlugin extends Plugin {
         r.put("freeFrom", sp.getInt(BlockerPrefs.FREE_FROM, 9));
         r.put("freeTo", sp.getInt(BlockerPrefs.FREE_TO, 18));
         r.put("atHome", HomeNetwork.atHome(getContext(), sp.getString(BlockerPrefs.HOME_SSID, null)));
+        r.put("homeNow", HomeNetwork.homeNow(getContext(), sp));
+        r.put("lastSeen", sp.getString(BlockerPrefs.LAST_SEEN, null));
+        r.put("lastSeenAt", sp.getLong(BlockerPrefs.LAST_SEEN_AT, 0));
+        r.put("connectedAt", sp.getLong(BlockerPrefs.CONNECTED_AT, 0));
+        r.put("igIds", sp.getString(BlockerPrefs.IG_IDS, ""));
+        r.put("lastBlocked", sp.getString(BlockerPrefs.LAST_BLOCKED, null));
+        r.put("lastBlockedAt", sp.getLong(BlockerPrefs.LAST_BLOCKED_AT, 0));
         call.resolve(r);
     }
 

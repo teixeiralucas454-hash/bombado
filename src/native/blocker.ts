@@ -17,6 +17,12 @@ export interface BlockerStatus {
   sched: boolean;
   freeFrom: number;
   freeTo: number;
+  homeNow: boolean;
+  lastSeen: string | null;
+  lastSeenAt: number;
+  connectedAt: number;
+  igIds: string;
+  lastBlockedAt: number;
 }
 
 export type BlockerConfig = Partial<Pick<BlockerStatus, 'enabled' | 'where' | 'homeSsid' | 'tiktok' | 'instagram' | 'shorts' | 'sched' | 'freeFrom' | 'freeTo'>> & { holidays?: string };

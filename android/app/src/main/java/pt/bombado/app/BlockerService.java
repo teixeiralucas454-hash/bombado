@@ -31,6 +31,12 @@ public class BlockerService extends AccessibilityService {
 
     private long lastCheck;
     private long lastBlock;
+    private long lastSeenWrite;
+
+    @Override
+    protected void onServiceConnected() {
+        BlockerPrefs.get(this).edit().putLong(BlockerPrefs.CONNECTED_AT, System.currentTimeMillis()).apply();
+    }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -43,12 +49,16 @@ public class BlockerService extends AccessibilityService {
         lastCheck = now;
 
         SharedPreferences sp = BlockerPrefs.get(this);
-        if (!sp.getBoolean(BlockerPrefs.ENABLED, false)) return;
+        if (now - lastSeenWrite > 4000) {
+            lastSeenWrite = now;
+            sp.edit().putString(BlockerPrefs.LAST_SEEN, pkg).putLong(BlockerPrefs.LAST_SEEN_AT, now).apply();
+        }
+        if (!sp.getBoolean(BlockerPrefs.ENABLED, true)) return;
         if (now < sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0)) return;
 
         String what = target(sp, pkg);
         if (what == null) return;
-        if ("home".equals(sp.getString(BlockerPrefs.WHERE, "home")) && !homeTime(sp)) return;
+        if ("home".equals(sp.getString(BlockerPrefs.WHERE, "home")) && !HomeNetwork.homeNow(this, sp)) return;
         if (now - lastBlock < 1500) return;
         lastBlock = now;
         block(sp, pkg, what);
@@ -63,7 +73,7 @@ public class BlockerService extends AccessibilityService {
             case INSTAGRAM: {
                 String mode = sp.getString(BlockerPrefs.INSTAGRAM, "reels");
                 if ("all".equals(mode)) return "Instagram";
-                if ("reels".equals(mode) && (showing(REELS_IDS) || reelsTabSelected())) return "Reels";
+                if ("reels".equals(mode) && (showing(REELS_IDS) || reelsTabSelected() || scanReels(sp))) return "Reels";
                 return null;
             }
             case YOUTUBE:
@@ -71,22 +81,6 @@ public class BlockerService extends AccessibilityService {
             default:
                 return null;
         }
-    }
-
-    /**
-     * "Em casa" = Wi-Fi de casa OU horário de casa (fins de semana, feriados e fora do horário de trabalho).
-     * Assim desligar o Wi-Fi não chega para escapar ao bloqueio.
-     */
-    private boolean homeTime(SharedPreferences sp) {
-        if (HomeNetwork.atHome(this, sp.getString(BlockerPrefs.HOME_SSID, null))) return true;
-        if (!sp.getBoolean(BlockerPrefs.SCHED, true)) return false;
-        java.util.Calendar c = java.util.Calendar.getInstance();
-        int dow = c.get(java.util.Calendar.DAY_OF_WEEK);
-        if (dow == java.util.Calendar.SATURDAY || dow == java.util.Calendar.SUNDAY) return true;
-        String day = String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH));
-        if (("," + sp.getString(BlockerPrefs.HOLIDAYS, "") + ",").contains("," + day + ",")) return true;
-        int h = c.get(java.util.Calendar.HOUR_OF_DAY);
-        return h >= sp.getInt(BlockerPrefs.FREE_TO, 18) || h < sp.getInt(BlockerPrefs.FREE_FROM, 9);
     }
 
     /** Plano B se o Instagram mudar os ids: o separador "Reels" da barra de baixo está selecionado. */
@@ -97,9 +91,42 @@ public class BlockerService extends AccessibilityService {
         if (found == null) return false;
         for (AccessibilityNodeInfo n : found) {
             CharSequence d = n.getContentDescription();
-            if (n.isSelected() && n.isVisibleToUser() && d != null && d.toString().equalsIgnoreCase("Reels")) return true;
+            AccessibilityNodeInfo parent = n.getParent();
+            boolean sel = n.isSelected() || (parent != null && parent.isSelected());
+            if (sel && n.isVisibleToUser() && d != null && d.toString().toLowerCase(java.util.Locale.ROOT).startsWith("reels")) return true;
         }
         return false;
+    }
+
+    /**
+     * Plano C: percorre o ecrã e procura ids com "clips" (nome interno dos Reels no Instagram).
+     * Guarda os ids encontrados para o diagnóstico nas Definições.
+     */
+    private boolean scanReels(SharedPreferences sp) {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+        java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+        java.util.TreeSet<String> seen = new java.util.TreeSet<>();
+        q.add(root);
+        boolean hit = false;
+        int n = 0;
+        while (!q.isEmpty() && n++ < 700) {
+            AccessibilityNodeInfo x = q.poll();
+            String id = x.getViewIdResourceName();
+            if (id != null) {
+                String s = id.replace(INSTAGRAM + ":id/", "");
+                if (s.contains("clips") || s.contains("reel")) {
+                    seen.add(s);
+                    if (x.isVisibleToUser() && (s.startsWith("clips_viewer") || s.startsWith("clips_video") || s.contains("clips_media") || s.contains("clips_ufi"))) hit = true;
+                }
+            }
+            for (int i = 0; i < x.getChildCount(); i++) {
+                AccessibilityNodeInfo c = x.getChild(i);
+                if (c != null) q.add(c);
+            }
+        }
+        if (!seen.isEmpty()) sp.edit().putString(BlockerPrefs.IG_IDS, String.join(",", seen)).apply();
+        return hit;
     }
 
     private boolean showing(String[] ids) {

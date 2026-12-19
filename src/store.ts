@@ -27,7 +27,6 @@ export const defaultState = (): State => ({
   screenSpent: 0,
   screenUntil: null,
   updatedAt: null,
-  league: null,
 });
 
 function load(): State {
