@@ -1,0 +1,155 @@
+package pt.bombado.app;
+
+import android.Manifest;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.provider.Settings;
+import android.text.TextUtils;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+/** Ponte entre a app web e o bloqueio nativo. */
+@CapacitorPlugin(
+    name = "Blocker",
+    permissions = {
+        @Permission(alias = "location", strings = { Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION }),
+    }
+)
+public class BlockerPlugin extends Plugin {
+
+    private boolean serviceOn() {
+        String enabled = Settings.Secure.getString(getContext().getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (enabled == null) return false;
+        ComponentName me = new ComponentName(getContext(), BlockerService.class);
+        TextUtils.SimpleStringSplitter split = new TextUtils.SimpleStringSplitter(':');
+        split.setString(enabled);
+        for (String s : split) {
+            ComponentName c = ComponentName.unflattenFromString(s);
+            if (me.equals(c)) return true;
+        }
+        return false;
+    }
+
+    @PluginMethod
+    public void status(PluginCall call) {
+        SharedPreferences sp = BlockerPrefs.get(getContext());
+        JSObject r = new JSObject();
+        r.put("service", serviceOn());
+        r.put("location", getPermissionState("location") == PermissionState.GRANTED);
+        r.put("onWifi", HomeNetwork.onWifi(getContext()));
+        r.put("ssid", HomeNetwork.ssid(getContext()));
+        r.put("enabled", sp.getBoolean(BlockerPrefs.ENABLED, false));
+        r.put("where", sp.getString(BlockerPrefs.WHERE, "home"));
+        r.put("homeSsid", sp.getString(BlockerPrefs.HOME_SSID, null));
+        r.put("tiktok", sp.getBoolean(BlockerPrefs.TIKTOK, true));
+        r.put("instagram", sp.getString(BlockerPrefs.INSTAGRAM, "reels"));
+        r.put("shorts", sp.getBoolean(BlockerPrefs.SHORTS, false));
+        r.put("unlockUntil", sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0));
+        r.put("sched", sp.getBoolean(BlockerPrefs.SCHED, true));
+        r.put("freeFrom", sp.getInt(BlockerPrefs.FREE_FROM, 9));
+        r.put("freeTo", sp.getInt(BlockerPrefs.FREE_TO, 18));
+        r.put("atHome", HomeNetwork.atHome(getContext(), sp.getString(BlockerPrefs.HOME_SSID, null)));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void configure(PluginCall call) {
+        SharedPreferences.Editor e = BlockerPrefs.get(getContext()).edit();
+        if (call.getData().has("enabled")) e.putBoolean(BlockerPrefs.ENABLED, Boolean.TRUE.equals(call.getBoolean("enabled")));
+        if (call.getData().has("where")) e.putString(BlockerPrefs.WHERE, call.getString("where"));
+        if (call.getData().has("homeSsid")) e.putString(BlockerPrefs.HOME_SSID, call.getString("homeSsid"));
+        if (call.getData().has("tiktok")) e.putBoolean(BlockerPrefs.TIKTOK, Boolean.TRUE.equals(call.getBoolean("tiktok")));
+        if (call.getData().has("instagram")) e.putString(BlockerPrefs.INSTAGRAM, call.getString("instagram"));
+        if (call.getData().has("sched")) e.putBoolean(BlockerPrefs.SCHED, Boolean.TRUE.equals(call.getBoolean("sched")));
+        if (call.getData().has("freeFrom")) e.putInt(BlockerPrefs.FREE_FROM, call.getInt("freeFrom", 9));
+        if (call.getData().has("freeTo")) e.putInt(BlockerPrefs.FREE_TO, call.getInt("freeTo", 18));
+        if (call.getData().has("holidays")) e.putString(BlockerPrefs.HOLIDAYS, call.getString("holidays"));
+        if (call.getData().has("shorts")) e.putBoolean(BlockerPrefs.SHORTS, Boolean.TRUE.equals(call.getBoolean("shorts")));
+        e.apply();
+        status(call);
+    }
+
+    /** Até quando o bloqueio fica levantado (milissegundos desde 1970; 0 volta a bloquear já). */
+    @PluginMethod
+    public void setUnlockUntil(PluginCall call) {
+        Double until = call.getDouble("until", 0d);
+        BlockerPrefs.get(getContext()).edit().putLong(BlockerPrefs.UNLOCK_UNTIL, until == null ? 0 : until.longValue()).apply();
+        call.resolve();
+    }
+
+    /** O que foi bloqueado nos últimos 20 s (para abrir o ecrã de desbloqueio), e limpa-o. */
+    @PluginMethod
+    public void pending(PluginCall call) {
+        SharedPreferences sp = BlockerPrefs.get(getContext());
+        String what = sp.getString(BlockerPrefs.LAST_BLOCKED, null);
+        long at = sp.getLong(BlockerPrefs.LAST_BLOCKED_AT, 0);
+        sp.edit().remove(BlockerPrefs.LAST_BLOCKED).apply();
+        JSObject r = new JSObject();
+        r.put("blocked", what != null && System.currentTimeMillis() - at < 20_000 ? what : null);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void openAccessibility(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    /** Abre a app que estava bloqueada, depois de gastares minutos. */
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        String what = call.getString("what", "");
+        String[] pkgs = "TikTok".equals(what)
+            ? new String[] { "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" }
+            : "Shorts".equals(what) ? new String[] { "com.google.android.youtube" } : new String[] { "com.instagram.android" };
+        for (String p : pkgs) {
+            Intent i = getContext().getPackageManager().getLaunchIntentForPackage(p);
+            if (i != null) {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+                break;
+            }
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void requestLocation(PluginCall call) {
+        if (getPermissionState("location") == PermissionState.GRANTED) {
+            status(call);
+            return;
+        }
+        requestPermissionForAlias("location", call, "locationDone");
+    }
+
+    @PermissionCallback
+    private void locationDone(PluginCall call) {
+        status(call);
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        String what = intent.getStringExtra("blocked");
+        if (what == null) return;
+        JSObject d = new JSObject();
+        d.put("blocked", what);
+        notifyListeners("blocked", d, true);
+    }
+}

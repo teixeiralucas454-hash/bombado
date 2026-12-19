@@ -4,6 +4,7 @@ import { confetti, fx } from '../game/fx';
 import { dayKey } from '../data/plan';
 import { save, state } from '../store';
 import { modal, toast } from './dom';
+import { isAndroidApp } from '../native/blocker';
 
 export function bossCard() {
   const b = bossState(state);
@@ -66,12 +67,12 @@ export const cardActions = (rerender: () => void) => ({
     const m = modal(`<h2>Banco de tempo de ecrã</h2>
       <p>Tens <b>${bal} min</b>. Ganhas 1 min por cada rep verificada pela câmara, 1 min por cada 10 s de prancha ou suspensão e 30 min por cada ida ao ginásio.</p>
       ${opts.length ? `<div class="stack">${opts.map((o) => `<button class="btn" data-spend="${o}">Usar ${o} min</button>`).join('')}</div>` : '<p class="muted">Ainda sem saldo. Faz um treino para ganhar minutos.</p>'}
-      <details class="howto"><summary>Bloquear mesmo os reels e o TikTok</summary>
+      ${isAndroidApp() ? '<a class="btn ghost" href="#/settings" data-close>🔒 Configurar o bloqueio de reels e TikTok</a>' : `<details class="howto"><summary>Bloquear mesmo os reels e o TikTok</summary>
         <p class="small">Uma app web não consegue bloquear outras apps. Para ficar a sério:</p>
         <p class="small"><b>Android:</b> Definições → Bem-estar digital → Temporizadores de apps. Põe Instagram e TikTok a 5 min por dia. Quando quiseres mais, gasta minutos aqui e aumenta o limite à mão.</p>
         <p class="small"><b>iPhone:</b> Definições → Tempo de ecrã → Limites de apps, com um código que um amigo escolhe.</p>
-        <p class="small">Quem quiser bloqueio automático tem apps nativas como Pushscroll ou Replock, que pedem flexões para desbloquear.</p>
-      </details>
+        <p class="small">No Android, a app Bombado (APK) bloqueia mesmo o TikTok e os Reels até treinares.</p>
+      </details>`}
       <button class="btn ghost" data-close>Fechar</button>`);
     m.el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-spend]');

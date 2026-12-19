@@ -2,7 +2,7 @@
 // Só corre quando o utilizador carrega no botão, com a chave da API dele guardada neste telemóvel.
 import type Anthropic from '@anthropic-ai/sdk';
 import { EX } from '../data/exercises';
-import { buildWorkout } from '../data/plan';
+import { buildWorkout, nextKind } from '../data/plan';
 import type { AiReview, State } from '../types';
 
 const KEY = 'bombado.apiKey';
@@ -50,13 +50,13 @@ export async function aiReview(s: State, photoDataUrl: string, measures: string)
   const { default: AnthropicSDK } = await import('@anthropic-ai/sdk');
   const client = new AnthropicSDK({ apiKey: key, dangerouslyAllowBrowser: true });
   const p = s.profile!;
-  const plan = (['push', 'pull', 'legs'] as const)
+  const plan = (nextKind(s.history, p) === 'full' ? (['full', 'quick'] as const) : (['push', 'pull', 'legs'] as const))
     .map((k) => `${k}: ${buildWorkout(k, s).map((i) => `${EX[i.ex]!.name} ${i.sets}x${i.target}`).join(', ')}`)
     .join('\n');
 
   const system = `És um personal trainer experiente em hipertrofia e calistenia. Avalias fotos de físico com honestidade e respeito, sem exageros nem comentários sobre aparência que não sirvam o treino. Escreves em português de Portugal, de forma direta. Não fazes diagnósticos médicos. Se a foto não permitir avaliar algo, dizes isso.`;
   const text = `Objetivo: ganhar massa muscular ("ficar bombado") a treinar em casa.
-Dados: ${p.heightCm ?? '?'} cm, ${p.weightKg ?? '?'} kg${p.age ? `, ${p.age} anos` : ''}. Equipamento: peso corporal, barra de porta${p.dumbbells ? ', halteres' : ''}. Vai ao ginásio ao fim de semana às vezes.
+Dados: ${p.heightCm ?? '?'} cm, ${p.weightKg ?? '?'} kg${p.age ? `, ${p.age} anos` : ''}. Equipamento: peso corporal, barra de porta${p.dumbbells ? ', halteres' : ''}. Treina em casa ${p.days.length} dia(s) por semana (sobretudo fins de semana e feriados) e vai ao ginásio às vezes.
 Medidas automáticas da silhueta (estimativas): ${measures}
 Plano atual:
 ${plan}

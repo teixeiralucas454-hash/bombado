@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bombado</string>
+    <string name="title_activity_main">Bombado</string>
+    <string name="package_name">pt.bombado.app</string>
+    <string name="custom_url_scheme">pt.bombado.app</string>
+    <string name="blocker_label">Bombado: bloqueio de reels</string>
+    <string name="blocker_description">Bloqueia o TikTok, os Reels do Instagram e, se quiseres, os Shorts do YouTube até ganhares minutos a treinar. Só olha para estas apps e não guarda nada do que vês.</string>
+</resources>

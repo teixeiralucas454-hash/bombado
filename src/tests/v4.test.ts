@@ -92,3 +92,41 @@ describe('sincronização', () => {
     expect(weekXp(s, new Date(2026, 11, 19, 12))).toBe(210);
   });
 });
+
+import { comeback, buildWorkout as bw, isTrainingDay } from '../data/plan';
+import { easter, isHoliday } from '../data/holidays';
+
+
+describe('v0.5: fim de semana, feriados e regresso', () => {
+  const prof = { name: 'L', maxPush: 15, maxPull: 4, days: [6, 0], gymDays: [], dumbbells: false };
+  it('feriados portugueses', () => {
+    expect(easter(2027).getMonth()).toBe(2); // 28 de março
+    expect(easter(2027).getDate()).toBe(28);
+    expect(isHoliday(new Date(2026, 11, 25))).toBe(true);
+    expect(isHoliday(new Date(2027, 2, 26))).toBe(true); // Sexta-feira Santa
+    expect(isHoliday(new Date(2027, 4, 27))).toBe(true); // Corpo de Deus
+    expect(isHoliday(new Date(2026, 11, 22))).toBe(false);
+    expect(isTrainingDay(prof, new Date(2026, 11, 8))).toBe(true); // terça, feriado
+    expect(isTrainingDay({ ...prof, holidays: false }, new Date(2026, 11, 8))).toBe(false);
+  });
+  it('2 dias por semana = corpo inteiro; rápido não mexe no progresso', () => {
+    expect(nextKind([], prof)).toBe('full');
+    expect(nextKind([], { ...prof, split: 'ppl' })).toBe('push');
+    const s = defaultState();
+    s.profile = prof;
+    const full = bw('full', s);
+    expect(full.map((i) => i.slot)).toContain('pull-main');
+    expect(bw('quick', s).every((i) => i.noProgress)).toBe(true);
+  });
+  it('alvos baixam depois de muito tempo parado', () => {
+    const s = defaultState();
+    s.profile = prof;
+    s.slots = { 'push-main': { idx: 2, target: 20 } };
+    const now = new Date(2026, 11, 20);
+    s.history = [{ date: new Date(2026, 11, 1).toISOString(), kind: 'full', xp: 0, reps: 0, perfect: false, complete: true, bestCombo: 0, sets: [] }];
+    expect(comeback(s, now).factor).toBe(0.8);
+    expect(bw('full', s, now).find((i) => i.slot === 'push-main')!.target).toBe(16);
+    s.history[0]!.date = new Date(2026, 11, 14).toISOString();
+    expect(comeback(s, now).factor).toBe(1);
+  });
+});

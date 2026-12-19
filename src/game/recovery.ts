@@ -2,7 +2,7 @@
 import type { State, WorkoutKind } from '../types';
 
 const RECOVERY_H = 48;
-export const GROUPS: Record<WorkoutKind, string[]> = {
+export const GROUPS: Record<'push' | 'pull' | 'legs', string[]> = {
   push: ['Peito', 'Ombros', 'Tríceps'],
   pull: ['Costas', 'Bíceps', 'Abdominais'],
   legs: ['Quadríceps', 'Glúteos', 'Posteriores'],
@@ -11,7 +11,8 @@ export const GROUPS: Record<WorkoutKind, string[]> = {
 export function recovery(s: State, now = new Date()) {
   const out: { group: string; kind: WorkoutKind; pct: number }[] = [];
   for (const [kind, groups] of Object.entries(GROUPS) as [WorkoutKind, string[]][]) {
-    const last = s.history.findLast((h) => h.complete && h.kind === kind);
+    // Corpo inteiro treina tudo; o treino rápido é leve e não conta.
+    const last = s.history.findLast((h) => h.complete && (h.kind === kind || h.kind === 'full'));
     const hours = last ? (now.getTime() - new Date(last.date).getTime()) / 36e5 : Infinity;
     const pct = Math.max(0, Math.min(1, hours / RECOVERY_H));
     for (const group of groups) out.push({ group, kind, pct });

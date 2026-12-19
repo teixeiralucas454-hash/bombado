@@ -1,6 +1,8 @@
 // Ecrãs principais: boas-vindas, hoje, pré-treino, progresso, exercícios e definições.
 import { EX, EXERCISES } from '../data/exercises';
-import { buildWorkout, dayKey, initialSlots, isGymDay, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
+import { isAndroidApp } from '../native/blocker';
+import { buildWorkout, comeback, dayKey, initialSlots, isGymDay, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
+import { isHoliday } from '../data/holidays';
 import { getApiKey, setApiKey } from '../ai/coach';
 import { dayStatus, gymCheckIn, logDay, MANUAL_XP, unlogDay, type DayLog } from '../game/finish';
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
@@ -85,6 +87,12 @@ export function onboarding() {
       </div>
       <div class="field"><span>Dias de treino em casa</span><div class="chips">${chips('days', days)}</div></div>
       <div class="field"><span>Dias em que às vezes vais ao ginásio</span><div class="chips">${chips('gym', gym)}</div></div>
+      <label class="field">Tipo de plano<select name="split">
+        <option value="auto" ${!p?.split ? 'selected' : ''}>Automático (pelos dias escolhidos)</option>
+        <option value="weekend" ${p?.split === 'weekend' ? 'selected' : ''}>Corpo inteiro nos dias de treino + treino rápido de 8 min nos outros</option>
+        <option value="ppl" ${p?.split === 'ppl' ? 'selected' : ''}>Empurrar, puxar e pernas (3 ou mais dias)</option>
+      </select></label>
+      <label class="toggle"><input type="checkbox" name="holidays" ${p?.holidays !== false ? 'checked' : ''}><span>Feriados contam como dia de treino</span></label>
       <div class="row3">
         <label class="field">Altura (cm)<input name="h" type="number" inputmode="numeric" min="120" max="230" value="${p?.heightCm ?? ''}" placeholder="186"></label>
         <label class="field">Peso (kg)<input name="w" type="number" inputmode="decimal" step="0.1" min="35" max="250" value="${p?.weightKg ?? ''}" placeholder="85"></label>
@@ -110,6 +118,8 @@ export function onboarding() {
       weightKg: Number(f.get('w')) || undefined,
       age: Number(f.get('a')) || undefined,
       focus: p?.focus ?? [],
+      split: f.get('split') === 'auto' ? undefined : (f.get('split') as Profile['split']),
+      holidays: f.get('holidays') === 'on',
     };
     if (profile.weightKg && profile.weightKg !== p?.weightKg) {
       const today = dayKey(new Date());
@@ -131,11 +141,15 @@ export function home() {
   const key = dayKey(today);
   const doneToday = state.history.some((h) => h.complete && h.date.startsWith(key));
   const gymToday = state.checkins.includes(key);
-  const kind = nextKind(state.history);
-  const w = WORKOUTS[kind];
-  const items = buildWorkout(kind, state);
   const training = isTrainingDay(p, today);
   const gymDay = isGymDay(p, today);
+  const main = nextKind(state.history, p);
+  // Plano de fim de semana: nos dias úteis propõe o treino rápido (opcional, dá minutos de reels).
+  const quickDay = main === 'full' && !training && !gymDay;
+  const kind = quickDay ? 'quick' : main;
+  const w = WORKOUTS[kind];
+  const items = buildWorkout(kind, state);
+  const back = comeback(state, today);
 
   // Semana atual (segunda a domingo).
   const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
@@ -161,8 +175,10 @@ export function home() {
       <button class="btn ghost" data-action="start" data-kind="${kind}">Treinar em casa: ${w.short}</button></section>`;
   } else {
     hero = `<section class="card hero">
-      <div class="tag">${training ? 'Treino de hoje' : 'Dia de descanso (opcional)'}</div>
-      <h2>${w.short}</h2><p class="muted">${w.name} · ${items.length} exercícios · ~${Math.round(items.reduce((a, i) => a + i.sets, 0) * 2.2)} min</p>
+      <div class="tag">${training ? (isHoliday(today) && !p.days.includes(today.getDay()) ? 'Feriado: dia de treino' : 'Treino de hoje') : quickDay ? 'Dia útil: opcional e curto' : 'Dia de descanso (opcional)'}</div>
+      <h2>${w.short}</h2>
+      ${back.factor < 1 ? `<p class="comeback">👋 Voltas ao fim de ${back.days} dias: hoje os alvos baixam ${Math.round((1 - back.factor) * 100)}% para entrares bem.</p>` : ''}
+      ${quickDay ? `<p class="muted small">Mantém a força durante a semana e ganha ~${items.reduce((a, i) => a + i.sets * (i.hold ? 3 : i.target), 0)} min de reels.</p>` : ''}<p class="muted">${w.name} · ${items.length} exercícios · ~${Math.round(items.reduce((a, i) => a + i.sets, 0) * 2.2)} min</p>
       <ul class="plan">${items
         .map((i) => `<li>${figureSvg(EX[i.ex]!.figure, 'tiny')}<span>${EX[i.ex]!.name}</span><b>${i.sets}×${i.hold ? fmtTime(i.target) : i.target}</b></li>`)
         .join('')}</ul>
@@ -221,7 +237,7 @@ function dayModal(k: string) {
   const date = new Date(y, mo - 1, d);
   const st = dayStatus(state, k);
   const label = date.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
-  const kinds = (['push', 'pull', 'legs'] as const).map((w) => `<button class="btn ghost" data-log="${w}" ${st.manual || st.camera ? 'disabled' : ''}>🏠 ${WORKOUTS[w].short} em casa (+${MANUAL_XP} XP)</button>`).join('');
+  const kinds = (['full', 'push', 'pull', 'legs'] as const).map((w) => `<button class="btn ghost" data-log="${w}" ${st.manual || st.camera ? 'disabled' : ''}>🏠 ${WORKOUTS[w].short} em casa (+${MANUAL_XP} XP)</button>`).join('');
   const m = modal(`<h2 class="cap">${label}</h2>
     ${st.camera ? '<p class="ok">✓ Treino com câmara feito neste dia</p>' : ''}
     ${st.manual ? `<p class="ok">✓ ${WORKOUTS[st.manual.kind].short} registado à mão · <button class="link inline" data-undo="manual">desfazer</button></p>` : ''}
@@ -299,9 +315,9 @@ function recoveryCard(next: WorkoutKind) {
   if (!state.history.some((h) => h.complete)) return '';
   return `<h3>Recuperação muscular</h3><section class="card recovery">${r
     .map(
-      (g) => `<div class="rec ${g.kind === next ? 'rec-now' : ''}"><span>${g.group}</span><div class="qbar"><i class="${g.pct >= 1 ? 'ok' : g.pct > 0.5 ? 'mid' : 'low'}" style="width:${(g.pct * 100).toFixed(0)}%"></i></div><small>${g.pct >= 1 ? 'Pronto' : `${Math.round(g.pct * 100)}%`}</small></div>`,
+      (g) => `<div class="rec ${g.kind === next || next === 'full' || next === 'quick' ? 'rec-now' : ''}"><span>${g.group}</span><div class="qbar"><i class="${g.pct >= 1 ? 'ok' : g.pct > 0.5 ? 'mid' : 'low'}" style="width:${(g.pct * 100).toFixed(0)}%"></i></div><small>${g.pct >= 1 ? 'Pronto' : `${Math.round(g.pct * 100)}%`}</small></div>`,
     )
-    .join('')}<small class="muted">O treino de hoje (${GROUPS[next].join(', ')}) está destacado.</small></section>`;
+    .join('')}<small class="muted">${next === 'push' || next === 'pull' || next === 'legs' ? `O treino de hoje (${GROUPS[next].join(', ')}) está destacado.` : 'Corpo inteiro: todos os grupos trabalham hoje.'}</small></section>`;
 }
 
 // ---------------------------------------------------------------- pré-treino
@@ -365,7 +381,7 @@ export function progressScreen() {
   }).join('');
   const titles = [rankFor(lv.level), ...state.titles];
   const wk = weeklyReps(state.history);
-  const trend = (['push', 'pull', 'legs'] as const)
+  const trend = (['full', 'push', 'pull', 'legs', 'quick'] as const)
     .map((k) => ({ k, v: bestSetTrend(state.history, k) }))
     .filter((t) => t.v.length);
   app.innerHTML = `
@@ -457,6 +473,7 @@ export function settingsScreen() {
   app.innerHTML = `
   <main class="screen">
     <h1>Definições</h1>
+    ${isAndroidApp() ? '<section class="card form" id="blocker"><b>🔒 Bloquear reels e TikTok</b><p class="muted small">A carregar…</p></section>' : ''}
     ${cloudEnabled() ? '<section class="card form" id="account"><b>☁️ Conta</b><p class="muted small">A carregar…</p></section>' : ''}
     <section class="card form">
       ${tg('sound', 'Sons')}
@@ -508,6 +525,8 @@ export function settingsScreen() {
   }
   const acc = $('#account');
   if (acc) void import('./account').then((m) => m.accountCard(acc));
+  const blk = $('#blocker');
+  if (blk) void import('./blocker').then((m) => m.blockerCard(blk));
   const keyInput = $<HTMLInputElement>('#apiKey');
   keyInput.onchange = () => {
     if (keyInput.value.includes('•')) return;

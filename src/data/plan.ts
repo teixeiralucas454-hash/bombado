@@ -2,6 +2,7 @@
 // Cada "slot" tem uma escada de exercícios do mais fácil para o mais difícil.
 import type { Profile, SessionLog, SetLog, SlotState, State, WorkoutKind } from '../types';
 import { EX } from './exercises';
+import { isHoliday } from './holidays';
 
 export interface SlotDef {
   id: string;
@@ -49,12 +50,38 @@ export const WORKOUTS: Record<WorkoutKind, WorkoutDef> = {
       { id: 'wall', chain: ['wall-sit'], sets: 2 },
     ],
   },
+  // Dois dias por semana: cada músculo trabalha nos dois, com mais séries nos básicos.
+  full: {
+    kind: 'full', short: 'Corpo inteiro', name: 'Peito, costas, pernas e abdominais',
+    slots: [
+      { id: 'pull-main', chain: [], sets: 4 },
+      { id: 'push-main', chain: [], sets: 4 },
+      { id: 'legs-main', chain: [], sets: 4 },
+      { id: 'db-row', chain: [], sets: 3, dumbbells: true },
+      { id: 'push-vert', chain: [], sets: 3 },
+      { id: 'db-curl', chain: [], sets: 2, dumbbells: true },
+      { id: 'dips', chain: [], sets: 2 },
+      { id: 'abs', chain: [], sets: 3 },
+    ],
+  },
+  // Uns 10 minutos para dias de semana: mantém a força e ganha minutos de reels.
+  quick: {
+    kind: 'quick', short: 'Treino rápido', name: 'Flexões, elevações e agachamentos',
+    slots: [
+      { id: 'push-main', chain: [], sets: 2 },
+      { id: 'pull-main', chain: [], sets: 2 },
+      { id: 'legs-main', chain: [], sets: 2 },
+    ],
+  },
 };
 
 const ROTATION: WorkoutKind[] = ['push', 'pull', 'legs'];
+// As escadas vêm dos treinos empurrar/puxar/pernas; corpo inteiro e rápido reutilizam os mesmos slots (e o progresso).
 const SLOT_DEFS: Record<string, SlotDef> = Object.fromEntries(
-  Object.values(WORKOUTS).flatMap((w) => w.slots.map((s) => [s.id, s])),
+  ROTATION.flatMap((k) => WORKOUTS[k].slots.map((s) => [s.id, s])),
 );
+for (const k of ['full', 'quick'] as const)
+  for (const s of WORKOUTS[k].slots) s.chain = SLOT_DEFS[s.id]!.chain;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const isHold = (exId: string) => EX[exId]!.detect.kind === 'hold';
@@ -89,25 +116,32 @@ export interface PlannedItem {
   sets: number;
   target: number;
   hold: boolean;
+  /** Treino rápido: não mexe na progressão. */
+  noProgress?: boolean;
 }
 
 /** Lista de exercícios de um treino para o estado atual. */
-export function buildWorkout(kind: WorkoutKind, s: State): PlannedItem[] {
+export function buildWorkout(kind: WorkoutKind, s: State, now = new Date()): PlannedItem[] {
   const dumbbells = s.profile?.dumbbells ?? false;
+  const back = comeback(s, now).factor;
   return WORKOUTS[kind].slots
     .filter((d) => dumbbells || !d.dumbbells)
     .map((d) => {
       const st = s.slots[d.id] ?? { idx: 0, target: EX[d.chain[0]!]!.range[0] };
       const ex = d.chain[Math.min(st.idx, d.chain.length - 1)]!;
       // Músculos em foco (avaliação do físico) ganham uma série extra.
-      const extra = s.profile?.focus?.includes(d.id) ? 1 : 0;
-      return { slot: d.id, ex, sets: d.sets + extra, target: st.target, hold: isHold(ex) };
+      const extra = kind !== 'quick' && s.profile?.focus?.includes(d.id) ? 1 : 0;
+      const [lo] = EX[ex]!.range;
+      const target = back < 1 ? Math.max(lo, Math.round(st.target * back)) : st.target;
+      return { slot: d.id, ex, sets: d.sets + extra, target, hold: isHold(ex), noProgress: kind === 'quick' || undefined };
     });
 }
 
 /** Próximo treino da rotação (continua de onde ficou, mesmo que falhe dias). */
-export function nextKind(history: SessionLog[]): WorkoutKind {
-  const last = history.findLast((h) => h.complete);
+export function nextKind(history: SessionLog[], p?: Profile | null): WorkoutKind {
+  // Automático: 1 ou 2 dias de treino por semana pedem corpo inteiro.
+  if ((p?.split ?? (p && p.days.length <= 2 ? 'weekend' : 'ppl')) === 'weekend') return 'full';
+  const last = history.findLast((h) => h.complete && ROTATION.includes(h.kind));
   if (!last) return 'push';
   return ROTATION[(ROTATION.indexOf(last.kind) + 1) % ROTATION.length]!;
 }
@@ -128,7 +162,7 @@ export function progress(slots: Record<string, SlotState>, items: PlannedItem[],
     const def = SLOT_DEFS[it.slot];
     const st = slots[it.slot];
     const sets = logs.filter((l) => l.ex === it.ex);
-    if (!def || !st || sets.length < it.sets) continue;
+    if (!def || !st || it.noProgress || sets.length < it.sets) continue;
     const ex = EX[it.ex]!;
     const avg = sets.reduce((a, l) => a + l.done, 0) / sets.length;
     if (sets.every((l) => l.done >= l.target)) {
@@ -150,5 +184,20 @@ export function progress(slots: Record<string, SlotState>, items: PlannedItem[],
 export const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export const isTrainingDay = (p: Profile, d: Date) => p.days.includes(d.getDay());
+export const isTrainingDay = (p: Profile, d: Date) => p.days.includes(d.getDay()) || (p.holidays !== false && isHoliday(d));
+
+/**
+ * Plano que se adapta: depois de muitos dias sem treinar, o alvo baixa um pouco
+ * para voltares sem falhar séries (e a progressão continua a partir daí).
+ */
+export function comeback(s: State, now = new Date()) {
+  const last = Math.max(
+    ...s.history.filter((h) => h.complete).map((h) => Date.parse(h.date)),
+    ...s.checkins.map((c) => Date.parse(c)),
+    0,
+  );
+  if (!last) return { days: 0, factor: 1 };
+  const days = Math.floor((now.getTime() - last) / 864e5);
+  return { days, factor: days >= 14 ? 0.8 : days >= 9 ? 0.9 : 1 };
+}
 export const isGymDay = (p: Profile, d: Date) => p.gymDays.includes(d.getDay());

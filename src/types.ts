@@ -99,7 +99,7 @@ export interface Exercise {
   figure: Figure;
 }
 
-export type WorkoutKind = 'push' | 'pull' | 'legs';
+export type WorkoutKind = 'push' | 'pull' | 'legs' | 'full' | 'quick';
 
 export interface SetLog {
   ex: string;
@@ -139,6 +139,10 @@ export interface Profile {
   heightCm?: number;
   weightKg?: number;
   age?: number;
+  /** 'weekend': corpo inteiro nos dias de treino + treino rápido nos outros. 'ppl': empurrar/puxar/pernas. */
+  split?: 'ppl' | 'weekend';
+  /** Feriados contam como dia de treino. */
+  holidays?: boolean;
   /** Slots com uma série extra, escolhidos pela avaliação do físico. */
   focus?: string[];
 }

@@ -24,6 +24,12 @@ const BY_KIND: Record<WorkoutKind, Move[]> = {
     { name: 'Agachamentos lentos', cue: 'Desce devagar, peito alto, sem contar reps.', fig: 'squat' },
     { name: 'Ponte de glúteos', cue: 'Aperta os glúteos 1 s em cima.', fig: 'glute-bridge' },
   ],
+  full: [
+    { name: 'Suspensão na barra', cue: 'Pendura-te relaxado, respira fundo.', fig: 'dead-hang' },
+    { name: 'Flexões inclinadas lentas', cue: 'Mãos numa mesa ou cama, 3 s a descer.', fig: 'incline-pushup' },
+    { name: 'Agachamentos lentos', cue: 'Desce devagar, peito alto, sem contar reps.', fig: 'squat' },
+  ],
+  quick: [],
 };
 
 const SEC = 30;

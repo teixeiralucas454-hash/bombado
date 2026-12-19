@@ -9,13 +9,16 @@ import { exercisesScreen, home, loginScreen, onboarding, progressScreen, setting
 import { initUpdates } from './ui/pwa';
 import { cloudEnabled, hasSession } from './cloud/config';
 import { summaryScreen } from './ui/summary';
+import { initNative, isNative } from './native/blocker';
 
-initUpdates();
+// Na app Android os ficheiros vêm dentro do APK: não há service worker.
+if (isNative()) initNative();
+else initUpdates();
 // Com conta: sincroniza em segundo plano depois do primeiro ecrã aparecer.
 if (cloudEnabled() && hasSession()) setTimeout(() => void import('./cloud/sync').then((c) => c.start()).catch(() => {}), 800);
 
 let lastSummary: Summary | null = null;
-const KINDS: WorkoutKind[] = ['push', 'pull', 'legs'];
+const KINDS: WorkoutKind[] = ['push', 'pull', 'legs', 'full', 'quick'];
 
 function route() {
   const [, page = '', arg] = location.hash.split('/');
@@ -48,6 +51,8 @@ function route() {
         }),
       );
     }
+    case 'unlock':
+      return void import('./ui/blocker').then(({ unlockScreen }) => unlockScreen(decodeURIComponent(arg ?? 'TikTok')));
     case 'summary':
       return lastSummary ? summaryScreen(lastSummary) : home();
     default:

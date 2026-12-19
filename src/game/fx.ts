@@ -1,5 +1,6 @@
 // Feedback sensorial: sons sintetizados (sem ficheiros), vibração, voz e confetis.
 import { state } from '../store';
+import { isNative } from '../native/blocker';
 
 let ctx: AudioContext | null = null;
 const audio = () => (ctx ??= new AudioContext());
@@ -26,8 +27,17 @@ const arp = (notes: number[], step = 0.09, type: OscillatorType = 'triangle') =>
 export const vibrate = (p: number | number[]) => state.settings.vibrate && navigator.vibrate?.(p);
 
 let voice: SpeechSynthesisVoice | null | undefined;
+type VoicePlugin = { speak(o: { text: string }): Promise<void> };
+let nativeVoice: Promise<VoicePlugin> | null = null;
 export function speak(text: string) {
-  if (!state.settings.voice || !('speechSynthesis' in window)) return;
+  if (!state.settings.voice) return;
+  // App Android: a WebView não fala, usa o motor de voz do sistema.
+  if (isNative()) {
+    nativeVoice ??= import('@capacitor/core').then(({ registerPlugin }) => registerPlugin<VoicePlugin>('Voice'));
+    void nativeVoice.then((v) => v.speak({ text })).catch(() => {});
+    return;
+  }
+  if (!('speechSynthesis' in window)) return;
   const synth = speechSynthesis;
   if (voice === undefined) {
     const vs = synth.getVoices();

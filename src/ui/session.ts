@@ -162,8 +162,9 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     if (prShown || best === 0 || value <= best) return;
     prShown = true;
     fx.unlock();
-    speak('Novo recorde!');
-    showHint('🏆 Novo recorde!', 1800, 'gold');
+    speak('Novo recorde! Mais 25 XP');
+    showHint('🏆 Novo recorde! +25 XP', 1800, 'gold');
+    addXp(PR_XP, true);
   }
 
   function countdown() {
@@ -214,6 +215,11 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         <div class="next">${figureSvg(ne.figure, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : `${next.it.target} reps`}</small></div></div>
       </div>`);
     render();
+    // Descanso guiado por voz: o que vem a seguir, uma dica de técnica e a contagem final.
+    const cues = ne.cues ?? [];
+    const tip = cues.length ? cues[(next.set - 1) % cues.length] : '';
+    const restLine = `Descansa ${left} segundos. A seguir: ${ne.name}, ${next.it.hold ? `${next.it.target} segundos` : `${next.it.target} repetições`}.`;
+    setTimeout(() => phase === 'rest' && speak(restLine), 1400);
     const done = () => {
       clearInterval(timer);
       if (sameEx) {
@@ -230,13 +236,19 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     };
     timer = setInterval(() => {
       left--;
-      if (left <= 3 && left > 0) fx.tick();
+      if (left <= 3 && left > 0) {
+        fx.tick();
+        speak(String(left));
+      }
+      if (left === 20 && tip) speak(`Dica: ${tip}`);
+      if (left === 10) speak('Dez segundos. Prepara-te.');
       if (left <= 0) return done();
       const t = el.panel.querySelector('.rest-time');
       if (t) t.textContent = fmtTime(left);
     }, 1000);
   }
   let restCtl = { more: () => {}, skip: () => {} };
+  const PR_XP = 25;
 
   function finish() {
     phase = 'done';
