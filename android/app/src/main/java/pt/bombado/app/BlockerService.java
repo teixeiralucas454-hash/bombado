@@ -47,6 +47,17 @@ public class BlockerService extends AccessibilityService {
     private String meterWhat;
     private final Handler tick = new Handler(Looper.getMainLooper());
     private final Runnable tickRun = this::onTick;
+    private MeterBubble bubble;
+    private final Runnable bubbleRun = new Runnable() {
+        @Override public void run() {
+            if (meterAt == 0) { if (bubble != null) bubble.hide(); return; }
+            long now = System.currentTimeMillis();
+            if (now - lastTargetAt > GAP_MS) { if (bubble != null) bubble.hide(); return; }
+            if (bubble == null) bubble = new MeterBubble(BlockerService.this);
+            bubble.show(left(BlockerPrefs.get(BlockerService.this), now));
+            tick.postDelayed(this, 1000);
+        }
+    };
 
     /** Outras apps que se podem bloquear inteiras (escolhidas nas Definições). */
     static final String[][] EXTRA_APPS = {
@@ -118,10 +129,12 @@ public class BlockerService extends AccessibilityService {
         meterAt = now;
         tick.removeCallbacks(tickRun);
         tick.postDelayed(tickRun, 3000);
+        tick.removeCallbacks(bubbleRun);
+        tick.post(bubbleRun);
         if (now - lastToast > 60_000) {
             lastToast = now;
             long min = Math.max(1, left(sp, now) / 60_000);
-            Toast.makeText(this, what + ": a gastar do saldo (" + min + " min). Sai e o resto fica guardado.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, what + ": " + min + " min de saldo. Ao saíres, o resto fica guardado.", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -131,7 +144,10 @@ public class BlockerService extends AccessibilityService {
         long seen = Math.max(0, Math.min(now, lastTargetAt + GAP_MS) - meterAt);
         meterAt = 0;
         tick.removeCallbacks(tickRun);
+        tick.removeCallbacks(bubbleRun);
+        if (bubble != null) bubble.hide();
         sp.edit().putLong(BlockerPrefs.METER_MS, sp.getLong(BlockerPrefs.METER_MS, 0) + seen).apply();
+        TodayWidget.refresh(this);
     }
 
     /** De 3 em 3 s: guarda o tempo visto e fecha a app quando o saldo acaba. */

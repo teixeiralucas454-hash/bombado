@@ -1,5 +1,6 @@
 // Bloqueio de TikTok/Reels na app Android (Capacitor). Na versão web nada disto é carregado.
-import { screenBalance } from '../game/extras';
+import { dayKey } from '../data/plan';
+import { logScroll, noScrollBonus, screenBalance } from '../game/extras';
 import { onSave, save, state } from '../store';
 import { plainPlugin } from './plugin';
 
@@ -48,6 +49,7 @@ interface BlockerPlugin {
   configure(c: BlockerConfig): Promise<BlockerStatus>;
   setUnlockUntil(o: { until: number; balance?: number; spentMs?: number }): Promise<void>;
   setWidget(o: { title: string; line: string }): Promise<void>;
+  pinWidget(): Promise<{ ok: boolean }>;
   pending(): Promise<{ blocked: string | null }>;
   openAccessibility(): Promise<void>;
   openAppSettings(): Promise<void>;
@@ -65,7 +67,7 @@ const mock = (globalThis as unknown as { __bombadoBlockerMock?: BlockerPlugin })
 export const blocker = () =>
   (plugin ??= mock
     ? Promise.resolve(mock)
-    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'setWidget', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
+    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'setWidget', 'pinWidget', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
 
 /** Passa ao Android até quando o bloqueio está levantado (minutos gastos no banco de tempo de ecrã). */
 let syncing = false;
@@ -80,8 +82,21 @@ export async function syncUnlock() {
     const b = await blocker();
     const st = await b.status();
     const spentMs = Math.max(0, st.meterMs ?? 0);
+    // Só com o bloqueio ativo é que um dia sem reels vale alguma coisa.
+    if (st.service && st.enabled) {
+      const today = dayKey(new Date());
+      if (!state.scrollDays || !Object.keys(state.scrollDays).length) logScroll(state, 0);
+      // Tempo por acertar desde antes de hoje pode ser de ontem: nesse caso não há bónus.
+      else if (spentMs > 0 && state.scrollDays[today] === undefined) state.noScrollPaid = dayKey(new Date(Date.now() - 864e5));
+      const bonus = noScrollBonus(state);
+      if (bonus) {
+        save();
+        void import('../ui/dom').then(({ toast }) => toast(`Ontem sem reels: +${bonus} min de bónus`, 3500));
+      }
+    }
     if (spentMs > 0) {
       state.screenSpent += spentMs / 60_000;
+      logScroll(state, spentMs / 60_000);
       save();
       // O ecrã Hoje mostra o saldo: redesenha com o valor certo.
       if (location.hash === '' || location.hash === '#/') window.dispatchEvent(new HashChangeEvent('hashchange'));

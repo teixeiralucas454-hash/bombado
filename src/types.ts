@@ -179,6 +179,8 @@ export interface Settings {
   model: 'lite' | 'full';
   restSec: number;
   warmup: boolean;
+  /** Lembretes de água às 11h, 15h e 18h. */
+  water?: boolean;
   remindHour: number;
   /** Minutos de reels por rep verificada (1 a 3). Só pode mudar de 24 em 24 h. */
   minPerRep: number;
@@ -206,11 +208,13 @@ export interface QuestDay {
 
 export interface PhysiqueLog {
   date: string;
-  /** Largura ombros / cintura (silhueta de frente). */
-  vtaper: number;
-  /** Braço e coxa relativos à cintura (null se não deu para medir). */
+  /** Largura ombros / cintura (silhueta de frente); null se não deu para medir. */
+  vtaper: number | null;
+  /** Braço / cintura (foto de cima) e coxa / anca (foto de baixo). */
   arm: number | null;
   thigh: number | null;
+  /** Foto de cintura para baixo (opcional). */
+  photoIdLower?: string;
   /** Inclinação dos ombros e da anca em graus (postura). */
   shoulderTilt: number;
   hipTilt: number;
@@ -228,6 +232,8 @@ export interface State {
   totals: Record<string, number>;
   history: SessionLog[];
   checkins: string[]; // datas YYYY-MM-DD de ginásio
+  /** O que se treinou no ginásio em cada dia (para poupar esses músculos em casa). */
+  gymParts?: Record<string, GymPart[]>;
   achievements: Record<string, number>;
   shields: number;
   usedShields: string[]; // datas protegidas
@@ -243,6 +249,10 @@ export interface State {
   bossClaimed: string[];
   /** Minutos de ecrã já gastos do banco. */
   screenSpent: number;
+  /** Minutos de reels vistos por dia (para o bónus de dia sem scroll). */
+  scrollDays?: Record<string, number>;
+  /** Último dia sem scroll já premiado. */
+  noScrollPaid?: string;
   /** Fim da pausa de ecrã em curso (ISO). */
   screenUntil: string | null;
   /** Última alteração (para a sincronização escolher o mais recente). */
@@ -260,3 +270,4 @@ export interface State {
 }
 
 export type PainArea = 'ombros' | 'pulsos' | 'costas' | 'joelhos';
+export type GymPart = 'peito' | 'costas' | 'ombros' | 'braços' | 'pernas';

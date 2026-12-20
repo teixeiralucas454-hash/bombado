@@ -7,17 +7,17 @@ import { dayStatus, gymCheckIn, logDay, MANUAL_XP, unlogDay, type DayLog } from 
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
 import { GROUPS, recovery } from '../game/recovery';
 import { confetti, fx, primeAudio, speak, voicePlugin } from '../game/fx';
-import { screenBalance, BANK_OPTIONS, canChangeRate, changeRate, MIN_PER_REP_OPTIONS, nextRateChange } from '../game/extras';
+import { screenBalance, BANK_OPTIONS, canChangeRate, changeRate, cleanRate, nextRateChange } from '../game/extras';
 import { ACHIEVEMENTS, BONUS, levelInfo, rankFor, streak } from '../game/rewards';
 import { exportData, importData, resetAll, save, state } from '../store';
-import type { Profile, WorkoutKind } from '../types';
+import type { Profile, WorkoutKind, GymPart } from '../types';
 import { $, $$, app, bind, esc, fmtTime, modal, toast } from './dom';
 import { exFigure } from './figure';
 import { avatarSvg } from './avatar';
 import { cloudEnabled } from '../cloud/config';
 import { bossCard, cardActions, payBoss } from './cards';
 import { barChart, lineChart } from './charts';
-import { bestSetTrend, weeklyReps } from '../game/stats';
+import { bestSetTrend, weeklyReps, weeksToGoal } from '../game/stats';
 import { coachActions, coachNotes, morningCard, painChips, recoveryScore } from './coach';
 import { icon } from './icons';
 import { coach } from '../data/plan';
@@ -209,7 +209,8 @@ export function home() {
       <button class="btn secondary" data-action="go" data-kind="mobility">${icon('stretch', 18)} Mobilidade, 5 min</button></section>`;
   } else if (gymDay || gymToday) {
     hero = `<section class="hero"><p class="eyebrow">Dia de ginásio</p><h2>${gymToday ? 'Ginásio feito' : 'Hoje é no ginásio'}</h2>
-      <p class="muted">${gymToday ? 'Registado. Amanhã a app poupa o peito nas mini-séries.' : 'Quando voltares, regista: mantém a streak e dá 30 min de reels.'}</p>
+      <p class="muted">${gymToday ? (state.gymParts?.[key]?.length ? `Registado: ${state.gymParts[key]!.join(', ')}. Hoje e amanhã esses músculos descansam em casa.` : 'Registado.') : 'Quando voltares, regista: mantém a streak e dá 30 min de reels.'}</p>
+      ${gymToday ? `<button class="btn text" data-action="gymParts">${state.gymParts?.[key]?.length ? 'Mudar o que treinei' : 'Dizer o que treinei'}</button>` : ''}
       ${gymToday ? '' : `<button class="btn primary" data-action="gym">${icon('dumbbell', 20)} Fui ao ginásio</button><button class="btn text" data-action="swap">Hoje não dá, treino em casa</button>`}</section>`;
   } else {
     const eyebrow = atHomeToday ? 'Em casa, em vez do ginásio' : training ? (isHoliday(today) && !p.days.includes(today.getDay()) ? 'Feriado, dia de treino' : 'Treino de hoje') : quickDay ? 'Opcional' : 'Descanso';
@@ -273,8 +274,9 @@ export function home() {
       fx.setDone();
       confetti(80);
       toast(`+${r.xp} XP · ginásio registado`);
-      home();
+      askGymParts(key, home);
     },
+    gymParts: () => askGymParts(key, home),
     swap: () => {
       localStorage.setItem(HOME_SWAP, key);
       home();
@@ -288,6 +290,30 @@ export function home() {
     ...coachActions(home),
   });
   if (isAndroidApp()) void blockerState();
+}
+
+const GYM_PARTS: GymPart[] = ['peito', 'costas', 'ombros', 'braços', 'pernas'];
+
+/** Depois do ginásio: que músculos treinaste? A app poupa-os em casa hoje e amanhã. */
+function askGymParts(key: string, done: () => void) {
+  const sel = new Set(state.gymParts?.[key] ?? []);
+  const m = modal(`<h2>O que treinaste?</h2><p class="muted">Esses músculos descansam nos treinos de casa hoje e amanhã.</p>
+    <div class="chips gp">${GYM_PARTS.map((p) => `<button class="chip-btn ${sel.has(p) ? 'on' : ''}" data-p="${p}">${p[0]!.toUpperCase() + p.slice(1)}</button>`).join('')}</div>
+    <button class="btn primary" id="gpOk">Guardar</button>`);
+  m.el.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-p]');
+    if (!b) return;
+    const p = b.dataset.p as GymPart;
+    if (sel.has(p)) sel.delete(p);
+    else sel.add(p);
+    b.classList.toggle('on', sel.has(p));
+  });
+  $('#gpOk', m.el).onclick = () => {
+    state.gymParts = { ...(state.gymParts ?? {}), [key]: GYM_PARTS.filter((p) => sel.has(p)) };
+    save();
+    m.close();
+    done();
+  };
 }
 
 const MOTTO = [
@@ -408,7 +434,7 @@ export function workoutPreview(kind: WorkoutKind, onStart: () => void) {
         return `<article class="card ex">
           ${exFigure(e)}
           <div><h3>${e.name}</h3><p class="muted">${e.muscles}</p>
-          <p class="target">${i.sets} série${i.sets > 1 ? 's' : ''} × ${i.hold ? fmtTime(i.target) : `${i.target} reps`}</p>
+          <p class="target">${i.sets} série${i.sets > 1 ? 's' : ''} × ${i.hold ? fmtTime(i.target) : `${i.target} reps`}${i.test ? ' · <b class="acc">1.ª série: máximo (teste do mês)</b>' : ''}${i.drop ? ' · <b class="acc">última em drop set</b>' : ''}</p>
           <p class="cam">${icon('phone', 16)} ${e.camera}</p></div>
         </article>`;
       })
@@ -470,6 +496,7 @@ export function progressScreen() {
       <div><b>${reps}</b><small>Reps boas</small></div>
       <div><b>${Object.keys(state.bests).length}</b><small>Recordes</small></div>
     </section>
+    ${goalLine()}
     <h3>Reps verificadas por semana</h3>
     <section class="card">${barChart(wk.values, wk.labels, 'repetições')}</section>
     ${trend.length ? `<h3>Melhor série por treino</h3>${trend.map((t) => `<section class="card"><b class="chart-t">${WORKOUTS[t.k].short}</b>${lineChart(t.v, ' reps')}</section>`).join('')}` : ''}
@@ -494,6 +521,17 @@ export function progressScreen() {
       progressScreen();
     },
   });
+}
+
+/** Previsão: ao ritmo atual, quando chegas a 30 flexões e 10 elevações seguidas. */
+function goalLine() {
+  const per = state.profile?.days.length || 2;
+  const push = weeksToGoal(state.history, ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'decline-pushup'], 30, per);
+  const pull = weeksToGoal(state.history, ['pullup-negative', 'chinup', 'pullup'], 10, per);
+  const t = (r: { now: number; weeks: number } | null, what: string) =>
+    r ? `<li>${r.weeks === 0 ? `Já chegaste a ${what}!` : `<b>${what}</b> daqui a ~${r.weeks} semana${r.weeks === 1 ? '' : 's'} (agora ${r.now})`}</li>` : '';
+  const out = t(push, '30 flexões seguidas') + t(pull, '10 elevações seguidas');
+  return out ? `<h3>Ao ritmo atual</h3><ul class="facts">${out}</ul>` : '';
 }
 
 /** Horas de sono das últimas 2 semanas. */
@@ -569,13 +607,14 @@ const PROFILE_PAGES: { id: string; title: string; sub: string; ic: string; andro
   { id: 'minutes', title: 'Minutos de reels', sub: 'Quanto vale cada rep', ic: 'phone' },
   { id: 'training', title: 'Treino', sub: 'Dias, voz, descanso, férias', ic: 'dumbbell' },
   { id: 'data', title: 'Conta e dados', sub: 'Cópia de segurança, conta', ic: 'cloud' },
+  { id: 'widget', title: 'Widget no ecrã inicial', sub: 'Treino de hoje e minutos', ic: 'phone', android: true, href: '#widget' },
 ];
 
 // ---------------------------------------------------------------- perfil (menu + uma página por tema)
 export function settingsScreen(section?: string) {
   const s = state.settings;
   const page = PROFILE_PAGES.find((p) => p.id === section && !p.href);
-  const tg = (k: 'sound' | 'voice' | 'vibrate' | 'warmup', label: string) =>
+  const tg = (k: 'sound' | 'voice' | 'vibrate' | 'warmup' | 'water', label: string) =>
     `<label class="toggle"><input type="checkbox" data-set="${k}" ${s[k] ? 'checked' : ''}><span>${label}</span></label>`;
   const awayOn = state.away && state.away.until >= dayKey(new Date());
   const body: Record<string, () => string> = {
@@ -586,7 +625,8 @@ export function settingsScreen(section?: string) {
     block: () => '<section class="group" id="blocker"><p class="muted small">A carregar…</p></section>',
     minutes: () => `<section class="group">
       <label class="field">Minutos por rep bem feita
-        <select id="minRate" ${canChangeRate(state) ? '' : 'disabled'}>${MIN_PER_REP_OPTIONS.map((v) => `<option value="${v}" ${(s.minPerRep || 1) === v ? 'selected' : ''}>${v} min</option>`).join('')}</select>
+        <div class="rate"><input id="minRate" type="number" inputmode="decimal" min="0.1" max="10" step="0.1" value="${s.minPerRep || 1}" ${canChangeRate(state) ? '' : 'disabled'}><span>min</span></div>
+        ${canChangeRate(state) ? '<button class="btn secondary" id="rateOk">Guardar</button>' : ''}
       </label>
       <p class="muted small">${canChangeRate(state) ? 'Só muda 1 vez a cada 24 h.' : `Mudaste há pouco. Volta a dar ${nextRateChange(state).startsWith('amanhã') ? '' : 'às '}${nextRateChange(state)}.`}</p>
       <label class="field">Máximo guardado
@@ -621,6 +661,7 @@ export function settingsScreen(section?: string) {
         <select data-set="remindHour">${[7, 8, 9, 12, 13, 17, 18, 19, 20, 21, 22].map((h) => `<option value="${h}" ${s.remindHour === h ? 'selected' : ''}>${h}:00</option>`).join('')}</select>
       </label>
       <button class="btn secondary" data-action="remind">${isNative() ? 'Ativar lembretes' : 'Adicionar ao calendário'}</button>
+      ${isNative() ? tg('water', 'Lembrete de água (11h, 15h, 18h)') : ''}
       <p class="muted small">Nos dias de treino (${(state.profile?.days ?? []).map((d) => DAYS[d]).join(', ') || 'nenhum'}).</p>
       </section>
       <h3>Pausa</h3>
@@ -633,7 +674,7 @@ export function settingsScreen(section?: string) {
       ${cloudEnabled() ? '<section class="group" id="account"><p class="muted small">A carregar…</p></section>' : ''}
       <h3>Cópia de segurança</h3>
       <section class="group">
-      <p class="muted small">${state.backupAt ? `Última cópia: ${state.backupAt.slice(8, 10)}/${state.backupAt.slice(5, 7)}.` : 'Ainda sem cópia.'}</p>
+      <p class="muted small">${isAndroidApp() ? 'Todas as semanas a app guarda sozinha uma cópia em Documentos/Bombado. ' : ''}${state.backupAt ? `Última cópia enviada: ${state.backupAt.slice(8, 10)}/${state.backupAt.slice(5, 7)}.` : ''}</p>
       <button class="btn secondary" data-action="export">Guardar cópia</button>
       <button class="btn text" data-action="import">Importar cópia</button>
       </section>
@@ -642,7 +683,7 @@ export function settingsScreen(section?: string) {
       <p class="muted center small">Bombado v${__APP_VERSION__}</p>`,
   };
   const menu = PROFILE_PAGES.filter((p) => !p.android || isAndroidApp())
-    .map((p) => `<a class="row-item" href="${p.href ?? `#/profile/${p.id}`}"><span class="ri-icon">${icon(p.ic)}</span><span class="ri-text"><b>${p.title}</b><small>${p.sub}</small></span>${icon('chevron')}</a>`)
+    .map((p) => p.id === 'widget' ? `<button class="row-item" data-action="pinWidget"><span class="ri-icon">${icon(p.ic)}</span><span class="ri-text"><b>${p.title}</b><small>${p.sub}</small></span>${icon('chevron')}</button>` : `<a class="row-item" href="${p.href ?? `#/profile/${p.id}`}"><span class="ri-icon">${icon(p.ic)}</span><span class="ri-text"><b>${p.title}</b><small>${p.sub}</small></span>${icon('chevron')}</a>`)
     .join('');
   app.innerHTML = `
   <main class="screen">
@@ -658,12 +699,20 @@ export function settingsScreen(section?: string) {
       save();
     };
   }
-  const rate = document.querySelector<HTMLSelectElement>('#minRate');
-  if (rate) rate.onchange = () => {
-    if (!changeRate(state, Number(rate.value))) return toast('Só dá para mudar 1 vez a cada 24 h');
-    save();
-    toast(`Agora cada rep bem feita vale ${rate.value} min`);
-    settingsScreen('minutes');
+  const rate = document.querySelector<HTMLInputElement>('#minRate');
+  const rateOk = document.querySelector<HTMLButtonElement>('#rateOk');
+  if (rate && rateOk) rateOk.onclick = () => {
+    const v = cleanRate(Number(rate.value.replace(',', '.')));
+    if (!(Number(rate.value.replace(',', '.')) > 0)) return toast('Escreve um número, por exemplo 1,5');
+    if (v === (s.minPerRep || 1)) return toast('Já está assim');
+    const m = modal(`<h2>${v} min por rep?</h2><p class="muted">Só voltas a poder mudar daqui a 24 h.</p><div class="row"><button class="btn secondary" data-close>Cancelar</button><button class="btn primary" id="rateYes">Confirmar</button></div>`);
+    $('#rateYes', m.el).onclick = () => {
+      if (!changeRate(state, v)) return toast('Só dá para mudar 1 vez a cada 24 h');
+      save();
+      m.close();
+      toast(`Agora cada rep bem feita vale ${v} min`);
+      settingsScreen('minutes');
+    };
   };
   const vp = document.querySelector<HTMLSelectElement>('#voicePick');
   if (vp) setTimeout(() => vp.options[0]?.textContent === 'A carregar…' && (vp.closest('label')!.hidden = true), 4000);
@@ -715,6 +764,11 @@ export function settingsScreen(section?: string) {
       settingsScreen('training');
     },
     export: () => void backup(),
+    pinWidget: async () => {
+      const { blocker } = await import('../native/blocker');
+      const r = await (await blocker()).pinWidget().catch(() => ({ ok: false }));
+      if (!r.ok) modal('<h2>Adicionar o widget</h2><p>Carrega sem largar num espaço vazio do ecrã inicial, toca em <b>Widgets</b>, procura <b>Bombado</b> e arrasta o "treino de hoje" para o ecrã.</p><button class="btn primary" data-close>Percebi</button>');
+    },
     remind: () => {
       const days = state.profile?.days ?? [];
       if (!days.length) return toast('Escolhe primeiro os dias de treino no perfil');

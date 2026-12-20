@@ -27,3 +27,25 @@ export function bestSetTrend(history: SessionLog[], kind: WorkoutKind, last = 12
     .slice(-last)
     .map((h) => Math.max(0, ...h.sets.filter((s) => EX[s.ex]?.detect.kind !== 'hold').map((s) => s.done)));
 }
+
+/**
+ * Simulação simples: ao ritmo das últimas sessões, quantas semanas até chegar a `goal` reps numa série.
+ * Usa a melhor série de cada sessão nos exercícios dados. null se ainda não há dados ou não está a subir.
+ */
+export function weeksToGoal(history: SessionLog[], exIds: string[], goal: number, perWeek: number) {
+  const ids = new Set(exIds);
+  const ys = history
+    .filter((h) => h.complete)
+    .map((h) => Math.max(0, ...h.sets.filter((s) => ids.has(s.ex) && !s.manual).map((s) => s.done)))
+    .filter((v) => v > 0)
+    .slice(-8);
+  if (ys.length < 4) return null;
+  const n = ys.length, mx = (n - 1) / 2, my = ys.reduce((a, b) => a + b, 0) / n;
+  let num = 0, den = 0;
+  ys.forEach((y, i) => ((num += (i - mx) * (y - my)), (den += (i - mx) ** 2)));
+  const slope = num / den;
+  const now = ys[n - 1]!;
+  if (now >= goal) return { now, weeks: 0 };
+  if (slope <= 0.05) return null;
+  return { now, weeks: Math.ceil((goal - now) / slope / Math.max(1, perWeek)) };
+}

@@ -26,6 +26,8 @@ public class TodayWidget extends AppWidgetProvider {
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_today);
             v.setTextViewText(R.id.w_title, sp.getString(BlockerPrefs.WIDGET_TITLE, "Bombado"));
             v.setTextViewText(R.id.w_line, sp.getString(BlockerPrefs.WIDGET_LINE, "Abre a app para veres o treino de hoje"));
+            long ms = sp.getLong(BlockerPrefs.BALANCE_MS, 0) - sp.getLong(BlockerPrefs.METER_MS, 0);
+            v.setTextViewText(R.id.w_min, String.valueOf(Math.max(0, ms / 60_000)));
             v.setOnClickPendingIntent(R.id.w_root, pi);
             m.updateAppWidget(id, v);
         }

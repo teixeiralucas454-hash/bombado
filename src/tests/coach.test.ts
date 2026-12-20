@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildWorkout, coach, dayKey, initialSlots, snackSlot } from '../data/plan';
-import { canChangeRate, capBank, changeRate, screenBalance, sessionMinutes } from '../game/extras';
+import { canChangeRate, capBank, changeRate, logScroll, noScrollBonus, screenBalance, sessionMinutes } from '../game/extras';
 import { missedYesterday, widgetText } from '../native/daily';
 import { defaultState } from '../store';
 import type { Profile, SessionLog, State } from '../types';
@@ -101,6 +101,65 @@ describe('bloqueio e widget', () => {
     const s = fresh();
     const w = widgetText(s, day(2027, 3, 6));
     expect(w.title).toMatch(/Hoje/);
-    expect(w.line).toMatch(/min de reels/);
+    expect(w.line).toMatch(/exercícios/);
+    expect(w.minutes).toBe(0);
+  });
+});
+
+describe('ginásio: poupa o que treinaste', () => {
+  it('costas e ombros no ginásio: tira as barras e os pike em casa, mini-série de flexões continua', () => {
+    const s = fresh();
+    const now = day(2027, 1, 9);
+    s.checkins.push(dayKey(day(2027, 1, 8)));
+    s.gymParts = { [dayKey(day(2027, 1, 8))]: ['costas', 'ombros'] };
+    const slots = buildWorkout('full', s, now).map((i) => i.slot);
+    expect(slots).not.toContain('pull-main');
+    expect(slots).not.toContain('push-vert');
+    expect(slots).toContain('push-main');
+    expect(coach(s, now).notes.join(' ')).toContain('costas, ombros');
+  });
+  it('peito no ginásio: mini-série vai para as pernas; pernas: vai para flexões', () => {
+    const s = fresh();
+    const now = day(2027, 1, 9);
+    const k = dayKey(now);
+    s.checkins.push(k);
+    s.gymParts = { [k]: ['peito'] };
+    expect(snackSlot(s, now)).toBe('legs-main');
+    s.gymParts = { [k]: ['pernas'] };
+    expect(snackSlot(s, now)).toBe('push-main');
+  });
+});
+
+describe('treinador: mais regras', () => {
+  it('dívida de sono e sobretreino baixam a intensidade', () => {
+    const s = fresh();
+    const now = day(2027, 1, 16);
+    for (let d = 9; d <= 15; d++) s.sleep.push({ date: dayKey(day(2027, 1, d)), h: 6, feel: 1 });
+    expect(coach(s, now).factor).toBeLessThan(1);
+    expect(coach(s, now).notes.join(' ')).toMatch(/Dívida de sono/);
+    const t = fresh();
+    for (let d = 10; d <= 15; d++) t.history.push(done(day(2027, 1, d)));
+    expect(coach(t, now).notes.join(' ')).toMatch(/treinos em 7 dias/);
+  });
+  it('1.º treino do mês é teste de força', () => {
+    const s = fresh();
+    s.history.push(done(day(2027, 1, 30)));
+    const w = buildWorkout('full', s, day(2027, 2, 6));
+    expect(w.find((i) => i.slot === 'push-main')?.test).toBe(true);
+    s.history.push(done(day(2027, 2, 6)));
+    expect(buildWorkout('full', s, day(2027, 2, 7)).find((i) => i.slot === 'push-main')?.test).toBeUndefined();
+  });
+});
+
+describe('dia sem scroll', () => {
+  it('dá 15 min uma vez quando ontem não houve reels', () => {
+    const s = fresh();
+    logScroll(s, 5, day(2027, 1, 5));
+    const before = s.screenSpent;
+    expect(noScrollBonus(s, day(2027, 1, 7))).toBe(15);
+    expect(s.screenSpent).toBe(before - 15);
+    expect(noScrollBonus(s, day(2027, 1, 7, 18))).toBe(0);
+    logScroll(s, 3, day(2027, 1, 7));
+    expect(noScrollBonus(s, day(2027, 1, 8))).toBe(0);
   });
 });

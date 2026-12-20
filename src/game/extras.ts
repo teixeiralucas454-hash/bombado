@@ -94,7 +94,9 @@ export function habitStreak(s: State, now = new Date()) {
 /** 1 rep verificada = 1 min, 10 s de isometria = 1 min, ginásio = 30 min, treino manual = 10 min. */
 /** Nota mínima (0..1) para uma rep dar minutos. */
 export const GOOD_FORM = 0.6;
-export const MIN_PER_REP_OPTIONS = [1, 2, 3] as const;
+/** Minutos por rep: qualquer valor entre 0,1 e 10 (arredondado a 0,1). */
+export const RATE_MIN = 0.1, RATE_MAX = 10;
+export const cleanRate = (v: number) => Math.round(Math.min(RATE_MAX, Math.max(RATE_MIN, v)) * 10) / 10;
 
 /** Pode mudar os minutos por rep? Só uma vez a cada 24 h, para não se mexer nisso a meio de uma vontade de scroll. */
 export function canChangeRate(s: State, now = new Date()) {
@@ -108,8 +110,8 @@ export function nextRateChange(s: State) {
   return t.toDateString() === new Date().toDateString() ? hm : `amanhã às ${hm}`;
 }
 export function changeRate(s: State, v: number, now = new Date()) {
-  if (!canChangeRate(s, now) || !MIN_PER_REP_OPTIONS.includes(v as 1)) return false;
-  s.settings.minPerRep = v;
+  if (!canChangeRate(s, now) || !Number.isFinite(v) || v <= 0) return false;
+  s.settings.minPerRep = cleanRate(v);
   s.settings.minPerRepAt = now.toISOString();
   return true;
 }
@@ -134,11 +136,14 @@ export function gymFatigue(s: State, now = new Date()) {
   return s.checkins.includes(k(now)) || s.checkins.includes(k(y));
 }
 const PUSH = /peito|tríceps|ombros/i;
+const dk = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Minutos que um treino dá: só reps com boa forma; contadas à mão valem um terço. */
 export function sessionMinutes(s: State, sets: SetLog[], now = new Date()) {
   const rate = (s.settings.minPerRep || 1) * (1 + 0.1 * consistencyWeeks(s, now));
   const tired = gymFatigue(s, now);
+  const parts = tired ? s.gymParts?.[dk(now)] ?? s.gymParts?.[dk(new Date(now.getTime() - DAY))] ?? [] : [];
+  const sore = (muscles: string) => (parts.length ? parts.some((p) => muscles.toLowerCase().includes(p === 'braços' ? 'bíceps' : p) || (p === 'braços' && /tríceps/i.test(muscles)) || (p === 'pernas' && /quadr|glúteo|pernas|isquio/i.test(muscles))) : PUSH.test(muscles));
   let m = 0;
   for (const set of sets) {
     const ex = EX[set.ex];
@@ -146,7 +151,7 @@ export function sessionMinutes(s: State, sets: SetLog[], now = new Date()) {
     if (ex.detect.kind === 'hold') m += Math.floor(set.done / 10) * rate;
     else {
       const good = set.manual ? set.done / 3 : set.g ?? set.done;
-      m += good * rate * (tired && PUSH.test(ex.muscles) ? 1.5 : 1);
+      m += good * rate * (tired && sore(ex.muscles) ? 1.5 : 1);
     }
   }
   return Math.round(m);
@@ -170,6 +175,23 @@ export function capBank(s: State) {
   const over = screenEarned(s) - s.screenSpent - cap;
   if (over > 0) s.screenSpent += over;
   return over > 0;
+}
+
+export const NO_SCROLL_BONUS = 15;
+/** Regista minutos de reels vistos hoje. */
+export function logScroll(s: State, min: number, now = new Date()) {
+  const k = dk(now);
+  s.scrollDays = { ...(s.scrollDays ?? {}), [k]: (s.scrollDays?.[k] ?? 0) + min };
+}
+/** Dia sem scroll: se ontem não viste reels nenhuns (e a app já contava antes disso), +15 min. Devolve os minutos dados. */
+export function noScrollBonus(s: State, now = new Date()) {
+  const y = dk(new Date(now.getTime() - DAY));
+  const known = Object.keys(s.scrollDays ?? {});
+  if (s.noScrollPaid && s.noScrollPaid >= y) return 0;
+  if (!known.some((k) => k < y) || (s.scrollDays?.[y] ?? 0) > 0) return 0;
+  s.noScrollPaid = y;
+  s.screenSpent -= NO_SCROLL_BONUS;
+  return NO_SCROLL_BONUS;
 }
 
 export function spendScreen(s: State, min: number, now = new Date()) {

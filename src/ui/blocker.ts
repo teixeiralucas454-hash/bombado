@@ -14,7 +14,7 @@ const hhmm = (t: number) => new Date(t).toLocaleTimeString('pt-PT', { hour: '2-d
 function snackBtn(primary: boolean, what: string) {
   const it = buildWorkout('snack', state)[0];
   if (!it) return '';
-  const min = it.target * (state.settings.minPerRep || 1);
+  const min = Math.floor(it.target * (state.settings.minPerRep || 1));
   return `<a class="btn ${primary ? 'secondary' : 'primary'}" href="#/session/snack/${encodeURIComponent(what)}">${icon('bolt', 18)} ${it.target} ${EX[it.ex]!.name.toLowerCase()} agora, até ${min} min</a>`;
 }
 

@@ -133,6 +133,17 @@ public class BlockerPlugin extends Plugin {
         call.resolve();
     }
 
+    /** Pede ao launcher para pôr o widget no ecrã inicial (Android 8+, se o launcher deixar). */
+    @PluginMethod
+    public void pinWidget(PluginCall call) {
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(getContext());
+        boolean ok = android.os.Build.VERSION.SDK_INT >= 26 && m.isRequestPinAppWidgetSupported()
+            && m.requestPinAppWidget(new android.content.ComponentName(getContext(), TodayWidget.class), null, null);
+        com.getcapacitor.JSObject r = new com.getcapacitor.JSObject();
+        r.put("ok", ok);
+        call.resolve(r);
+    }
+
     /** O que foi bloqueado nos últimos 20 s (para abrir o ecrã de desbloqueio), e limpa-o. */
     @PluginMethod
     public void pending(PluginCall call) {

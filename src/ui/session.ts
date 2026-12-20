@@ -191,7 +191,8 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       if (n === 0) {
         clearInterval(timer);
         fx.go();
-        speak(cur().it.hold ? 'Vai. Aguenta firme.' : 'Vai. Desce devagar, sobe com força.');
+        const c0 = cur();
+        speak(c0.it.hold ? 'Vai. Aguenta firme.' : c0.it.test && c0.set === 1 ? 'Teste do mês. Faz o máximo que conseguires.' : c0.it.drop && c0.set === c0.it.sets ? 'Drop set. Quando falhares, passa para a mais fácil e continua.' : 'Vai. Desce em dois segundos, sobe com força.');
         showHint('Vai!', 900);
         phase = 'active';
         if (manual) startManual();
@@ -249,7 +250,10 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const next = cur();
     const ne = EX[next.it.ex]!;
     const sameEx = next.set > 1;
-    let left = next.it.hold || EX[steps[stepIdx - 1]!.it.ex]!.detect.kind === 'hold' ? Math.min(60, state.settings.restSec) : state.settings.restSec;
+    // Descanso adaptado: mais quando a série falhou o alvo por muito, menos para isometrias e mobilidade.
+    const prev = logs[logs.length - 1];
+    const short = prev && prev.target > 0 && prev.done < prev.target * 0.7;
+    let left = next.it.hold || EX[steps[stepIdx - 1]!.it.ex]!.detect.kind === 'hold' ? Math.min(60, state.settings.restSec) : state.settings.restSec + (short ? 30 : 0);
     const render = () =>
       showPanel(`<div class="rest">
         <small class="tag">${hit ? 'Alvo cumprido' : 'Série registada'}</small>

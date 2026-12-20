@@ -57,9 +57,11 @@ const { chromium, devices } = require('playwright');
 
   // PT: foto sem pessoa deve dar erro claro.
   await page.goto(url + '#/pt');
-  await page.waitForSelector('#photo', { state: 'attached' });
-  await page.setInputFiles('#photo', require('path').join(__dirname, '../public/icon-512.png'));
+  await page.waitForSelector('input[data-part=upper]', { state: 'attached' });
+  await page.setInputFiles('input[data-part=upper]', require('path').join(__dirname, '../public/icon-512.png'));
   await page.waitForSelector('#result .bad, #result .mrow', { timeout: 60000 });
+  await page.click('#keep'); await page.waitForTimeout(800);
+  console.log('photo logs', await page.evaluate(() => JSON.parse(localStorage.getItem('bombado.v1')).physique.length));
   await shot('11-pt');
 
   // Aquecimento guiado.

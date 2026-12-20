@@ -547,3 +547,9 @@ h3 { margin: var(--s4) 0 var(--s1); font-size: 13px; letter-spacing: 0.06em; }
 .start-tile b { display: flex; align-items: center; gap: var(--s1); }
 .lock-ico { color: var(--acc); }
 .tour-icon { color: var(--acc); display: grid; place-items: center; height: 64px; }
+.rate { display: flex; align-items: center; gap: var(--s1); margin-top: 8px; }
+.rate input { flex: 1; margin: 0 !important; }
+.rate span { color: var(--muted); font-weight: 600; }
+.chips.gp { margin: var(--s2) 0 var(--s3); }
+.chips.gp .chip-btn { padding: 12px 16px; font-size: 15px; }
+.group .field + .btn { margin-top: 4px; }

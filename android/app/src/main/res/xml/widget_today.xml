@@ -8,4 +8,7 @@
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="0"
     android:description="@string/widget_description"
+    android:previewLayout="@layout/widget_today"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
     android:widgetCategory="home_screen" />

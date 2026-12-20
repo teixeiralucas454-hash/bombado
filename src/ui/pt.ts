@@ -1,11 +1,12 @@
 // Ecrã "PT": dados do corpo, nutrição, avaliação do físico por foto e evolução.
 import { FOCUS_SLOTS } from '../data/focus';
 import { dayKey } from '../data/plan';
-import { analyzePhysique, chooseFocus, loadImage, PhysiqueError, REF, type Measures } from '../pose/physique';
+import { analyzePhysique, chooseFocus, loadImage, PhysiqueError, REF, type Measures, type PhotoPart } from '../pose/physique';
 import { getPhoto, savePhoto } from '../photos';
 import { save, state } from '../store';
 import type { PhysiqueLog } from '../types';
 import { $, app, bind, toast } from './dom';
+import { icon } from './icons';
 import { nav } from './screens';
 
 const pct = (v: number, r: { avg: number; good: number }) => Math.max(4, Math.min(100, ((v - r.avg * 0.8) / (r.good * 1.15 - r.avg * 0.8)) * 100));
@@ -56,14 +57,15 @@ function measuresCard() {
 function bars(m: Pick<PhysiqueLog, 'vtaper' | 'arm' | 'thigh'>) {
   const row = (label: string, v: number | null, r: { avg: number; good: number }) =>
     `<div class="mrow"><span>${label}</span><div class="qbar ref"><i style="width:${v === null ? 0 : pct(v, r)}%"></i><em style="left:${pct(r.avg, r)}%"></em><em class="g" style="left:${pct(r.good, r)}%"></em></div><b>${fmt(v)}</b></div>`;
-  return `${row('Ombros / cintura', m.vtaper, REF.vtaper)}${row('Braço / cintura', m.arm, REF.arm)}${row('Coxa / cintura', m.thigh, REF.thigh)}
+  return `${row('Ombros / cintura', m.vtaper, REF.vtaper)}${row('Braço / cintura', m.arm, REF.arm)}${row('Coxa / anca', m.thigh, REF.thigh)}
     <small class="muted">Traço branco = média · traço verde = atlético. Estimativas pela silhueta: compara sobretudo contigo próprio ao longo do tempo.</small>`;
 }
 
 export function ptScreen() {
   const p = state.profile!;
-  const last = state.physique[state.physique.length - 1];
-  const first = state.physique[0];
+  const shots = state.physique.filter((l) => l.photoId);
+  const last = shots[shots.length - 1];
+  const first = shots[0];
   const focus = p.focus ?? [];
   app.innerHTML = `
   <main class="screen pt">
@@ -81,9 +83,14 @@ export function ptScreen() {
     ${measuresCard()}
     <h3>Avaliação do físico</h3>
     <section class="card">
-      <p>Tira uma foto <b>de frente</b>, corpo inteiro, braços ligeiramente afastados do corpo, pés à largura dos ombros, tronco nu ou roupa justa, fundo liso e boa luz. Telemóvel à altura do peito, a ~2,5 m (usa o temporizador da câmara).</p>
-      <p class="muted small">A foto é analisada e guardada só neste telemóvel.</p>
-      <label class="btn big file">Nova avaliação<input id="photo" type="file" accept="image/*" capture="user" hidden></label>
+      <p>Duas fotos de frente, telemóvel na vertical a 1 a 1,5 m, com a luz à tua frente.</p>
+      <ul class="facts">
+        <li><b>De cima:</b> da cabeça ao umbigo, tronco nu, braços um pouco afastados. Mede ombros, cintura e braços.</li>
+        <li><b>De baixo</b> (opcional): da cintura aos pés, de calções. Mede as coxas.</li>
+      </ul>
+      <label class="btn primary file">${icon('body', 20)} Foto de cima<input data-part="upper" type="file" accept="image/*" capture="user" hidden></label>
+      <label class="btn secondary file">Foto de baixo<input data-part="lower" type="file" accept="image/*" capture="user" hidden></label>
+      <p class="muted small">As fotos ficam só neste telemóvel.</p>
       <div id="result"></div>
     </section>
 
@@ -129,10 +136,12 @@ export function ptScreen() {
       ptScreen();
     };
 
-  $<HTMLInputElement>('#photo').onchange = async (e) => {
-    const file = (e.target as HTMLInputElement).files?.[0];
-    if (file) await runAnalysis(file);
-  };
+  for (const inp of app.querySelectorAll<HTMLInputElement>('input[data-part]'))
+    inp.onchange = async () => {
+      const file = inp.files?.[0];
+      inp.value = '';
+      if (file) await runAnalysis(file, inp.dataset.part as PhotoPart);
+    };
 
   bind(app, {
     clearFocus: () => {
@@ -143,41 +152,65 @@ export function ptScreen() {
   });
 }
 
-async function runAnalysis(file: File) {
+/** Junta as fotos do mesmo dia (de cima e de baixo) numa só avaliação. */
+function todayLog(): PhysiqueLog {
+  const k = dayKey(new Date());
+  let log = state.physique.find((l) => l.date.startsWith(k));
+  if (!log) {
+    log = { date: new Date().toISOString(), vtaper: null, arm: null, thigh: null, shoulderTilt: 0, hipTilt: 0, focus: [], photoId: '' };
+    state.physique.push(log);
+  }
+  return log;
+}
+
+async function runAnalysis(file: File, part: PhotoPart) {
   const out = $('#result');
   out.innerHTML = '<div class="loading inline"><div class="spinner"></div><p>A analisar…</p></div>';
+  const img = await loadImage(file);
   let m: Measures;
   try {
-    m = await analyzePhysique(await loadImage(file));
+    m = await analyzePhysique(img, part);
   } catch (err) {
-    out.innerHTML = `<p class="bad">${err instanceof PhysiqueError ? err.message : 'Erro a analisar a foto.'}</p>`;
+    out.innerHTML = `<p class="bad">${err instanceof PhysiqueError ? err.message : 'Erro a analisar a foto.'}</p>
+      <button class="btn secondary" id="keep">Guardar a foto mesmo assim</button>
+      <small class="muted">Sem medidas, mas entra na comparação de antes e depois.</small>`;
+    $('#keep', out).onclick = async () => {
+      const log = todayLog();
+      const id = `p${Date.now()}`;
+      await savePhoto(id, img.toDataURL('image/jpeg', 0.8));
+      if (part === 'upper') log.photoId = id;
+      else log.photoIdLower = id;
+      save();
+      toast('Foto guardada');
+      ptScreen();
+    };
     return;
   }
-  const focus = chooseFocus(m);
-  const posture: string[] = [];
-  if (m.shoulderTilt > 3) posture.push(`ombros desnivelados ${m.shoulderTilt.toFixed(1)}°`);
-  if (m.hipTilt > 3) posture.push(`anca desnivelada ${m.hipTilt.toFixed(1)}°`);
-  const log: PhysiqueLog = {
-    date: new Date().toISOString(),
-    vtaper: m.vtaper, arm: m.arm, thigh: m.thigh,
-    shoulderTilt: m.shoulderTilt, hipTilt: m.hipTilt,
-    focus: focus.flatMap((f) => f.slots),
-    photoId: `p${Date.now()}`,
-  };
-  await savePhoto(log.photoId, m.preview);
-  state.physique.push(log);
+  const log = todayLog();
+  const id = `p${Date.now()}`;
+  await savePhoto(id, m.preview);
+  if (part === 'upper') Object.assign(log, { vtaper: m.vtaper, arm: m.arm, shoulderTilt: m.shoulderTilt, photoId: id });
+  else Object.assign(log, { thigh: m.thigh, hipTilt: m.hipTilt, photoIdLower: id });
+  const focus = chooseFocus(log);
+  log.focus = focus.flatMap((f) => f.slots);
   save();
+  const posture: string[] = [];
+  if (log.shoulderTilt > 3) posture.push(`ombros desnivelados ${log.shoulderTilt.toFixed(1)}°`);
+  if (log.hipTilt > 3) posture.push(`anca desnivelada ${log.hipTilt.toFixed(1)}°`);
   out.innerHTML = `
     <img class="single" src="${m.preview}" alt="Foto com medidas">
-    ${bars(m)}
-    ${posture.length ? `<p class="warn">Postura: ${posture.join(', ')}. Pode ser da foto; se se repetir, trabalha cada lado em separado (lunges, búlgaro) e não compenses.</p>` : '<p class="ok">✓ Ombros e anca nivelados.</p>'}
+    ${bars(log)}
+    ${posture.length ? `<p class="warn">Postura: ${posture.join(', ')}. Pode ser da foto; se se repetir, trabalha cada lado em separado (lunges, búlgaro).</p>` : ''}
+    ${part === 'upper' && log.thigh === null ? '<p class="muted small">Tira agora a foto de baixo para medir também as pernas.</p>' : ''}
     <div class="rec-focus">${focus.map((f) => `<div><b>${f.label}</b><small>${f.why}</small></div>`).join('')}</div>
-    <button class="btn" id="apply">Aplicar foco ao plano (+1 série)</button>
+    ${focus.length ? '<button class="btn primary" id="apply">Aplicar foco ao plano (+1 série)</button>' : ''}
 `;
-  $('#apply', out).onclick = () => {
-    state.profile!.focus = [...new Set(log.focus)];
-    save();
-    toast('Plano ajustado');
-    ptScreen();
-  };
+  const ap = out.querySelector<HTMLButtonElement>('#apply');
+  if (ap)
+    ap.onclick = () => {
+      state.profile!.focus = [...new Set(log.focus)];
+      save();
+      toast('Plano ajustado');
+      ptScreen();
+    };
 }
