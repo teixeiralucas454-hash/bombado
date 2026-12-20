@@ -26,7 +26,7 @@ export function payBoss() {
   setTimeout(() => {
     fx.chest(c.rarity);
     confetti(200);
-    toast(`💀 Boss derrotado! Baú ${c.rarity}: +${c.xp} XP${c.shield ? '<br>🛡️ Escudo extra' : ''}${c.title ? `<br>🏷️ Título: ${c.title}` : ''}`, 5000);
+    toast(`Boss derrotado! Baú ${c.rarity}: +${c.xp} XP${c.shield ? '<br>Escudo extra' : ''}${c.title ? `<br>Título: ${c.title}` : ''}`, 5000);
   }, 500);
 }
 
@@ -43,8 +43,8 @@ export function screenCard() {
   const until = state.screenUntil ? Date.parse(state.screenUntil) : 0;
   const active = until > Date.now();
   return `${isAndroidApp() ? '<a class="card blk-warn" id="blkwarn" href="#/settings" hidden></a>' : ''}<section class="card screenbank">
-    <div><small>📱 Tempo de ecrã ganho</small><b>${bal} min</b>${active ? `<small class="ok">Pausa em curso até ${new Date(until).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</small>` : `<small class="muted">1 rep bem feita = ${state.settings.minPerRep || 1} min de reels/TikTok</small>`}</div>
-    <button class="btn ${bal && !isAndroidApp() ? '' : 'ghost'}" data-action="screen">${bal && !isAndroidApp() ? 'Usar' : 'Como funciona'}</button>
+    <div><small>Tempo de ecrã ganho</small><b>${bal} min</b>${active ? `<small class="ok">Pausa em curso até ${new Date(until).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</small>` : `<small class="muted">1 rep bem feita = ${state.settings.minPerRep || 1} min de reels/TikTok</small>`}</div>
+    <button class="btn ${bal && !isAndroidApp() ? '' : 'secondary'}" data-action="screen">${bal && !isAndroidApp() ? 'Usar' : 'Como funciona'}</button>
   </section>`;
 }
 
@@ -56,7 +56,7 @@ export const cardActions = (rerender: () => void) => ({
       fx.rep(4);
       if ((state.habits[dayKey(new Date())]?.length ?? 0) === HABITS.length) {
         confetti(50);
-        toast('✅ Hábitos do dia todos feitos!');
+        toast('Hábitos do dia todos feitos');
       }
     }
     rerender();
@@ -69,20 +69,20 @@ export const cardActions = (rerender: () => void) => ({
       <p>Tens <b>${bal} min</b>. Ganhas ${state.settings.minPerRep || 1} min por cada rep com boa forma (nota 60 ou mais), o mesmo por cada 10 s de prancha ou suspensão e 30 min por cada ida ao ginásio. Semanas seguidas a treinar dão +10% por semana. Reps contadas à mão valem um terço.</p>
       ${isAndroidApp() ? `<p>É só abrires o TikTok ou os Reels: o tempo conta ao segundo e só enquanto estás a ver. Ao saíres, o resto fica guardado (máximo ${(state.settings.maxBank || 120) / 60} h). Sem saldo, a app fecha e propõe uma série.</p>` : ''}
       ${isAndroidApp() ? '' : opts.length ? `<div class="stack">${opts.map((o) => `<button class="btn" data-spend="${o}">Usar ${o} min</button>`).join('')}</div>` : '<p class="muted">Ainda sem saldo. Faz um treino para ganhar minutos.</p>'}
-      ${isAndroidApp() ? '<a class="btn ghost" href="#/settings" data-close>🔒 Configurar o bloqueio de reels e TikTok</a>' : `<details class="howto"><summary>Bloquear mesmo os reels e o TikTok</summary>
+      ${isAndroidApp() ? '<a class="btn secondary" href="#/profile/block" data-close>Configurar o bloqueio</a>' : `<details class="howto"><summary>Bloquear mesmo os reels e o TikTok</summary>
         <p class="small">Uma app web não consegue bloquear outras apps. Para ficar a sério:</p>
         <p class="small"><b>Android:</b> Definições → Bem-estar digital → Temporizadores de apps. Põe Instagram e TikTok a 5 min por dia. Quando quiseres mais, gasta minutos aqui e aumenta o limite à mão.</p>
         <p class="small"><b>iPhone:</b> Definições → Tempo de ecrã → Limites de apps, com um código que outra pessoa escolhe.</p>
         <p class="small">No Android, a app Bombado (APK) bloqueia mesmo o TikTok e os Reels até treinares.</p>
       </details>`}
-      <button class="btn ghost" data-close>Fechar</button>`);
+      <button class="btn secondary" data-close>Fechar</button>`);
     m.el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-spend]');
       if (!b) return;
       if (spendScreen(state, Number(b.dataset.spend))) {
         save();
         fx.go();
-        toast(`📱 Bom scroll! Tens ${b.dataset.spend} min. Volta para treinar depois.`, 3500);
+        toast(`Tens ${b.dataset.spend} min. Volta para treinar depois.`, 3500);
       }
       m.close();
       rerender();

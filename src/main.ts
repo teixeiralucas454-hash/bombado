@@ -39,7 +39,7 @@ function route() {
       return exercisesScreen();
     case 'profile':
     case 'settings':
-      return settingsScreen();
+      return settingsScreen(arg);
     case 'workout': {
       const kind = KINDS.includes(arg as WorkoutKind) ? (arg as WorkoutKind) : 'push';
       return workoutPreview(kind, () => (location.hash = `#/session/${kind}`));

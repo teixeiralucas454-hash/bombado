@@ -44,7 +44,7 @@ function measuresCard() {
   const delta = (k: 'arm' | 'chest' | 'waist') => (first && last && first !== last && first[k] && last[k] ? ` (${last[k]! - first[k]! >= 0 ? '+' : ''}${(last[k]! - first[k]!).toFixed(1)})` : '');
   return `<h3>Medidas</h3><section class="card">
     ${last ? `<div class="stats three"><div><b>${last.arm ?? '–'}</b><small>Braço${delta('arm')}</small></div><div><b>${last.chest ?? '–'}</b><small>Peito${delta('chest')}</small></div><div><b>${last.waist ?? '–'}</b><small>Cintura${delta('waist')}</small></div></div>` : ''}
-    <p class="small ${due ? '' : 'muted'}">${due ? '📏 Está na hora de medir (de 2 em 2 semanas, de manhã, braço contraído).' : `Próxima medição daqui a ${14 - days} dias.`}</p>
+    <p class="small ${due ? '' : 'muted'}">${due ? 'Está na hora de medir (de 2 em 2 semanas, de manhã, braço contraído).' : `Próxima medição daqui a ${14 - days} dias.`}</p>
     ${due ? `<form id="meas" class="row3">
       <label class="field">Braço (cm)<input name="arm" type="number" inputmode="decimal" step="0.5" min="20" max="60" value="${last?.arm ?? ''}"></label>
       <label class="field">Peito (cm)<input name="chest" type="number" inputmode="decimal" step="0.5" min="60" max="160" value="${last?.chest ?? ''}"></label>
@@ -82,8 +82,8 @@ export function ptScreen() {
     <h3>Avaliação do físico</h3>
     <section class="card">
       <p>Tira uma foto <b>de frente</b>, corpo inteiro, braços ligeiramente afastados do corpo, pés à largura dos ombros, tronco nu ou roupa justa, fundo liso e boa luz. Telemóvel à altura do peito, a ~2,5 m (usa o temporizador da câmara).</p>
-      <p class="muted small">🔒 A foto é analisada e guardada só neste telemóvel.</p>
-      <label class="btn big file">📸 Nova avaliação<input id="photo" type="file" accept="image/*" capture="user" hidden></label>
+      <p class="muted small">A foto é analisada e guardada só neste telemóvel.</p>
+      <label class="btn big file">Nova avaliação<input id="photo" type="file" accept="image/*" capture="user" hidden></label>
       <div id="result"></div>
     </section>
 
@@ -125,7 +125,7 @@ export function ptScreen() {
       const today = dayKey(new Date());
       state.measures = state.measures.filter((m) => m.date !== today).concat({ date: today, arm: n('arm'), chest: n('chest'), waist: n('waist') });
       save();
-      toast('📏 Medidas guardadas');
+      toast('Medidas guardadas');
       ptScreen();
     };
 
@@ -170,14 +170,14 @@ async function runAnalysis(file: File) {
   out.innerHTML = `
     <img class="single" src="${m.preview}" alt="Foto com medidas">
     ${bars(m)}
-    ${posture.length ? `<p class="warn">⚠️ Postura: ${posture.join(', ')}. Pode ser da foto; se se repetir, trabalha cada lado em separado (lunges, búlgaro) e não compenses.</p>` : '<p class="ok">✓ Ombros e anca nivelados.</p>'}
-    <div class="rec-focus">${focus.map((f) => `<div><b>🎯 ${f.label}</b><small>${f.why}</small></div>`).join('')}</div>
+    ${posture.length ? `<p class="warn">Postura: ${posture.join(', ')}. Pode ser da foto; se se repetir, trabalha cada lado em separado (lunges, búlgaro) e não compenses.</p>` : '<p class="ok">✓ Ombros e anca nivelados.</p>'}
+    <div class="rec-focus">${focus.map((f) => `<div><b>${f.label}</b><small>${f.why}</small></div>`).join('')}</div>
     <button class="btn" id="apply">Aplicar foco ao plano (+1 série)</button>
 `;
   $('#apply', out).onclick = () => {
     state.profile!.focus = [...new Set(log.focus)];
     save();
-    toast('🎯 Plano ajustado');
+    toast('Plano ajustado');
     ptScreen();
   };
 }

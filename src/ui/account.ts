@@ -9,13 +9,13 @@ export async function accountCard(el: HTMLElement, initial: 'in' | 'up' = 'up') 
   let mode = initial;
   const draw = () => {
     if (status.email) {
-      el.innerHTML = `<b>☁️ Conta</b>
+      el.innerHTML = `<b>Conta</b>
         <p>Entras com <b class="ok">${esc(status.email)}</b>. O nome que aparece na app é o do teu perfil (${esc(state.profile?.name ?? '')}).</p>
-        <p class="muted small">${status.error ? `⚠️ ${esc(status.error)}` : status.at ? `Progresso guardado na nuvem às ${fmt(status.at)}. Entra com este nome noutro telemóvel e continuas de onde paraste.` : 'A sincronizar…'}</p>
-        <div class="row"><button class="btn ghost" data-acc="sync">Sincronizar agora</button><button class="btn ghost" data-acc="out">Sair</button></div>`;
+        <p class="muted small">${status.error ? esc(status.error) : status.at ? `Progresso guardado na nuvem às ${fmt(status.at)}. Entra com este nome noutro telemóvel e continuas de onde paraste.` : 'A sincronizar…'}</p>
+        <div class="row"><button class="btn secondary" data-acc="sync">Sincronizar agora</button><button class="btn secondary" data-acc="out">Sair</button></div>`;
       return;
     }
-    el.innerHTML = `<b>☁️ Conta (grátis)</b>
+    el.innerHTML = `<b>Conta (grátis)</b>
       <p class="muted small">Guarda o progresso na nuvem para não o perderes ao trocar de telemóvel.</p>
       <p class="muted small">O nome de utilizador fica em minúsculas, sem espaços nem acentos (ex.: "Lucas T" fica "lucast").</p>
       <div class="seg"><button class="${mode === 'up' ? 'on' : ''}" data-acc="up">Criar conta</button><button class="${mode === 'in' ? 'on' : ''}" data-acc="in">Já tenho conta</button></div>
@@ -42,11 +42,11 @@ export async function accountCard(el: HTMLElement, initial: 'in' | 'up' = 'up') 
         if (user.length < 3) throw new Error('O nome precisa de 3 a 20 letras ou números.');
         if (pass.length < 6) throw new Error('A palavra-passe precisa de pelo menos 6 caracteres.');
         await (mode === 'up' ? signUp(user, pass) : signIn(user, pass));
-        toast('☁️ Conta ligada! O teu progresso fica guardado.');
+        toast('Conta ligada. O progresso fica guardado.');
       } else if (act === 'sync') await push();
       else if (act === 'out') await signOut();
     } catch (err) {
-      toast(`⚠️ ${esc((err as Error).message)}`, 3500);
+      toast(esc((err as Error).message), 3500);
     }
     b.disabled = false;
     draw();

@@ -30,7 +30,7 @@ const KINDS: Record<QuestKind, { label: (t: number) => string; icon: string; tar
 const MAX_KINDS: QuestKind[] = ['combo'];
 const BOOL_KINDS: QuestKind[] = ['active', 'complete', 'perfect'];
 
-export const questLabel = (q: Quest) => `${KINDS[q.kind].icon} ${KINDS[q.kind].label(q.target)}`;
+export const questLabel = (q: Quest) => KINDS[q.kind].label(q.target);
 
 /** Gerador pseudoaleatório com semente (as missões do dia são sempre as mesmas). */
 function seeded(seed: string) {

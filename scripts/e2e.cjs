@@ -84,7 +84,7 @@ const { chromium, devices } = require('playwright');
   });
   await page.reload();
   console.log('history', await page.evaluate(() => JSON.parse(localStorage.getItem('bombado.v1')).history.length));
-  for (const [h, n] of [['#/', '02b-home-after'], ['#/progress', '08-progress'], ['#/train', '09-train'], ['#/profile', '10-profile'], ['#/pt', '11-pt'], ['#/workout/mobility', '12-mobility']]) {
+  for (const [h, n] of [['#/', '02b-home-after'], ['#/progress', '08-progress'], ['#/train', '09-train'], ['#/profile', '10-profile'], ['#/pt', '11-pt'], ['#/profile/minutes', '13-minutes'], ['#/profile/training', '14-training'], ['#/profile/sleep', '15-sleep'], ['#/profile/data', '16-data'], ['#/workout/mobility', '12-mobility']]) {
     await page.goto(url + h);
     await page.waitForTimeout(400);
     await shot(n);

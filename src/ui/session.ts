@@ -102,9 +102,9 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     showPanel(`<div class="intro"><h2>${denied ? 'Sem acesso à câmara' : 'Não foi possível iniciar'}</h2>
       <p>${denied ? (isNative() ? 'Autoriza a câmara: Definições do Android → Apps → Bombado → Permissões.' : 'Autoriza a câmara nas definições do browser para este site e tenta de novo.') : 'Verifica a ligação e se a câmara não está a ser usada por outra app.'}</p>
       <small class="muted">${String((err as Error)?.message ?? err)}</small>
-      <button class="btn big" id="manualGo">✋ Contar à mão</button>
+      <button class="btn big" id="manualGo">Contar à mão</button>
       <p class="small muted">Sem câmara cada rep dá só um terço dos minutos.</p>
-      <a class="btn ghost" href="#/">Voltar</a></div>`);
+      <a class="btn secondary" href="#/">Voltar</a></div>`);
     cam?.close();
     cam = null;
     const go = await new Promise<boolean>((res) => {
@@ -136,7 +136,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       ${exFigure(e, 'big')}
       <p class="target">${it.sets} série${it.sets > 1 ? 's' : ''} × ${it.hold ? fmtTime(it.target) : `${it.target} reps`}</p>
       <ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul>
-      <p class="cam">📱 ${e.camera}</p>
+      <p class="cam">${e.camera}</p>
       <button class="btn big" data-action="ready">Começar série</button>
       <button class="link" data-action="skip">Saltar exercício</button>
     </div>`);
@@ -179,7 +179,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     fx.unlock();
     confetti(70);
     speak('Novo recorde! Mais 25 XP');
-    showHint('🏆 Novo recorde! +25 XP', 1800, 'gold');
+    showHint('Novo recorde! +25 XP', 1800, 'gold');
     addXp(PR_XP, true);
   }
 
@@ -252,10 +252,10 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     let left = next.it.hold || EX[steps[stepIdx - 1]!.it.ex]!.detect.kind === 'hold' ? Math.min(60, state.settings.restSec) : state.settings.restSec;
     const render = () =>
       showPanel(`<div class="rest">
-        <small class="tag">${hit ? 'Alvo cumprido 💪' : 'Série registada'}</small>
+        <small class="tag">${hit ? 'Alvo cumprido' : 'Série registada'}</small>
         <h2>Descanso</h2>
         <div class="rest-time">${fmtTime(left)}</div>
-        <div class="row"><button class="btn ghost" data-action="more">+15 s</button><button class="btn" data-action="skipRest">Saltar</button></div>
+        <div class="row"><button class="btn secondary" data-action="more">+15 s</button><button class="btn" data-action="skipRest">Saltar</button></div>
         <div class="next">${exFigure(ne, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : `${next.it.target} reps`}</small></div></div>
       </div>`);
     render();
@@ -436,7 +436,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         <p>${logs.length ? `Já fizeste ${logs.length} séries. Podes guardar o que fizeste (com menos de 75% das séries não conta como treino completo).` : 'Ainda não fizeste nenhuma série.'}</p>
         <div class="col">
           <button class="btn" data-close>Continuar a treinar</button>
-          ${logs.length ? '<button class="btn ghost" id="saveQuit">Guardar e sair</button>' : ''}
+          ${logs.length ? '<button class="btn secondary" id="saveQuit">Guardar e sair</button>' : ''}
           <button class="btn danger" id="quit">Sair sem guardar</button>
         </div>`, () => {
         if (!leaving) phase = prev;

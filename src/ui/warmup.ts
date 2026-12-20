@@ -55,7 +55,7 @@ export function runWarmup(kind: WorkoutKind, onDone: () => void) {
       <h1>${m.name}</h1>
       <p class="muted">${m.cue}</p>
       <div class="wu-ring" style="--p:${left / SEC}"><b id="wuLeft">${left}</b></div>
-      <button class="btn ghost" data-action="next">${i < moves.length - 1 ? 'Próximo' : 'Começar treino'}</button>
+      <button class="btn secondary" data-action="next">${i < moves.length - 1 ? 'Próximo' : 'Começar treino'}</button>
     </main>`;
     speak(m.name);
   };
