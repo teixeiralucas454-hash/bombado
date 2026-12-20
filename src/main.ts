@@ -18,12 +18,13 @@ else initUpdates();
 if (cloudEnabled() && hasSession()) setTimeout(() => void import('./cloud/sync').then((c) => c.start()).catch(() => {}), 800);
 
 let lastSummary: Summary | null = null;
-const KINDS: WorkoutKind[] = ['push', 'pull', 'legs', 'full', 'quick'];
+const KINDS: WorkoutKind[] = ['push', 'pull', 'legs', 'full', 'quick', 'snack'];
 
 function route() {
   const [, page = '', arg] = location.hash.split('/');
   if (!state.profile && page !== 'start' && page !== 'login') return void (location.hash = '#/start');
   window.scrollTo(0, 0);
+  document.querySelectorAll('.modal').forEach((m) => m.remove()); // uma folha aberta não passa para o ecrã seguinte
   switch (page) {
     case 'start':
       return onboarding();

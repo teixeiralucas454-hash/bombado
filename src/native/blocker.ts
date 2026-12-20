@@ -1,5 +1,6 @@
 // Bloqueio de TikTok/Reels na app Android (Capacitor). Na versão web nada disto é carregado.
 import { onSave, state } from '../store';
+import { plainPlugin } from './plugin';
 
 export interface BlockerStatus {
   service: boolean;
@@ -46,7 +47,9 @@ export const isAndroidApp = () => isNative() && (window as unknown as { Capacito
 let plugin: Promise<BlockerPlugin> | null = null;
 const mock = (globalThis as unknown as { __bombadoBlockerMock?: BlockerPlugin }).__bombadoBlockerMock; // só nos testes do browser
 export const blocker = () =>
-  (plugin ??= mock ? Promise.resolve(mock) : import('@capacitor/core').then(({ registerPlugin }) => registerPlugin<BlockerPlugin>('Blocker')));
+  (plugin ??= mock
+    ? Promise.resolve(mock)
+    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
 
 /** Passa ao Android até quando o bloqueio está levantado (minutos gastos no banco de tempo de ecrã). */
 export async function syncUnlock() {

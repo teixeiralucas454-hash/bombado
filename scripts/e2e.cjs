@@ -29,6 +29,7 @@ const { chromium, devices } = require('playwright');
   await page.waitForSelector('.hero');
   await shot('02-home');
 
+  if (await page.$('[data-action=swap]')) await page.click('[data-action=swap]'); // dia de ginásio: treinar em casa
   await page.click('[data-action=start]');
   await page.waitForSelector('[data-action=go]');
   await shot('03-preview');

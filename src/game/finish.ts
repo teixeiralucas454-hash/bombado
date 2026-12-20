@@ -38,7 +38,7 @@ export function finishSession(
   const setsOf = (it: PlannedItem) => logs.filter((l) => l.ex === it.ex);
   // Completo = pelo menos 75% das séries planeadas (permite saltar um exercício sem cadeira, por ex.).
   const planned = items.reduce((a, it) => a + it.sets, 0);
-  const complete = logs.length >= planned * 0.75;
+  const complete = kind !== 'snack' && logs.length >= planned * 0.75; // a mini-série nunca conta como treino do dia
   const perfect = items.every((it) => {
     const sets = setsOf(it);
     return sets.length >= it.sets && sets.every((l) => l.done >= l.target);

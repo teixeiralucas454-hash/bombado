@@ -1,4 +1,6 @@
 // Ecrãs da app Android: desbloqueio de TikTok/Reels e configuração do bloqueio.
+import { buildWorkout } from '../data/plan';
+import { EX } from '../data/exercises';
 import { screenBalance, spendScreen } from '../game/extras';
 import { fx } from '../game/fx';
 import { blocker, syncUnlock, type BlockerConfig, type BlockerStatus } from '../native/blocker';
@@ -7,20 +9,28 @@ import { app, esc, toast } from './dom';
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 
+/** Uma série de flexões agora, verificada pela câmara: cada rep vale 1 min. */
+function snackBtn(primary: boolean) {
+  const it = buildWorkout('snack', state)[0];
+  if (!it) return '';
+  return `<a class="btn ${primary ? 'ghost' : ''}" href="#/session/snack">⚡ ${it.target} ${EX[it.ex]!.name.toLowerCase()} agora = ${it.target} min</a>`;
+}
+
 /** Aparece quando o Android bloqueia uma app: gasta minutos ganhos ou vai treinar. */
 export function unlockScreen(what: string) {
   const bal = screenBalance(state);
   const opts = [5, 10, 15, 30, 60].filter((m) => m <= bal);
   app.innerHTML = `<main class="screen unlock">
     <div class="lock-ico">🔒</div>
-    <h1>${esc(what)} bloqueado</h1>
+    <h1>${esc(what)} bloqueado${/s$/.test(what) ? 's' : ''}</h1>
     <p class="lead">Tens <b class="bal">${bal} min</b> ganhos a treinar.</p>
     ${
       opts.length
         ? `<div class="spend-grid">${opts.map((m) => `<button class="btn" data-spend="${m}">${m} min</button>`).join('')}</div>`
         : `<p class="muted">Sem saldo. Cada rep verificada pela câmara vale 1 min: 20 flexões dão 20 min de reels.</p>`
     }
-    <a class="btn ${opts.length ? 'ghost' : ''}" href="#/">💪 Treinar e ganhar minutos</a>
+    ${snackBtn(opts.length > 0)}
+    <a class="btn ghost" href="#/">💪 Treino completo</a>
     <p class="muted small center">O bloqueio só está ativo em casa. Muda isto em Definições.</p>
   </main>`;
   app.querySelector('.spend-grid')?.addEventListener('click', async (e) => {
@@ -56,7 +66,7 @@ export async function blockerCard(el: HTMLElement) {
       <div class="steps">
         <div class="step">${tick(ready)}<div><b>1. Dar acesso ao bloqueio</b>
           <p class="small muted">Acessibilidade → Apps transferidas → "Bombado: bloqueio de reels" → Ativar. Se aparecer "Definição restrita", toca em "Info da app", depois ⋮ no canto e "Permitir definições restritas", e tenta outra vez.</p>
-          <div class="row2"><button class="btn ${ready ? 'ghost' : ''}" data-b="acc">Abrir Acessibilidade</button><button class="btn ghost" data-b="info">Info da app</button></div></div></div>
+          <div class="row2"><button class="btn ${ready ? 'ghost' : ''}" data-b="acc">Acessibilidade</button><button class="btn ghost" data-b="info">Info da app</button></div></div></div>
         <div class="step">${tick(s.where === 'always' || !!s.homeSsid)}<div><b>2. Onde bloquear</b>
           <div class="seg"><button class="${s.where === 'home' ? 'on' : ''}" data-where="home">Só em casa</button><button class="${s.where === 'always' ? 'on' : ''}" data-where="always">Sempre</button></div>
           ${

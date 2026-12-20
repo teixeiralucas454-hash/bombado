@@ -99,7 +99,7 @@ export interface Exercise {
   figure: Figure;
 }
 
-export type WorkoutKind = 'push' | 'pull' | 'legs' | 'full' | 'quick';
+export type WorkoutKind = 'push' | 'pull' | 'legs' | 'full' | 'quick' | 'snack';
 
 export interface SetLog {
   ex: string;

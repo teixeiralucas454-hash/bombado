@@ -73,6 +73,11 @@ export const WORKOUTS: Record<WorkoutKind, WorkoutDef> = {
       { id: 'legs-main', chain: [], sets: 2 },
     ],
   },
+  // Uma série só, a partir do ecrã de bloqueio: ganha minutos sem contar como treino do dia.
+  snack: {
+    kind: 'snack', short: 'Mini-série', name: 'Uma série de flexões para ganhar minutos',
+    slots: [{ id: 'push-main', chain: [], sets: 1 }],
+  },
 };
 
 const ROTATION: WorkoutKind[] = ['push', 'pull', 'legs'];
@@ -80,7 +85,7 @@ const ROTATION: WorkoutKind[] = ['push', 'pull', 'legs'];
 const SLOT_DEFS: Record<string, SlotDef> = Object.fromEntries(
   ROTATION.flatMap((k) => WORKOUTS[k].slots.map((s) => [s.id, s])),
 );
-for (const k of ['full', 'quick'] as const)
+for (const k of ['full', 'quick', 'snack'] as const)
   for (const s of WORKOUTS[k].slots) s.chain = SLOT_DEFS[s.id]!.chain;
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -130,10 +135,11 @@ export function buildWorkout(kind: WorkoutKind, s: State, now = new Date()): Pla
       const st = s.slots[d.id] ?? { idx: 0, target: EX[d.chain[0]!]!.range[0] };
       const ex = d.chain[Math.min(st.idx, d.chain.length - 1)]!;
       // Músculos em foco (avaliação do físico) ganham uma série extra.
-      const extra = kind !== 'quick' && s.profile?.focus?.includes(d.id) ? 1 : 0;
+      const light = kind === 'quick' || kind === 'snack';
+      const extra = !light && s.profile?.focus?.includes(d.id) ? 1 : 0;
       const [lo] = EX[ex]!.range;
       const target = back < 1 ? Math.max(lo, Math.round(st.target * back)) : st.target;
-      return { slot: d.id, ex, sets: d.sets + extra, target, hold: isHold(ex), noProgress: kind === 'quick' || undefined };
+      return { slot: d.id, ex, sets: d.sets + extra, target, hold: isHold(ex), noProgress: light || undefined };
     });
 }
 

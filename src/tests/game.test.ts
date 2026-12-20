@@ -1,3 +1,4 @@
+import { screenEarned } from '../game/extras';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildWorkout, dayKey, initialSlots, nextKind, progress } from '../data/plan';
 import { finishSession } from '../game/finish';
@@ -96,6 +97,18 @@ describe('recompensas', () => {
     expect(ids).toEqual(expect.arrayContaining(['first', 'perfect', 'c25', 'early']));
     expect(s.xp).toBe(sum.xpAfter);
     expect(s.slots['push-main']!.target).toBe(9);
+  });
+  it('mini-série dá minutos e XP mas não conta como treino nem mexe na progressão', () => {
+    const s = fresh();
+    const items = buildWorkout('snack', s);
+    expect(items).toHaveLength(1);
+    const before = s.slots['push-main']!.target;
+    const sum = finishSession(s, 'snack', items, [{ ex: items[0]!.ex, done: 12, target: items[0]!.target }], 60, 12);
+    expect(sum.complete).toBe(false);
+    expect(sum.reps).toBe(12);
+    expect(s.xp).toBeGreaterThan(0);
+    expect(s.slots['push-main']!.target).toBe(before);
+    expect(screenEarned(s)).toBe(12);
   });
   it('treino a meio não dá baú nem streak', () => {
     const s = fresh();

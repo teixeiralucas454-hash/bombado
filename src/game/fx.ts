@@ -33,7 +33,7 @@ export function speak(text: string) {
   if (!state.settings.voice) return;
   // App Android: a WebView não fala, usa o motor de voz do sistema.
   if (isNative()) {
-    nativeVoice ??= import('@capacitor/core').then(({ registerPlugin }) => registerPlugin<VoicePlugin>('Voice'));
+    nativeVoice ??= import('../native/plugin').then(({ plainPlugin }) => plainPlugin<VoicePlugin>('Voice', ['speak']));
     void nativeVoice.then((v) => v.speak({ text })).catch(() => {});
     return;
   }

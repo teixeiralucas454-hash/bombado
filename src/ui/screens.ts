@@ -141,10 +141,12 @@ export function home() {
   const doneToday = state.history.some((h) => h.complete && h.date.startsWith(key));
   const gymToday = state.checkins.includes(key);
   const training = isTrainingDay(p, today);
-  const gymDay = isGymDay(p, today);
+  // Dia de ginásio em que não dá para ir: escolhe-se treinar em casa (fica guardado só para hoje).
+  const atHomeToday = localStorage.getItem(HOME_SWAP) === key;
+  const gymDay = isGymDay(p, today) && !atHomeToday;
   const main = nextKind(state.history, p);
   // Plano de fim de semana: nos dias úteis propõe o treino rápido (opcional, dá minutos de reels).
-  const quickDay = main === 'full' && !training && !gymDay;
+  const quickDay = main === 'full' && !training && !isGymDay(p, today); // trocar o ginásio por casa dá o treino completo
   const kind = quickDay ? 'quick' : main;
   const w = WORKOUTS[kind];
   const items = buildWorkout(kind, state);
@@ -167,14 +169,13 @@ export function home() {
   if (doneToday) {
     hero = `<section class="card hero done"><h2>Treino de hoje feito ✓</h2><p>O próximo é <b>${w.short}</b>: ${w.name}. Descansa e come proteína.</p>
       <button class="btn ghost" data-action="start" data-kind="${kind}">Treinar mais na mesma</button></section>`;
-  } else if (gymDay && !training) {
-    hero = `<section class="card hero gym"><h2>Dia de ginásio</h2>
-      <p>Foste ao ginásio hoje? Regista para manter a streak.</p>
-      ${gymToday ? '<p class="ok">Ginásio registado ✓</p>' : '<button class="btn big" data-action="gym">Fui ao ginásio (+60 XP)</button>'}
-      <button class="btn ghost" data-action="start" data-kind="${kind}">Treinar em casa: ${w.short}</button></section>`;
+  } else if (gymDay || gymToday) {
+    hero = `<section class="card hero gym"><div class="tag">Dia de ginásio</div><h2>${gymToday ? 'Ginásio feito ✓' : 'Hoje é no ginásio'}</h2>
+      ${gymToday ? '<p class="muted">Registado. Descansa e come proteína.</p>' : '<p class="muted">Quando voltares, regista para manter a streak e ganhar 30 min de reels.</p><button class="btn big" data-action="gym">🏋️ Fui ao ginásio (+60 XP)</button>'}
+      ${gymToday ? '' : `<button class="btn ghost" data-action="swap">🏠 Hoje não dá: treinar em casa</button>`}</section>`;
   } else {
     hero = `<section class="card hero">
-      <div class="tag">${training ? (isHoliday(today) && !p.days.includes(today.getDay()) ? 'Feriado: dia de treino' : 'Treino de hoje') : quickDay ? 'Dia útil: opcional e curto' : 'Dia de descanso (opcional)'}</div>
+      <div class="tag">${atHomeToday ? 'Em casa, em vez do ginásio' : training ? (isHoliday(today) && !p.days.includes(today.getDay()) ? 'Feriado: dia de treino' : 'Treino de hoje') : quickDay ? 'Dia útil: opcional e curto' : 'Dia de descanso (opcional)'}</div>
       <h2>${w.short}</h2>
       ${back.factor < 1 ? `<p class="comeback">👋 Voltas ao fim de ${back.days} dias: hoje os alvos baixam ${Math.round((1 - back.factor) * 100)}% para entrares bem.</p>` : ''}
       ${quickDay ? `<p class="muted small">Mantém a força durante a semana e ganha ~${items.reduce((a, i) => a + i.sets * (i.hold ? 3 : i.target), 0)} min de reels.</p>` : ''}<p class="muted">${w.name} · ${items.length} exercícios · ~${Math.round(items.reduce((a, i) => a + i.sets, 0) * 2.2)} min</p>
@@ -182,6 +183,7 @@ export function home() {
         .map((i) => `<li>${exFigure(EX[i.ex]!, 'tiny')}<span>${EX[i.ex]!.name}</span><b>${i.sets}×${i.hold ? fmtTime(i.target) : i.target}</b></li>`)
         .join('')}</ul>
       <button class="btn big pulse" data-action="start" data-kind="${kind}">Começar treino</button>
+      ${atHomeToday ? '<button class="link" data-action="unswap">Afinal vou ao ginásio</button>' : ''}
     </section>`;
   }
 
@@ -225,6 +227,14 @@ export function home() {
       home();
     },
     backup: () => void backup().then(home),
+    swap: () => {
+      localStorage.setItem(HOME_SWAP, key);
+      home();
+    },
+    unswap: () => {
+      localStorage.removeItem(HOME_SWAP);
+      home();
+    },
     day: (el) => dayModal(el.dataset.k!),
     ...cardActions(home),
   });
@@ -240,6 +250,8 @@ async function warnBlocker() {
   slot.hidden = false;
   slot.innerHTML = `⚠️ <b>O bloqueio de reels está desligado.</b> ${st.service ? 'Liga-o' : 'Falta dar acesso de acessibilidade'} em Definições →`;
 }
+
+const HOME_SWAP = 'bombado.homeSwap';
 
 /** Registar o que se fez num dia da semana (treino fora do plano, ginásio, ou engano). */
 function dayModal(k: string) {
