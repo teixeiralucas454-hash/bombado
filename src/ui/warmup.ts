@@ -31,6 +31,7 @@ const BY_KIND: Record<WorkoutKind, Move[]> = {
   ],
   quick: [],
   snack: [],
+  mobility: [],
 };
 
 const SEC = 30;

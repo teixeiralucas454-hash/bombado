@@ -27,13 +27,18 @@ const { chromium, devices } = require('playwright');
   await page.fill('input[name=a]', '25');
   await page.click('#ob button');
   await page.waitForSelector('.hero');
+  // Visita da primeira vez: 3 cartões.
+  await page.waitForSelector('#tourNext');
+  await shot('01b-tour');
+  for (let i = 0; i < 3; i++) await page.click('#tourNext');
+  await page.waitForTimeout(400);
   await shot('02-home');
 
   if (await page.$('[data-action=swap]')) await page.click('[data-action=swap]'); // dia de ginásio: treinar em casa
-  await page.click('[data-action=start]');
-  await page.waitForSelector('[data-action=go]');
+  await page.click('.hero [data-action=start]');
+  await page.waitForSelector('.sticky [data-action=go]');
   await shot('03-preview');
-  await page.click('[data-action=go]');
+  await page.click('.sticky [data-action=go]');
   await page.waitForSelector('[data-action=ready]', { timeout: 60000 });
   await shot('04-intro');
   await page.click('[data-action=ready]');
@@ -79,7 +84,7 @@ const { chromium, devices } = require('playwright');
   });
   await page.reload();
   console.log('history', await page.evaluate(() => JSON.parse(localStorage.getItem('bombado.v1')).history.length));
-  for (const [h, n] of [['#/', '02b-home-after'], ['#/progress', '08-progress'], ['#/exercises', '09-exercises'], ['#/settings', '10-settings']]) {
+  for (const [h, n] of [['#/', '02b-home-after'], ['#/progress', '08-progress'], ['#/train', '09-train'], ['#/profile', '10-profile'], ['#/pt', '11-pt'], ['#/workout/mobility', '12-mobility']]) {
     await page.goto(url + h);
     await page.waitForTimeout(400);
     await shot(n);

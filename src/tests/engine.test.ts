@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EX } from '../data/exercises';
-import { angle, HoldTimer, RepCounter, type Landmark } from '../pose/engine';
-import type { HoldSpec, RepSpec } from '../types';
+import { angle, GapCounter, gapScore, HoldTimer, RepCounter, type Landmark } from '../pose/engine';
+import type { GapSpec, HoldSpec, RepSpec } from '../types';
 
 type P = [number, number];
 /** Pose sintética: lado esquerdo visível, direito quase invisível. */
@@ -53,7 +53,11 @@ describe('geometria', () => {
 });
 
 describe('flexões', () => {
-  const spec = EX['pushup']!.detect as RepSpec;
+  // Contador por ângulo (vista de lado), ainda usado nas elevações e abdominais.
+  const spec: RepSpec = {
+    kind: 'reps', joints: ['shoulder', 'elbow', 'wrist'], side: 'best', rest: { gt: 150 }, peak: { lt: 95 },
+    formGuards: [{ kind: 'torso', orient: 'horizontal', msg: 'Põe-te em posição de prancha' }, { kind: 'angle', joints: ['shoulder', 'hip', 'ankle'], range: { gt: 145 }, msg: 'Mantém o corpo direito' }],
+  };
   it('conta repetições completas', () => {
     const c = new RepCounter(spec);
     expect(run(c, pushup, [...rep(175, 75), ...rep(175, 75), ...rep(175, 75)])).toEqual(['rep', 'rep', 'rep']);
@@ -109,5 +113,83 @@ describe('prancha', () => {
     for (let i = 61; i <= 100; i++) t.update(plank(0.12), i * 50); // anca caída
     expect(t.seconds).toBeGreaterThan(2.9);
     expect(t.seconds).toBeLessThan(3.1);
+  });
+});
+
+/**
+ * Flexão vista de frente (telemóvel na vertical à tua frente). Coordenadas já em unidades iguais (aspect = 1).
+ * drop = 0 em cima, 1 no fundo: os ombros descem até às mãos. handDx mexe as mãos.
+ */
+function frontPush(drop: number, handDx = 0, tilt = 0): Landmark[] {
+  const lm: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0, y: 0, visibility: 0.05 }));
+  const set = (i: number, x: number, y: number) => (lm[i] = { x, y, visibility: 0.99 });
+  const sy = 0.4 + 0.25 * drop; // ombros: de 0,40 (cima) a 0,65 (fundo)
+  set(11, 0.4, sy - tilt); set(12, 0.6, sy + tilt); // largura de ombros 0,2
+  set(15, 0.38 + handDx, 0.7); set(16, 0.62 + handDx, 0.7); // mãos no chão
+  set(13, 0.33, (sy + 0.7) / 2); set(14, 0.67, (sy + 0.7) / 2);
+  set(0, 0.5, sy - 0.08);
+  return lm;
+}
+function runGap(c: GapCounter, gen: (v: number) => Landmark[], vals: number[], dt = 33, t0 = 0) {
+  const events: string[] = [];
+  vals.forEach((v, i) => {
+    const f = c.update(gen(v), t0 + i * dt);
+    if (f.event) events.push(f.event.type === 'rep' ? `rep:${Math.round(f.event.quality * 100)}` : `reject:${f.event.msg}`);
+  });
+  return events;
+}
+const hold = (v: number, n: number) => Array.from({ length: n }, () => v);
+const down = (to: number, n = 25) => [...sweep(0, to, n), ...sweep(to, 0, n)];
+
+describe('flexões de frente (telemóvel na vertical)', () => {
+  const spec = EX['pushup']!.detect as GapSpec;
+  const calibrated = () => {
+    const c = new GapCounter(spec, 1);
+    runGap(c, (v) => frontPush(v), hold(0, 60)); // 2 s parado em cima = calibrado
+    return c;
+  };
+  it('calibra parado em cima antes de contar', () => {
+    const c = new GapCounter(spec, 1);
+    const f = c.update(frontPush(0), 0);
+    expect(f.calib).toBe(0);
+    runGap(c, (v) => frontPush(v), hold(0, 60));
+    expect(c.update(frontPush(0), 3000).calib).toBeNull();
+  });
+  it('conta flexões completas e dá nota de forma', () => {
+    const c = calibrated();
+    const ev = runGap(c, (v) => frontPush(v), [...down(0.9), ...hold(0, 5), ...down(0.9), ...hold(0, 5)], 33, 3000);
+    expect(ev).toHaveLength(2);
+    expect(ev.every((e) => e.startsWith('rep:'))).toBe(true);
+    expect(Number(ev[0]!.split(':')[1])).toBeGreaterThanOrEqual(60);
+  });
+  it('rejeita meia flexão', () => {
+    const c = calibrated();
+    expect(runGap(c, (v) => frontPush(v), [...down(0.35), ...hold(0, 5)], 33, 3000)).toEqual(['reject:Desce mais']);
+  });
+  it('ignora mexidas pequenas', () => {
+    const c = calibrated();
+    expect(runGap(c, (v) => frontPush(v), [...down(0.15), ...hold(0, 5)], 33, 3000)).toEqual([]);
+  });
+  it('não conta se as mãos saem do sítio (não é uma flexão)', () => {
+    const c = calibrated();
+    expect(runGap(c, (v) => frontPush(v, v * 0.3), [...down(0.9), ...hold(0, 5)], 33, 3000)).toEqual(['reject:Mexeste as mãos: não conta']);
+  });
+  it('rejeita reps despachadas', () => {
+    const c = calibrated();
+    expect(runGap(c, (v) => frontPush(v), [...down(0.9, 6), ...hold(0, 5)], 33, 3000)).toEqual(['reject:Demasiado rápido']);
+  });
+  it('em pé (sem mãos abaixo dos ombros) não calibra', () => {
+    const c = new GapCounter(spec, 1);
+    const standing = () => {
+      const lm = frontPush(0);
+      lm[15] = { x: 0.38, y: 0.3, visibility: 0.99 };
+      lm[16] = { x: 0.62, y: 0.3, visibility: 0.99 };
+      return lm;
+    };
+    for (let i = 0; i < 120; i++) c.update(standing(), i * 33);
+    expect(c.update(standing(), 4000).calib).toBe(0);
+  });
+  it('nota: mais fundo, mais lento e simétrico dá mais', () => {
+    expect(gapScore(0.3, 0.5, 1600, 0, 0).quality).toBeGreaterThan(gapScore(0.48, 0.5, 700, 0.2, 0.3).quality);
   });
 });

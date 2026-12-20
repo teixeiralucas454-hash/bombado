@@ -3,6 +3,9 @@ package pt.bombado.app;
 import android.accessibilityservice.AccessibilityService;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.Toast;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.List;
@@ -32,10 +35,33 @@ public class BlockerService extends AccessibilityService {
     private long lastCheck;
     private long lastBlock;
     private long lastSeenWrite;
+    private BlockOverlay overlay;
+
+    // Contador de consumo: com saldo, o TikTok/Reels abre e o tempo gasto é contado ao segundo.
+    // Sair da app (ou do separador dos Reels) para o contador; o que sobra fica no saldo.
+    private static final long GAP_MS = 8000; // sem eventos há 8 s (ecrã desligado, etc.): parou de ver
+    private long meterAt;
+    private long lastTargetAt;
+    private long lastToast;
+    private String meterPkg;
+    private String meterWhat;
+    private final Handler tick = new Handler(Looper.getMainLooper());
+    private final Runnable tickRun = this::onTick;
+
+    /** Outras apps que se podem bloquear inteiras (escolhidas nas Definições). */
+    static final String[][] EXTRA_APPS = {
+        { "com.facebook.katana", "Facebook" },
+        { "com.snapchat.android", "Snapchat" },
+        { "com.twitter.android", "X" },
+        { "com.kwai.video", "Kwai" },
+        { "com.reddit.frontpage", "Reddit" },
+    };
 
     @Override
     protected void onServiceConnected() {
         BlockerPrefs.get(this).edit().putLong(BlockerPrefs.CONNECTED_AT, System.currentTimeMillis()).apply();
+        overlay = new BlockOverlay(this);
+        HomeNetwork.watch(this);
     }
 
     @Override
@@ -54,14 +80,79 @@ public class BlockerService extends AccessibilityService {
             sp.edit().putString(BlockerPrefs.LAST_SEEN, pkg).putLong(BlockerPrefs.LAST_SEEN_AT, now).apply();
         }
         if (!sp.getBoolean(BlockerPrefs.ENABLED, true)) return;
-        if (now < sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0)) return;
 
         String what = target(sp, pkg);
-        if (what == null) return;
-        if ("home".equals(sp.getString(BlockerPrefs.WHERE, "home")) && !HomeNetwork.homeNow(this, sp)) return;
-        if (now - lastBlock < 1500) return;
+        if (what == null) {
+            // Os eventos da própria app de bloqueio e do sistema (notificações) não param o contador.
+            if (!pkg.equals(getPackageName()) && !pkg.equals("com.android.systemui")) stopMeter(sp, now);
+            return;
+        }
+        // À noite (depois da hora de deitar) bloqueia sempre: sem minutos, sem emergência, em qualquer sítio.
+        boolean night = HomeNetwork.bedtime(sp);
+        if (!night) {
+            if (now < Math.max(sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0), sp.getLong(BlockerPrefs.EMERG_UNTIL, 0))) return;
+            if ("home".equals(sp.getString(BlockerPrefs.WHERE, "home")) && !HomeNetwork.homeNow(this, sp)) return;
+            if (left(sp, now) > 0) {
+                startMeter(sp, pkg, what, now);
+                return;
+            }
+            stopMeter(sp, now);
+        }
+        if (overlay == null) overlay = new BlockOverlay(this);
+        if (overlay.showing() || now - lastBlock < 1500) return;
         lastBlock = now;
-        block(sp, pkg, what);
+        block(sp, pkg, what, night);
+    }
+
+    /** Saldo que ainda sobra (ms), contando o que se está a ver agora. */
+    private long left(SharedPreferences sp, long now) {
+        long live = meterAt > 0 ? Math.min(now, lastTargetAt + GAP_MS) - meterAt : 0;
+        return sp.getLong(BlockerPrefs.BALANCE_MS, 0) - sp.getLong(BlockerPrefs.METER_MS, 0) - Math.max(0, live);
+    }
+
+    private void startMeter(SharedPreferences sp, String pkg, String what, long now) {
+        lastTargetAt = now;
+        meterPkg = pkg;
+        meterWhat = what;
+        if (meterAt > 0) return;
+        meterAt = now;
+        tick.removeCallbacks(tickRun);
+        tick.postDelayed(tickRun, 3000);
+        if (now - lastToast > 60_000) {
+            lastToast = now;
+            long min = Math.max(1, left(sp, now) / 60_000);
+            Toast.makeText(this, what + ": a gastar do saldo (" + min + " min). Sai e o resto fica guardado.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Fecha o contador e guarda o tempo visto. */
+    private void stopMeter(SharedPreferences sp, long now) {
+        if (meterAt == 0) return;
+        long seen = Math.max(0, Math.min(now, lastTargetAt + GAP_MS) - meterAt);
+        meterAt = 0;
+        tick.removeCallbacks(tickRun);
+        sp.edit().putLong(BlockerPrefs.METER_MS, sp.getLong(BlockerPrefs.METER_MS, 0) + seen).apply();
+    }
+
+    /** De 3 em 3 s: guarda o tempo visto e fecha a app quando o saldo acaba. */
+    private void onTick() {
+        if (meterAt == 0) return;
+        SharedPreferences sp = BlockerPrefs.get(this);
+        long now = System.currentTimeMillis();
+        if (now - lastTargetAt > GAP_MS) {
+            stopMeter(sp, now);
+            return;
+        }
+        sp.edit().putLong(BlockerPrefs.METER_MS, sp.getLong(BlockerPrefs.METER_MS, 0) + (now - meterAt)).apply();
+        meterAt = now;
+        if (left(sp, now) <= 0) {
+            stopMeter(sp, now);
+            if (overlay == null) overlay = new BlockOverlay(this);
+            lastBlock = now;
+            block(sp, meterPkg, meterWhat, false);
+            return;
+        }
+        tick.postDelayed(tickRun, 3000);
     }
 
     /** Devolve o nome do que deve ser bloqueado nesta app, ou null. */
@@ -78,8 +169,11 @@ public class BlockerService extends AccessibilityService {
             }
             case YOUTUBE:
                 return sp.getBoolean(BlockerPrefs.SHORTS, false) && showing(SHORTS_IDS) ? "Shorts" : null;
-            default:
+            default: {
+                String extra = "," + sp.getString(BlockerPrefs.EXTRA, "") + ",";
+                for (String[] a : EXTRA_APPS) if (a[0].equals(pkg) && extra.contains("," + pkg + ",")) return a[1];
                 return null;
+            }
         }
     }
 
@@ -141,14 +235,19 @@ public class BlockerService extends AccessibilityService {
         return false;
     }
 
-    private void block(SharedPreferences sp, String pkg, String what) {
+    private void block(SharedPreferences sp, String pkg, String what, boolean night) {
         sp.edit().putString(BlockerPrefs.LAST_BLOCKED, what).putLong(BlockerPrefs.LAST_BLOCKED_AT, System.currentTimeMillis()).apply();
         // Reels e Shorts: sai só do vídeo. TikTok ou Instagram inteiro: sai da app.
-        performGlobalAction(pkg.equals(TIKTOK_A) || pkg.equals(TIKTOK_B) || "Instagram".equals(what) ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
-        Intent i = new Intent(this, MainActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-        i.putExtra("blocked", what);
-        startActivity(i);
+        boolean whole = !"Reels".equals(what) && !"Shorts".equals(what);
+        performGlobalAction(whole ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
+        overlay.show(what, night);
+    }
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        stopMeter(BlockerPrefs.get(this), System.currentTimeMillis());
+        if (overlay != null) overlay.hide();
+        return super.onUnbind(intent);
     }
 
     @Override

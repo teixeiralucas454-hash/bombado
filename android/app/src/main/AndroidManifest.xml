@@ -37,6 +37,18 @@
                 android:resource="@xml/blocker_service" />
         </service>
 
+        <receiver
+            android:name=".TodayWidget"
+            android:label="Bombado: treino de hoje"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -64,5 +76,10 @@
         <package android:name="com.ss.android.ugc.trill" />
         <package android:name="com.instagram.android" />
         <package android:name="com.google.android.youtube" />
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.snapchat.android" />
+        <package android:name="com.twitter.android" />
+        <package android:name="com.kwai.video" />
+        <package android:name="com.reddit.frontpage" />
     </queries>
 </manifest>

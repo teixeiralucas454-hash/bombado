@@ -1,5 +1,6 @@
 // Bloqueio de TikTok/Reels na app Android (Capacitor). Na versão web nada disto é carregado.
-import { onSave, state } from '../store';
+import { screenBalance } from '../game/extras';
+import { onSave, save, state } from '../store';
 import { plainPlugin } from './plugin';
 
 export interface BlockerStatus {
@@ -24,14 +25,29 @@ export interface BlockerStatus {
   connectedAt: number;
   igIds: string;
   lastBlockedAt: number;
+  /** Tempo já visto no TikTok/Reels que a app ainda não descontou (ms). */
+  meterMs: number;
+  balanceMs: number;
+  locationOn: boolean;
+  emergUntil: number;
+  emergUsedToday: boolean;
+  /** Hora de deitar/acordar em minutos desde a meia-noite (-1 = sem bloqueio à noite). */
+  bed: number;
+  wake: number;
+  bedtimeNow: boolean;
+  /** Outras apps bloqueadas inteiras (pacotes separados por vírgulas). */
+  extra: string;
+  /** Compromisso: falhou o treino marcado, sem emergência hoje. */
+  strict: boolean;
 }
 
-export type BlockerConfig = Partial<Pick<BlockerStatus, 'enabled' | 'where' | 'homeSsid' | 'tiktok' | 'instagram' | 'shorts' | 'sched' | 'freeFrom' | 'freeTo'>> & { holidays?: string };
+export type BlockerConfig = Partial<Pick<BlockerStatus, 'enabled' | 'where' | 'homeSsid' | 'tiktok' | 'instagram' | 'shorts' | 'sched' | 'freeFrom' | 'freeTo' | 'bed' | 'wake' | 'extra' | 'strict'>> & { holidays?: string };
 
 interface BlockerPlugin {
   status(): Promise<BlockerStatus>;
   configure(c: BlockerConfig): Promise<BlockerStatus>;
-  setUnlockUntil(o: { until: number }): Promise<void>;
+  setUnlockUntil(o: { until: number; balance?: number; spentMs?: number }): Promise<void>;
+  setWidget(o: { title: string; line: string }): Promise<void>;
   pending(): Promise<{ blocked: string | null }>;
   openAccessibility(): Promise<void>;
   openAppSettings(): Promise<void>;
@@ -49,12 +65,32 @@ const mock = (globalThis as unknown as { __bombadoBlockerMock?: BlockerPlugin })
 export const blocker = () =>
   (plugin ??= mock
     ? Promise.resolve(mock)
-    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
+    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'setWidget', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
 
 /** Passa ao Android até quando o bloqueio está levantado (minutos gastos no banco de tempo de ecrã). */
+let syncing = false;
+/**
+ * Acerta o saldo com o Android: o tempo visto no TikTok/Reels (contado ao segundo pelo serviço)
+ * sai do saldo da app, e o Android recebe o saldo novo. O que não se viu fica guardado.
+ */
 export async function syncUnlock() {
-  const until = state.screenUntil ? Date.parse(state.screenUntil) : 0;
-  await (await blocker()).setUnlockUntil({ until: Number.isFinite(until) ? until : 0 });
+  if (syncing) return;
+  syncing = true;
+  try {
+    const b = await blocker();
+    const st = await b.status();
+    const spentMs = Math.max(0, st.meterMs ?? 0);
+    if (spentMs > 0) {
+      state.screenSpent += spentMs / 60_000;
+      save();
+      // O ecrã Hoje mostra o saldo: redesenha com o valor certo.
+      if (location.hash === '' || location.hash === '#/') window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }
+    const until = state.screenUntil ? Date.parse(state.screenUntil) : 0;
+    await b.setUnlockUntil({ until: Number.isFinite(until) ? until : 0, balance: screenBalance(state), spentMs });
+  } finally {
+    syncing = false;
+  }
 }
 
 /** Liga a app ao bloqueio: quando o Android bloqueia algo, abre o ecrã de desbloqueio. */
@@ -65,13 +101,23 @@ export function initNative() {
     void b.addListener('blocked', (d) => go(d.blocked));
     const check = () => void b.pending().then((p) => go(p.blocked)).catch(() => {});
     check();
-    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      check();
+      void syncUnlock().catch(() => {});
+    });
   });
   let last = '';
   onSave(() => {
-    if (state.screenUntil === last) return;
-    last = state.screenUntil ?? '';
+    const key = `${state.screenUntil ?? ''}|${screenBalance(state)}`;
+    if (key === last) return;
+    last = key;
     void syncUnlock().catch(() => {});
+  });
+  // Widget, resumo do dia e compromisso: em cada gravação e ao abrir.
+  void import('./daily').then(({ scheduleDaily }) => {
+    scheduleDaily(state);
+    onSave(() => scheduleDaily(state));
   });
   void syncUnlock().catch(() => {});
   // Feriados para o horário de casa (o Android não os sabe calcular).

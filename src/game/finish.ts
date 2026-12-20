@@ -2,6 +2,7 @@
 import { EX } from '../data/exercises';
 import { dayKey, progress, type PlannedItem, type Unlock } from '../data/plan';
 import type { Quest, SetLog, State, WorkoutKind } from '../types';
+import { sessionMinutes } from './extras';
 import { updateQuests } from './quests';
 import { BONUS, checkAchievements, levelInfo, rollChest, streak, type Chest } from './rewards';
 
@@ -38,20 +39,21 @@ export function finishSession(
   const setsOf = (it: PlannedItem) => logs.filter((l) => l.ex === it.ex);
   // Completo = pelo menos 75% das séries planeadas (permite saltar um exercício sem cadeira, por ex.).
   const planned = items.reduce((a, it) => a + it.sets, 0);
-  const complete = kind !== 'snack' && logs.length >= planned * 0.75; // a mini-série nunca conta como treino do dia
+  const complete = kind !== 'snack' && kind !== 'mobility' && logs.length >= planned * 0.75; // mini-série e mobilidade não contam como treino do dia
   const perfect = items.every((it) => {
     const sets = setsOf(it);
     return sets.length >= it.sets && sets.every((l) => l.done >= l.target);
   });
   let reps = 0;
   for (const l of logs) {
-    s.bests[l.ex] = Math.max(s.bests[l.ex] ?? 0, l.done);
+    if (!l.manual) s.bests[l.ex] = Math.max(s.bests[l.ex] ?? 0, l.done); // contadas à mão não batem recordes
     if (!isHold(l.ex)) {
       reps += l.done;
       s.totals[l.ex] = (s.totals[l.ex] ?? 0) + l.done;
     }
   }
-  const session = { date: now.toISOString(), kind, xp: 0, reps, sets: logs, perfect, complete, bestCombo };
+  const minutes = sessionMinutes(s, logs, now);
+  const session = { date: now.toISOString(), kind, xp: 0, reps, sets: logs, perfect, complete, bestCombo, minutes };
   s.history.push(session);
 
   const bonuses: Summary['bonuses'] = [];

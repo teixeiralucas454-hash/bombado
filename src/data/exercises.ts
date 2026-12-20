@@ -48,19 +48,22 @@ const STANDING: Guard = { kind: 'torso', orient: 'vertical', msg: 'Mantém o tro
 const ON_BAR: Guard = { kind: 'handsOverHead', msg: 'Agarra a barra' };
 const CHIN: Guard = { kind: 'chinOverHands', msg: 'Queixo acima da barra!' };
 
-const pushSpec = (form: Guard[] = [LYING, BODY_LINE]) => ({
-  kind: 'reps' as const, joints: ['shoulder', 'elbow', 'wrist'] as const, side: 'best' as const,
-  rest: { gt: 150 }, peak: { lt: 95 }, formGuards: form,
-});
 const pullSpec = {
   kind: 'reps' as const, joints: ['shoulder', 'elbow', 'wrist'] as const, side: 'best' as const,
   rest: { gt: 140 }, peak: { lt: 100 }, peakGuards: [CHIN], formGuards: [ON_BAR],
 };
-const squatSpec = {
-  kind: 'reps' as const, joints: ['hip', 'knee', 'ankle'] as const, side: 'best' as const,
-  rest: { gt: 160 }, peak: { lt: 105 },
-};
 
+// De frente, telemóvel na vertical: cabe num quarto pequeno.
+const CAM_FRONT_FLOOR = 'Telemóvel na vertical, no chão a ~1,5 m à tua frente, encostado a algo e apontado para ti. Cabeça, ombros e mãos no ecrã.';
+const CAM_FRONT_STAND = 'Telemóvel na vertical, encostado à parede a ~2 m, de frente para ti. Corpo todo no ecrã.';
+const frontPush = (setup = 'Põe-te em prancha, de frente para o telemóvel') => ({
+  kind: 'gap' as const, mover: 'shoulder' as const, anchor: 'wrist' as const, scale: 'shoulder' as const,
+  rest: 0.82, peak: 0.5, minTop: 0.45, setup,
+});
+const frontSquat = (peak = 0.62) => ({
+  kind: 'gap' as const, mover: 'hip' as const, anchor: 'ankle' as const, scale: 'shoulder' as const,
+  rest: 0.88, peak, minTop: 1.3, setup: 'Fica de pé, de frente para o telemóvel, pés à largura dos ombros',
+});
 const CAM_SIDE_FLOOR = 'Telemóvel no chão, deitado ao comprido, a 2 m e de lado para ti.';
 const CAM_SIDE_STAND = 'Telemóvel encostado à parede, a 2,5 m e de lado para ti. Corpo todo no ecrã.';
 const CAM_BAR = 'Telemóvel no chão a 2 m da porta, inclinado para cima. Mãos, cabeça e anca no ecrã.';
@@ -71,8 +74,8 @@ export const EXERCISES: Exercise[] = [
     id: 'incline-pushup', name: 'Flexões inclinadas', muscles: 'Peito, tríceps, ombros', equipment: 'chair',
     difficulty: 1, range: [8, 20],
     cues: ['Mãos na borda de uma cadeira encostada à parede', 'Corpo em linha reta', 'Peito até à cadeira'],
-    camera: CAM_SIDE_FLOOR,
-    detect: pushSpec([BODY_LINE]),
+    camera: CAM_FRONT_FLOOR,
+    detect: frontPush(),
     figure: side(
       { A: [14, 90], K: [30, 82], Hp: [45, 73], S: [76, 56], E: [79, 61], W: [82, 66], H: [84, 52] },
       { A: [14, 90], K: [30, 84], Hp: [45, 77], S: [77, 63], E: [70, 62], W: [82, 66], H: [85, 59] },
@@ -83,8 +86,8 @@ export const EXERCISES: Exercise[] = [
     id: 'knee-pushup', name: 'Flexões de joelhos', muscles: 'Peito, tríceps, ombros', equipment: 'none',
     difficulty: 1, range: [8, 20],
     cues: ['Joelhos no chão, anca alinhada', 'Mãos à largura dos ombros', 'Peito quase a tocar no chão'],
-    camera: CAM_SIDE_FLOOR,
-    detect: pushSpec([LYING, { kind: 'angle', joints: ['shoulder', 'hip', 'knee'], range: { gt: 145 }, msg: 'Anca alinhada!' }]),
+    camera: CAM_FRONT_FLOOR,
+    detect: frontPush('Prancha de joelhos, de frente para o telemóvel'),
     figure: side(
       { K: [42, 90], A: [26, 84], Hp: [58, 80], S: [84, 70], E: [85, 80], W: [86, 90], H: [93, 66] },
       { K: [42, 90], A: [26, 84], Hp: [58, 86], S: [84, 83], E: [75, 80], W: [86, 90], H: [94, 80] },
@@ -94,16 +97,16 @@ export const EXERCISES: Exercise[] = [
     id: 'pushup', name: 'Flexões', muscles: 'Peito, tríceps, ombros', equipment: 'none',
     difficulty: 2, range: [8, 20],
     cues: ['Mãos à largura dos ombros', 'Abdominal contraído, corpo em prancha', 'Desce até o cotovelo passar os 90°'],
-    camera: CAM_SIDE_FLOOR,
-    detect: pushSpec(),
+    camera: CAM_FRONT_FLOOR,
+    detect: frontPush(),
     figure: side(PUSH_TOP, PUSH_BOT),
   },
   {
     id: 'diamond-pushup', name: 'Flexões diamante', muscles: 'Tríceps, peito', equipment: 'none',
     difficulty: 3, range: [6, 18],
     cues: ['Mãos juntas debaixo do peito (polegares e indicadores em diamante)', 'Cotovelos junto ao corpo'],
-    camera: CAM_SIDE_FLOOR,
-    detect: pushSpec(),
+    camera: CAM_FRONT_FLOOR,
+    detect: frontPush(),
     figure: side(
       { ...PUSH_TOP, S: [82, 70], E: [81, 80], W: [80, 90], H: [91, 66] },
       { ...PUSH_BOT, S: [82, 83], E: [72, 82], W: [80, 90], H: [92, 80] },
@@ -113,8 +116,8 @@ export const EXERCISES: Exercise[] = [
     id: 'decline-pushup', name: 'Flexões declinadas', muscles: 'Peito superior, ombros, tríceps', equipment: 'chair',
     difficulty: 4, range: [6, 18],
     cues: ['Pés em cima de uma cadeira', 'Corpo em linha reta', 'Desce controlado'],
-    camera: CAM_SIDE_FLOOR,
-    detect: pushSpec([BODY_LINE]),
+    camera: CAM_FRONT_FLOOR,
+    detect: frontPush(),
     figure: side(
       { A: [16, 68], K: [32, 70], Hp: [50, 73], S: [82, 74], E: [84, 82], W: [86, 90], H: [91, 72] },
       { A: [16, 68], K: [32, 72], Hp: [50, 77], S: [82, 84], E: [74, 82], W: [86, 90], H: [92, 84] },
@@ -125,8 +128,8 @@ export const EXERCISES: Exercise[] = [
     id: 'pike-pushup', name: 'Flexões pike', muscles: 'Ombros, tríceps', equipment: 'none',
     difficulty: 3, range: [5, 15],
     cues: ['Anca bem alta, corpo em V invertido', 'Cabeça desce entre as mãos', 'Empurra de volta para cima'],
-    camera: CAM_SIDE_FLOOR,
-    detect: pushSpec([{ kind: 'angle', joints: ['shoulder', 'hip', 'ankle'], range: { lt: 125 }, msg: 'Sobe mais a anca' }]),
+    camera: CAM_FRONT_FLOOR,
+    detect: frontPush('Pés e mãos no chão, anca bem alta, de frente para o telemóvel'),
     figure: side(
       { A: [34, 90], K: [44, 72], Hp: [54, 54], S: [74, 72], E: [78, 81], W: [82, 90], H: [80, 78] },
       { A: [34, 90], K: [44, 74], Hp: [54, 58], S: [72, 78], E: [68, 84], W: [82, 90], H: [79, 86] },
@@ -136,8 +139,8 @@ export const EXERCISES: Exercise[] = [
     id: 'bench-dip', name: 'Dips na cadeira', muscles: 'Tríceps, peito', equipment: 'chair',
     difficulty: 2, range: [8, 20],
     cues: ['Mãos na borda da cadeira, dedos para a frente', 'Desce até os cotovelos a 90°', 'Costas perto da cadeira'],
-    camera: CAM_SIDE_STAND,
-    detect: { kind: 'reps', joints: ['shoulder', 'elbow', 'wrist'], side: 'best', rest: { gt: 150 }, peak: { lt: 100 } },
+    camera: CAM_FRONT_STAND,
+    detect: { kind: 'gap', mover: 'shoulder', anchor: 'wrist', scale: 'shoulder', rest: 0.82, peak: 0.55, minTop: 0.5, setup: 'Mãos na cadeira atrás de ti, braços esticados, de frente para o telemóvel' },
     figure: side(
       { W: [40, 66], E: [40, 57], S: [41, 48], H: [42, 40], Hp: [48, 68], K: [72, 72], A: [94, 90] },
       { W: [40, 66], E: [30, 64], S: [42, 62], H: [44, 54], Hp: [48, 82], K: [72, 80], A: [94, 90] },
@@ -222,16 +225,16 @@ export const EXERCISES: Exercise[] = [
     id: 'squat', name: 'Agachamentos', muscles: 'Quadríceps, glúteos', equipment: 'none',
     difficulty: 1, range: [12, 30],
     cues: ['Pés à largura dos ombros', 'Anca para trás e para baixo', 'Desce até as coxas ficarem paralelas ao chão'],
-    camera: CAM_SIDE_STAND,
-    detect: squatSpec,
+    camera: CAM_FRONT_STAND,
+    detect: frontSquat(),
     figure: side(SQUAT_TOP, SQUAT_BOT),
   },
   {
     id: 'bulgarian-squat', name: 'Agachamento búlgaro', muscles: 'Quadríceps, glúteos', equipment: 'chair',
     difficulty: 3, range: [8, 20],
     cues: ['Pé de trás em cima de uma cadeira', 'Desce na vertical até o joelho de trás quase tocar no chão', 'Faz metade das reps com cada perna'],
-    camera: CAM_SIDE_STAND,
-    detect: { kind: 'reps', joints: ['hip', 'knee', 'ankle'], side: 'max', rest: { gt: 150 }, peak: { lt: 110 } },
+    camera: CAM_FRONT_STAND,
+    detect: frontSquat(0.68),
     figure: side(
       { A: [72, 90], K: [70, 72], Hp: [60, 54], K2: [46, 70], A2: [28, 64], S: [60, 30], H: [60, 22], E: [61, 42], W: [62, 54] },
       { A: [74, 90], K: [76, 72], Hp: [58, 72], K2: [44, 86], A2: [28, 64], S: [60, 48], H: [60, 40], E: [60, 60], W: [61, 72] },
@@ -242,8 +245,8 @@ export const EXERCISES: Exercise[] = [
     id: 'lunge', name: 'Lunges alternados', muscles: 'Quadríceps, glúteos', equipment: 'none',
     difficulty: 2, range: [10, 24],
     cues: ['Passo largo à frente', 'Os dois joelhos a 90°', 'Alterna as pernas (conta o total)'],
-    camera: CAM_SIDE_STAND,
-    detect: { kind: 'reps', joints: ['hip', 'knee', 'ankle'], side: 'min', rest: { gt: 155 }, peak: { lt: 110 } },
+    camera: CAM_FRONT_STAND,
+    detect: frontSquat(0.72),
     figure: side(
       { A: [76, 90], K: [74, 72], Hp: [62, 54], A2: [46, 90], K2: [52, 72], S: [62, 30], H: [62, 22], E: [63, 42], W: [64, 54] },
       { A: [78, 90], K: [80, 70], Hp: [60, 70], A2: [38, 90], K2: [52, 88], S: [60, 46], H: [60, 38], E: [60, 58], W: [61, 70] },
@@ -273,13 +276,51 @@ export const EXERCISES: Exercise[] = [
     ),
   },
 
+  // ===== MOBILIDADE (sem contagem de forma: só tempo com o corpo à vista) =====
+  {
+    id: 'deep-squat', name: 'Agachamento profundo parado', muscles: 'Ancas, tornozelos, lombar', equipment: 'none',
+    difficulty: 1, range: [30, 60],
+    cues: ['Desce o mais fundo que conseguires, calcanhares no chão', 'Cotovelos empurram os joelhos para fora', 'Respira devagar'],
+    camera: CAM_FRONT_STAND,
+    detect: { kind: 'hold', side: 'best', guards: [] },
+    figure: side(
+      { H: [50, 42], S: [50, 50], Hp: [44, 74], K: [64, 70], A: [56, 90], E: [60, 60], W: [64, 66] },
+      { H: [50, 43], S: [50, 51], Hp: [44, 75], K: [64, 70], A: [56, 90], E: [60, 61], W: [64, 67] },
+      '', { dur: 4 },
+    ),
+  },
+  {
+    id: 'hip-flexor', name: 'Alongamento da anca (joelho no chão)', muscles: 'Flexores da anca, quadríceps', equipment: 'none',
+    difficulty: 1, range: [30, 45],
+    cues: ['Um joelho no chão, o outro pé à frente', 'Aperta o glúteo de trás e leva a anca à frente', 'Troca de perna a meio'],
+    camera: CAM_FRONT_STAND,
+    detect: { kind: 'hold', side: 'best', guards: [] },
+    figure: side(
+      { H: [44, 26], S: [44, 34], Hp: [44, 62], K: [66, 62], A: [66, 90], E: [46, 48], W: [50, 60] },
+      { H: [47, 26], S: [47, 34], Hp: [48, 64], K: [68, 62], A: [66, 90], E: [49, 48], W: [53, 60] },
+      '', { dur: 4 },
+    ),
+  },
+  {
+    id: 'doorway-stretch', name: 'Alongamento de peito na porta', muscles: 'Peito, ombros', equipment: 'none',
+    difficulty: 1, range: [30, 45],
+    cues: ['Antebraço no batente da porta, cotovelo à altura do ombro', 'Dá um passo à frente até sentires o peito', 'Ombros em baixo, longe das orelhas'],
+    camera: CAM_FRONT_STAND,
+    detect: { kind: 'hold', side: 'best', guards: [] },
+    figure: side(
+      { H: [50, 22], S: [50, 30], Hp: [50, 58], K: [50, 74], A: [50, 90], E: [38, 30], W: [38, 18] },
+      { H: [53, 22], S: [53, 30], Hp: [52, 58], K: [51, 74], A: [50, 90], E: [38, 30], W: [38, 18] },
+      '', { dur: 4 },
+    ),
+  },
+
   // ===== HALTERES (desbloqueia nas definições) =====
   {
     id: 'goblet-squat', name: 'Agachamento goblet', muscles: 'Quadríceps, glúteos', equipment: 'dumbbells',
     difficulty: 2, range: [8, 15],
     cues: ['Halter junto ao peito', 'Desce até às coxas paralelas', 'Peito aberto'],
-    camera: CAM_SIDE_STAND,
-    detect: squatSpec,
+    camera: CAM_FRONT_STAND,
+    detect: frontSquat(),
     figure: side({ ...SQUAT_TOP, E: [66, 40], W: [64, 32] }, { ...SQUAT_BOT, E: [70, 56], W: [70, 48] }, '', { weights: ['W'] }),
   },
   {

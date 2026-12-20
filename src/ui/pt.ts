@@ -35,6 +35,24 @@ function weightChart() {
     <small class="muted">${w[0]!.kg} kg → ${w[w.length - 1]!.kg} kg</small>`;
 }
 
+/** Medidas com fita métrica de 2 em 2 semanas: braço, peito e cintura. */
+function measuresCard() {
+  const ms = state.measures;
+  const last = ms[ms.length - 1], first = ms[0];
+  const days = last ? Math.floor((Date.now() - Date.parse(last.date)) / 864e5) : Infinity;
+  const due = days >= 14;
+  const delta = (k: 'arm' | 'chest' | 'waist') => (first && last && first !== last && first[k] && last[k] ? ` (${last[k]! - first[k]! >= 0 ? '+' : ''}${(last[k]! - first[k]!).toFixed(1)})` : '');
+  return `<h3>Medidas</h3><section class="card">
+    ${last ? `<div class="stats three"><div><b>${last.arm ?? '–'}</b><small>Braço${delta('arm')}</small></div><div><b>${last.chest ?? '–'}</b><small>Peito${delta('chest')}</small></div><div><b>${last.waist ?? '–'}</b><small>Cintura${delta('waist')}</small></div></div>` : ''}
+    <p class="small ${due ? '' : 'muted'}">${due ? '📏 Está na hora de medir (de 2 em 2 semanas, de manhã, braço contraído).' : `Próxima medição daqui a ${14 - days} dias.`}</p>
+    ${due ? `<form id="meas" class="row3">
+      <label class="field">Braço (cm)<input name="arm" type="number" inputmode="decimal" step="0.5" min="20" max="60" value="${last?.arm ?? ''}"></label>
+      <label class="field">Peito (cm)<input name="chest" type="number" inputmode="decimal" step="0.5" min="60" max="160" value="${last?.chest ?? ''}"></label>
+      <label class="field">Cintura (cm)<input name="waist" type="number" inputmode="decimal" step="0.5" min="50" max="150" value="${last?.waist ?? ''}"></label>
+      <button class="btn" type="submit">Guardar</button></form>` : ''}
+  </section>`;
+}
+
 function bars(m: Pick<PhysiqueLog, 'vtaper' | 'arm' | 'thigh'>) {
   const row = (label: string, v: number | null, r: { avg: number; good: number }) =>
     `<div class="mrow"><span>${label}</span><div class="qbar ref"><i style="width:${v === null ? 0 : pct(v, r)}%"></i><em style="left:${pct(r.avg, r)}%"></em><em class="g" style="left:${pct(r.good, r)}%"></em></div><b>${fmt(v)}</b></div>`;
@@ -60,6 +78,7 @@ export function ptScreen() {
       ${weightChart()}
     </section>
 
+    ${measuresCard()}
     <h3>Avaliação do físico</h3>
     <section class="card">
       <p>Tira uma foto <b>de frente</b>, corpo inteiro, braços ligeiramente afastados do corpo, pés à largura dos ombros, tronco nu ou roupa justa, fundo liso e boa luz. Telemóvel à altura do peito, a ~2,5 m (usa o temporizador da câmara).</p>
@@ -96,6 +115,19 @@ export function ptScreen() {
     save();
     ptScreen();
   };
+
+  const meas = document.querySelector<HTMLFormElement>('#meas');
+  if (meas)
+    meas.onsubmit = (e) => {
+      e.preventDefault();
+      const f = new FormData(meas);
+      const n = (k: string) => (f.get(k) ? Number(f.get(k)) : undefined);
+      const today = dayKey(new Date());
+      state.measures = state.measures.filter((m) => m.date !== today).concat({ date: today, arm: n('arm'), chest: n('chest'), waist: n('waist') });
+      save();
+      toast('📏 Medidas guardadas');
+      ptScreen();
+    };
 
   $<HTMLInputElement>('#photo').onchange = async (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];

@@ -108,7 +108,7 @@ describe('recompensas', () => {
     expect(sum.reps).toBe(12);
     expect(s.xp).toBeGreaterThan(0);
     expect(s.slots['push-main']!.target).toBe(before);
-    expect(screenEarned(s)).toBe(12);
+    expect(screenEarned(s)).toBe(24); // 12 reps boas × 2 min (valor por defeito)
   });
   it('treino a meio não dá baú nem streak', () => {
     const s = fresh();

@@ -23,6 +23,17 @@ final class BlockerPrefs {
     static final String CONNECTED_AT = "connectedAt";
     static final String IG_IDS = "igIds";
     static final String LAST_BLOCKED_AT = "lastBlockedAt";
+    static final String BALANCE_MS = "balanceMs"; // saldo em ms enviado pela app
+    static final String METER_MS = "meterMs"; // ms já vistos desde a última vez que a app acertou o saldo
+    static final String BALANCE = "balance"; // minutos ganhos por gastar (para mostrar no ecrã de bloqueio)
+    static final String EMERG_UNTIL = "emergUntil"; // botão de emergência: 5 min, 1 vez por dia
+    static final String EMERG_DAY = "emergDay";
+    static final String BED = "bed"; // hora de deitar em minutos desde a meia-noite (-1 = sem bloqueio à noite)
+    static final String WAKE = "wake"; // hora de acordar em minutos
+    static final String EXTRA = "extra"; // outras apps bloqueadas inteiras: "com.facebook.katana,..."
+    static final String STRICT = "strict"; // compromisso: falhou o treino marcado, sem emergência hoje
+    static final String WIDGET_TITLE = "widgetTitle";
+    static final String WIDGET_LINE = "widgetLine";
 
     private BlockerPrefs() {}
 

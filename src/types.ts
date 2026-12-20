@@ -62,7 +62,26 @@ export interface HoldSpec {
   guards: Guard[];
 }
 
-export type DetectSpec = RepSpec | HoldSpec;
+/**
+ * Contagem de frente, com o telemóvel na vertical: mede a distância vertical entre um ponto que se move
+ * (ombros, anca) e um apoio que fica quieto (mãos, pés), em larguras de ombros/ancas, calibrada em cima.
+ */
+export interface GapSpec {
+  kind: 'gap';
+  mover: Joint;
+  anchor: Joint;
+  /** Normalização: largura dos ombros ou das ancas (independente da distância à câmara). */
+  scale: 'shoulder' | 'hip';
+  /** Frações da distância calibrada em cima: repouso ≥ rest, fundo ≤ peak. */
+  rest: number;
+  peak: number;
+  /** Distância mínima em cima (em larguras) para a posição inicial ser válida. */
+  minTop: number;
+  /** O que dizer enquanto espera pela posição inicial. */
+  setup: string;
+}
+
+export type DetectSpec = RepSpec | HoldSpec | GapSpec;
 
 export type Point = readonly [number, number];
 export type Pose = Record<string, Point>;
@@ -99,7 +118,7 @@ export interface Exercise {
   figure: Figure;
 }
 
-export type WorkoutKind = 'push' | 'pull' | 'legs' | 'full' | 'quick' | 'snack';
+export type WorkoutKind = 'push' | 'pull' | 'legs' | 'full' | 'quick' | 'snack' | 'mobility';
 
 export interface SetLog {
   ex: string;
@@ -108,6 +127,10 @@ export interface SetLog {
   /** Qualidade média das reps (0..1) e quantas tiveram nota A. */
   q?: number;
   a?: number;
+  /** Reps com boa forma (nota ≥ 60): só estas dão minutos. */
+  g?: number;
+  /** Contadas à mão (câmara falhou): dão um terço dos minutos. */
+  manual?: boolean;
 }
 
 export interface SessionLog {
@@ -122,6 +145,8 @@ export interface SessionLog {
   bestCombo: number;
   /** Registado à mão (sem câmara): conta para streak e rotação, não para recordes. */
   manual?: boolean;
+  /** Minutos de reels ganhos, fixados no fim do treino (a taxa pode mudar depois). */
+  minutes?: number;
 }
 
 export interface SlotState {
@@ -155,6 +180,13 @@ export interface Settings {
   restSec: number;
   warmup: boolean;
   remindHour: number;
+  /** Minutos de reels por rep verificada (1 a 3). Só pode mudar de 24 em 24 h. */
+  minPerRep: number;
+  minPerRepAt?: string;
+  /** Voz escolhida (Android). */
+  voiceName?: string;
+  /** Teto do saldo de minutos (por defeito 120). */
+  maxBank?: number;
 }
 
 export type QuestKind = 'reps' | 'combo' | 'aReps' | 'hold' | 'complete' | 'perfect' | 'mainReps' | 'active';
@@ -215,4 +247,16 @@ export interface State {
   screenUntil: string | null;
   /** Última alteração (para a sincronização escolher o mais recente). */
   updatedAt: string | null;
+  /** Registo da manhã: horas dormidas e como te sentes (0 = mal, 1 = ok, 2 = bem). */
+  sleep: { date: string; h: number; feel: 0 | 1 | 2 }[];
+  /** Dores registadas antes do treino (só valem nesse dia). */
+  pain: { date: string; areas: PainArea[] }[];
+  /** Proteína sem pesar: lanches marcados e quanto comeste das refeições (0 pouco, 1 normal, 2 muito). */
+  food: Record<string, { snacks: string[]; meals: (0 | 1 | 2)[] }>;
+  /** Medidas de 2 em 2 semanas (cm). */
+  measures: { date: string; arm?: number; chest?: number; waist?: number }[];
+  /** Férias ou doente: até esta data (YYYY-MM-DD) não há treino marcado nem streak perdida. */
+  away: { until: string; why: 'ferias' | 'doente' } | null;
 }
+
+export type PainArea = 'ombros' | 'pulsos' | 'costas' | 'joelhos';

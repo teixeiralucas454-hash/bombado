@@ -18,10 +18,10 @@ else initUpdates();
 if (cloudEnabled() && hasSession()) setTimeout(() => void import('./cloud/sync').then((c) => c.start()).catch(() => {}), 800);
 
 let lastSummary: Summary | null = null;
-const KINDS: WorkoutKind[] = ['push', 'pull', 'legs', 'full', 'quick', 'snack'];
+const KINDS: WorkoutKind[] = ['push', 'pull', 'legs', 'full', 'quick', 'snack', 'mobility'];
 
 function route() {
-  const [, page = '', arg] = location.hash.split('/');
+  const [, page = '', arg, extra] = location.hash.split('/');
   if (!state.profile && page !== 'start' && page !== 'login') return void (location.hash = '#/start');
   window.scrollTo(0, 0);
   document.querySelectorAll('.modal').forEach((m) => m.remove()); // uma folha aberta não passa para o ecrã seguinte
@@ -34,8 +34,10 @@ function route() {
       return progressScreen();
     case 'pt':
       return void import('./ui/pt').then(({ ptScreen }) => ptScreen());
+    case 'train':
     case 'exercises':
       return exercisesScreen();
+    case 'profile':
     case 'settings':
       return settingsScreen();
     case 'workout': {
@@ -48,6 +50,8 @@ function route() {
       return void import('./ui/session').then(({ runSession }) =>
         runSession(kind, (s) => {
           lastSummary = s;
+          // Mini-série vinda do ecrã de bloqueio: desbloqueia já com os minutos ganhos e volta à app.
+          if (kind === 'snack' && extra && isNative()) return void import('./ui/blocker').then((b) => b.afterSnack(decodeURIComponent(extra)));
           location.replace('#/summary');
         }),
       );

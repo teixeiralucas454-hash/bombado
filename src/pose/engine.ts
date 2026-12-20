@@ -273,4 +273,187 @@ export class HoldTimer {
   }
 }
 
-export type Tracker = RepCounter | HoldTimer;
+export type Tracker = RepCounter | GapCounter | HoldTimer;
+
+// ---------------------------------------------------------------------------------------------
+// Contagem de frente (telemóvel na vertical, apontado para ti).
+// Mede a distância vertical mover→apoio (ex.: ombros→mãos nas flexões) em larguras de ombros,
+// calibrada na posição de cima. Só conta se o apoio ficar quieto (mãos/pés no chão), se descer
+// até ao fundo e voltar acima, e dá uma nota de forma 0..100 por rep.
+
+const CALIB_MS = 1500; // tempo parado em cima para calibrar
+const CALIB_MAX_MS = 10_000;
+const GAP_MIN_REP_MS = 550;
+const GAP_MAX_REP_MS = 8000;
+const ANCHOR_DRIFT = 0.6; // em larguras: mais do que isto = mexeste as mãos/pés
+
+const mid = (lm: Landmark[], j: Joint): Landmark | null => {
+  const ps = visiblePoints(lm, j);
+  if (!ps.length) return null;
+  return { x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps.reduce((s, p) => s + p.y, 0) / ps.length };
+};
+/** Largura entre os dois lados de uma articulação, em unidades de x (aspect = largura/altura do vídeo). */
+const width = (lm: Landmark[], j: Joint, aspect: number) => {
+  const [a, b] = IDX[j].map((i) => lm[i]);
+  return vis(a) >= MIN_VIS && vis(b) >= MIN_VIS ? Math.hypot(a!.x - b!.x, (a!.y - b!.y) / aspect) : null;
+};
+
+export interface GapFrame extends RepFrame {
+  /** 0..1 enquanto calibra; null depois. */
+  calib: number | null;
+}
+
+export class GapCounter {
+  count = 0;
+  private top: number | null = null; // distância em cima (larguras)
+  private anchor0: Landmark | null = null;
+  private calibStart = 0;
+  private calibFrom = 0;
+  private calibSamples: number[] = [];
+  private moving = false;
+  private t0 = 0;
+  private minR = 1;
+  private drift = 0;
+  private asym = 0;
+  private frames = 0;
+  private smooth: number | null = null;
+  private lastSeen = 0;
+  private scaleW = 0;
+
+  /** aspect = largura/altura do vídeo (telemóvel na vertical ≈ 0,75): as coordenadas vêm normalizadas por eixo. */
+  constructor(
+    private readonly spec: import('../types').GapSpec,
+    public aspect = 0.75,
+  ) {}
+
+  /** Recomeça a calibração (ex.: mudou de posição). */
+  recalibrate() {
+    this.top = null;
+    this.anchor0 = null;
+    this.calibSamples = [];
+    this.calibStart = 0;
+    this.moving = false;
+  }
+
+  /** Distância normalizada e o apoio, ou null se não se vê o suficiente. */
+  private measure(lm: Landmark[]) {
+    const s = this.spec;
+    const m = mid(lm, s.mover);
+    const a = mid(lm, s.anchor);
+    const w = width(lm, s.scale, this.aspect) ?? (this.scaleW || null);
+    if (!m || !a || !w) return null;
+    // Assimetria: diferença entre o lado esquerdo e o direito do ponto que se move.
+    const [l, r] = IDX[s.mover].map((i) => lm[i]);
+    const asym = vis(l) >= MIN_VIS && vis(r) >= MIN_VIS ? Math.abs(l!.y - r!.y) / this.aspect / w : 0;
+    return { gap: (a.y - m.y) / this.aspect / w, anchor: { x: a.x, y: a.y / this.aspect }, w, asym };
+  }
+
+  update(lm: Landmark[] | null, t: number): GapFrame {
+    const me = lm ? this.measure(lm) : null;
+    if (!me) {
+      if (this.moving && t - this.lastSeen > LOST_MS) this.moving = false;
+      return this.frame(false, this.top === null ? this.spec.setup : 'Não te vejo bem: ajusta o telemóvel', null);
+    }
+    this.lastSeen = t;
+    this.smooth = this.smooth === null ? me.gap : this.smooth + SMOOTH * (me.gap - this.smooth);
+    const g = this.smooth;
+
+    // 1) Calibração: parado em cima, com o apoio abaixo do ponto que se move.
+    if (this.top === null) {
+      if (g < this.spec.minTop) {
+        this.calibSamples = [];
+        this.calibStart = 0;
+        return this.frame(true, this.spec.setup, null, 0);
+      }
+      if (!this.calibStart) {
+        this.calibStart = t;
+        if (!this.calibFrom) this.calibFrom = t;
+      }
+      this.calibSamples.push(g);
+      const avg = this.calibSamples.reduce((a, b) => a + b, 0) / this.calibSamples.length;
+      if (Math.abs(g - avg) > 0.12 * avg) {
+        // mexeu-se: recomeça a contar o tempo parado
+        this.calibSamples = [g];
+        this.calibStart = t;
+      }
+      const p = Math.min(1, (t - this.calibStart) / CALIB_MS);
+      if (p >= 1 || t - this.calibFrom > CALIB_MAX_MS) {
+        this.top = avg;
+        this.anchor0 = me.anchor;
+        this.scaleW = me.w;
+        return this.frame(true, 'Pronto! Começa', null, null);
+      }
+      return this.frame(true, 'Fica quieto em cima: a calibrar…', null, p);
+    }
+
+    const r = g / this.top;
+    const drift = Math.hypot(me.anchor.x - this.anchor0!.x, me.anchor.y - this.anchor0!.y) / me.w;
+    let event: RepEvent = null;
+    let hint: string | null = null;
+
+    if (!this.moving) {
+      // Em cima: ajusta devagar a referência (a pessoa acomoda-se) e o apoio.
+      // Só perto do topo (±4%), para uma descida lenta não arrastar a referência com ela.
+      if (Math.abs(r - 1) < 0.04) {
+        if (drift < ANCHOR_DRIFT) this.top += 0.05 * (g - this.top);
+        this.anchor0 = { x: this.anchor0!.x + 0.05 * (me.anchor.x - this.anchor0!.x), y: this.anchor0!.y + 0.05 * (me.anchor.y - this.anchor0!.y) };
+      }
+      if (r < this.spec.rest - 0.06) {
+        this.moving = true;
+        this.t0 = t;
+        this.minR = r;
+        this.drift = drift;
+        this.asym = me.asym;
+        this.frames = 1;
+      }
+    } else {
+      this.frames++;
+      this.minR = Math.min(this.minR, r);
+      this.drift = Math.max(this.drift, drift);
+      this.asym += me.asym;
+      if (this.drift > ANCHOR_DRIFT) hint = this.spec.anchor === 'wrist' ? 'Mãos fixas no chão' : 'Pés fixos no chão';
+      if (r >= this.spec.rest) {
+        this.moving = false;
+        event = this.finish(t);
+      } else if (t - this.t0 > GAP_MAX_REP_MS) {
+        this.moving = false;
+      }
+    }
+    return this.frame(true, hint, event, null);
+  }
+
+  private finish(t: number): RepEvent {
+    const ms = t - this.t0;
+    const s = this.spec;
+    if (this.drift > ANCHOR_DRIFT) return { type: 'reject', msg: s.anchor === 'wrist' ? 'Mexeste as mãos: não conta' : 'Mexeste os pés: não conta' };
+    if (this.minR > s.peak) {
+      // Mexidas pequenas não são tentativas.
+      if (this.minR > s.rest - 0.08) return null;
+      return { type: 'reject', msg: 'Desce mais' };
+    }
+    if (ms < GAP_MIN_REP_MS) return { type: 'reject', msg: 'Demasiado rápido' };
+    return { type: 'rep', count: ++this.count, ...gapScore(this.minR, s.peak, ms, this.asym / this.frames, this.drift) };
+  }
+
+  private frame(visible: boolean, hint: string | null, event: RepEvent, calib: number | null = null): GapFrame {
+    const r = this.top && this.smooth !== null ? this.smooth / this.top : 1;
+    const depth = Math.max(0, Math.min(1, (1 - r) / (1 - this.spec.peak)));
+    return { visible, angle: null, depth, count: this.count, hint, event, calib: this.top === null ? (calib ?? 0) : null };
+  }
+}
+
+/**
+ * Nota de forma 0..1 (mostrada como 0..100): amplitude (50), controlo/ritmo (25), simetria (15), apoio fixo (10).
+ * Exportada para ser testada.
+ */
+export function gapScore(minR: number, peak: number, ms: number, asym: number, drift: number) {
+  const depth = Math.min(1, 0.75 + Math.max(0, peak - minR) * 2.5); // chegar ao fundo = 0.75; mais fundo até 1
+  const tempo = ms >= 1400 ? 1 : ms <= GAP_MIN_REP_MS ? 0.4 : 0.4 + (0.6 * (ms - GAP_MIN_REP_MS)) / (1400 - GAP_MIN_REP_MS);
+  const sym = Math.max(0, 1 - asym / 0.25);
+  const still = Math.max(0, 1 - drift / ANCHOR_DRIFT);
+  const quality = Math.max(0, Math.min(1, 0.5 * depth + 0.25 * tempo + 0.15 * sym + 0.1 * still));
+  return { quality, grade: gradeOf(quality) };
+}
+
+/** Trackers que contam repetições (os de isometria contam segundos). */
+export const countsReps = (t: Tracker): t is RepCounter | GapCounter => !(t instanceof HoldTimer);

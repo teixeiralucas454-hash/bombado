@@ -441,3 +441,42 @@ a.btn { text-decoration: none; }
 .modal-card .stack + .btn, .modal-card .btn + .btn { margin-top: 10px; }
 .screenbank .btn { white-space: nowrap; flex: none; }
 .screenbank div { min-width: 0; }
+/* sem câmara: botão grande para contar à mão */
+.controls .tap { margin-bottom: 10px; font-size: 22px; padding: 22px; }
+.session.manual .stage { background: radial-gradient(circle at 50% 40%, #1b2027, #0b0d10); }
+
+/* Separador Treino: arranques rápidos */
+.starts { gap: 10px; margin-bottom: 8px; }
+.start-tile { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit; padding: 16px; min-height: 84px; justify-content: center; }
+.start-tile b { font-size: 16px; }
+.row-link { display: flex; justify-content: space-between; align-items: center; text-decoration: none; color: inherit; }
+.row-link span:first-child { display: flex; flex-direction: column; gap: 2px; }
+.row-link small { font-weight: 400; }
+.more-apps summary { cursor: pointer; padding: 6px 0; color: var(--muted, #9aa3ad); }
+select.mini { padding: 2px 6px; font-size: 14px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* Treinador: manhã, proteína, notas e dores */
+.row3 button { grid-column: 1 / -1; }
+.morning { display: flex; flex-direction: column; gap: 10px; }
+.morning.done { flex-direction: row; align-items: center; gap: 16px; }
+.morning.done > div { display: flex; flex-direction: column; gap: 2px; }
+.score { font-size: 34px; line-height: 1; color: var(--gold); }
+.score.ok { color: var(--acc); }
+.score.low { color: var(--bad); }
+.protein { display: flex; flex-direction: column; gap: 8px; }
+.row-between { display: flex; justify-content: space-between; align-items: baseline; }
+.meal { display: flex; align-items: center; gap: 6px; }
+.meal span { width: 62px; font-size: 14px; color: var(--muted); }
+.chip-btn.warn.on { background: var(--gold); }
+.coach-notes { margin: 8px 0; padding: 10px 12px 10px 28px; background: var(--card2); border-radius: 12px; font-size: 14px; }
+.coach-notes li + li { margin-top: 4px; }
+.pain { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.hero .link { display: block; margin: 8px auto 0; }
+.row.wrap { flex-wrap: wrap; }
+.tour { text-align: center; }
+.tour-icon { font-size: 48px; margin: 4px 0 8px; }
+.dots { display: flex; gap: 6px; justify-content: center; margin: 14px 0; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.dots i.on { background: var(--acc); }
+.starts .card { margin: 0; }

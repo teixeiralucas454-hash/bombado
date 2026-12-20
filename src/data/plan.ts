@@ -1,6 +1,6 @@
 // Gerador de plano: divisão empurrar / puxar / pernas com sobrecarga progressiva.
 // Cada "slot" tem uma escada de exercícios do mais fácil para o mais difícil.
-import type { Profile, SessionLog, SetLog, SlotState, State, WorkoutKind } from '../types';
+import type { PainArea, Profile, SessionLog, SetLog, SlotState, State, WorkoutKind } from '../types';
 import { EX } from './exercises';
 import { isHoliday } from './holidays';
 
@@ -76,7 +76,20 @@ export const WORKOUTS: Record<WorkoutKind, WorkoutDef> = {
   // Uma série só, a partir do ecrã de bloqueio: ganha minutos sem contar como treino do dia.
   snack: {
     kind: 'snack', short: 'Mini-série', name: 'Uma série de flexões para ganhar minutos',
-    slots: [{ id: 'push-main', chain: [], sets: 1 }],
+    slots: [
+      { id: 'push-main', chain: [], sets: 1 },
+      { id: 'legs-main', chain: [], sets: 1 },
+    ],
+  },
+  // Recuperação ativa (dias de descanso, depois do ginásio, antes de dormir). Não conta como treino.
+  mobility: {
+    kind: 'mobility', short: 'Mobilidade', name: 'Ancas, ombros e peito',
+    slots: [
+      { id: 'mob-squat', chain: ['deep-squat'], sets: 1 },
+      { id: 'mob-hip', chain: ['hip-flexor'], sets: 2 },
+      { id: 'mob-chest', chain: ['doorway-stretch'], sets: 2 },
+      { id: 'mob-hang', chain: ['dead-hang'], sets: 1 },
+    ],
   },
 };
 
@@ -125,21 +138,103 @@ export interface PlannedItem {
   noProgress?: boolean;
 }
 
+/**
+ * Mini-série: a app escolhe o que precisa. Depois do ginásio (peito cansado) ou se as flexões foram
+ * mais treinadas nos últimos 3 dias, vão agachamentos; senão, flexões.
+ */
+export function snackSlot(s: State, now = new Date()): 'push-main' | 'legs-main' {
+  const day = 86_400_000;
+  const gym = [0, 1].some((d) => s.checkins.includes(dayKey(new Date(now.getTime() - d * day))));
+  if (gym) return 'legs-main';
+  const since = now.getTime() - 3 * day;
+  const chain = (id: string) => new Set(SLOT_DEFS[id]!.chain);
+  const push = chain('push-main'), legs = chain('legs-main');
+  let p = 0, l = 0;
+  for (const h of s.history) {
+    if (Date.parse(h.date) < since) continue;
+    for (const set of h.sets) {
+      if (push.has(set.ex)) p += set.done;
+      if (legs.has(set.ex)) l += set.done;
+    }
+  }
+  return p > l * 1.5 ? 'legs-main' : 'push-main';
+}
+
+/** Exercícios que se evitam com dores numa zona. */
+const PAIN_SKIP: Record<PainArea, string[]> = {
+  ombros: ['push-vert', 'db-press', 'dips'],
+  pulsos: ['push-main', 'push-vert', 'dips', 'plank'],
+  costas: ['rdl', 'abs'],
+  joelhos: ['legs-main', 'lunge', 'wall', 'goblet'],
+};
+const weekKey = (d: Date) => dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)));
+
+/**
+ * O treinador decide sozinho: descarga a cada 6.ª semana, menos intensidade com pouco sono,
+ * exercícios trocados com dores, e +1 série onde estagnaste 3 semanas.
+ */
+export function coach(s: State, now = new Date()) {
+  const today = dayKey(now);
+  const notes: string[] = [];
+  let factor = comeback(s, now).factor;
+  let setsDelta = 0;
+  // Descarga: semanas com treino antes desta; a 6.ª é mais leve.
+  const weeks = new Set(s.history.filter((h) => h.complete && h.date.slice(0, 10) < dayKey(new Date(weekKey(now)))).map((h) => weekKey(new Date(h.date))));
+  const deload = weeks.size > 0 && (weeks.size + 1) % 6 === 0;
+  if (deload) {
+    setsDelta = -1;
+    factor *= 0.85;
+    notes.push('Semana de descarga: menos uma série e reps mais leves. É aqui que o músculo recupera e cresce.');
+  }
+  const sl = (s.sleep ?? []).find((x) => x.date === today);
+  if (sl && (sl.h < 6 || sl.feel === 0)) {
+    factor *= 0.85;
+    notes.push(`Dormiste pouco${sl.h < 6 ? ` (${sl.h} h)` : ''}: hoje o treino é mais leve.`);
+  }
+  const pain = (s.pain ?? []).find((x) => x.date === today)?.areas ?? [];
+  const skip = new Set(pain.flatMap((a) => PAIN_SKIP[a]));
+  if (pain.length) notes.push(`Dores em ${pain.join(' e ')}: tirámos os exercícios que puxam por aí e juntámos mobilidade.`);
+  // Estagnação: o melhor das últimas 3 semanas não passa o das 3 anteriores.
+  const extra = new Set<string>();
+  const t = now.getTime(), W3 = 21 * 864e5;
+  for (const [id, st] of Object.entries(s.slots)) {
+    const def = SLOT_DEFS[id];
+    if (!def || !def.chain.length) continue;
+    const ex = def.chain[Math.min(st.idx, def.chain.length - 1)]!;
+    const best = (from: number, to: number) => {
+      const xs = s.history.filter((h) => h.complete && Date.parse(h.date) >= from && Date.parse(h.date) < to).flatMap((h) => h.sets.filter((l) => l.ex === ex && !l.manual).map((l) => l.done));
+      return xs.length >= 2 ? Math.max(...xs) : null;
+    };
+    const recent = best(t - W3, t + 1), before = best(t - 2 * W3, t - W3);
+    if (recent !== null && before !== null && recent <= before) {
+      extra.add(id);
+      notes.push(`${EX[ex]!.name} parado há 3 semanas: +1 série para desbloquear.`);
+    }
+  }
+  return { factor, setsDelta, skip, extra, pain, notes, deload };
+}
+
 /** Lista de exercícios de um treino para o estado atual. */
 export function buildWorkout(kind: WorkoutKind, s: State, now = new Date()): PlannedItem[] {
   const dumbbells = s.profile?.dumbbells ?? false;
-  const back = comeback(s, now).factor;
-  return WORKOUTS[kind].slots
-    .filter((d) => dumbbells || !d.dumbbells)
+  const light = kind === 'quick' || kind === 'snack' || kind === 'mobility';
+  const c = kind === 'mobility' ? null : coach(s, now);
+  const back = c?.factor ?? 1;
+  const pick = kind === 'snack' ? snackSlot(s, now) : null;
+  const slots = WORKOUTS[kind].slots.filter((d) => (dumbbells || !d.dumbbells) && (!pick || d.id === pick) && !c?.skip.has(d.id));
+  // Com dores, a mobilidade entra no fim (só nos treinos normais).
+  if (c?.pain.length && !light) slots.push(...WORKOUTS.mobility.slots.filter((m) => m.id !== 'mob-hang' || !c.pain.includes('ombros')));
+  return slots
     .map((d) => {
       const st = s.slots[d.id] ?? { idx: 0, target: EX[d.chain[0]!]!.range[0] };
       const ex = d.chain[Math.min(st.idx, d.chain.length - 1)]!;
-      // Músculos em foco (avaliação do físico) ganham uma série extra.
-      const light = kind === 'quick' || kind === 'snack';
-      const extra = !light && s.profile?.focus?.includes(d.id) ? 1 : 0;
+      // Músculos em foco (avaliação do físico) e exercícios estagnados ganham uma série extra.
+      const mob = d.id.startsWith('mob-');
+      const extra = light || mob ? 0 : (s.profile?.focus?.includes(d.id) ? 1 : 0) + (c?.extra.has(d.id) ? 1 : 0);
+      const sets = light || mob ? d.sets : Math.max(1, d.sets + extra + (c?.setsDelta ?? 0));
       const [lo] = EX[ex]!.range;
-      const target = back < 1 ? Math.max(lo, Math.round(st.target * back)) : st.target;
-      return { slot: d.id, ex, sets: d.sets + extra, target, hold: isHold(ex), noProgress: light || undefined };
+      const target = back < 1 && !mob ? Math.max(lo, Math.round(st.target * back)) : st.target;
+      return { slot: d.id, ex, sets, target, hold: isHold(ex), noProgress: light || mob || undefined };
     });
 }
 

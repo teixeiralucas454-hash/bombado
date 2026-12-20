@@ -1,4 +1,5 @@
 // Persistência local (localStorage). Tudo fica no telemóvel; não há servidor.
+import { capBank } from './game/extras';
 import type { State } from './types';
 
 const KEY = 'bombado.v1';
@@ -6,7 +7,7 @@ const KEY = 'bombado.v1';
 export const defaultState = (): State => ({
   v: 1,
   profile: null,
-  settings: { sound: true, voice: true, vibrate: true, model: 'lite', restSec: 90, warmup: true, remindHour: 19 },
+  settings: { sound: true, voice: true, vibrate: true, model: 'lite', restSec: 90, warmup: true, remindHour: 19, minPerRep: 2 },
   xp: 0,
   slots: {},
   bests: {},
@@ -26,6 +27,11 @@ export const defaultState = (): State => ({
   bossClaimed: [],
   screenSpent: 0,
   screenUntil: null,
+  sleep: [],
+  pain: [],
+  food: {},
+  measures: [],
+  away: null,
   updatedAt: null,
 });
 
@@ -51,6 +57,7 @@ export const onSave = (cb: () => void) => void listeners.push(cb);
 
 export function save(touch = true) {
   if (touch) state.updatedAt = new Date().toISOString();
+  capBank(state);
   localStorage.setItem(KEY, JSON.stringify(state));
   for (const cb of listeners) cb();
 }

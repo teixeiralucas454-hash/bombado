@@ -10,10 +10,31 @@ import { app, esc, toast } from './dom';
 const hhmm = (t: number) => new Date(t).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 
 /** Uma série de flexões agora, verificada pela câmara: cada rep vale 1 min. */
-function snackBtn(primary: boolean) {
+function snackBtn(primary: boolean, what: string) {
   const it = buildWorkout('snack', state)[0];
   if (!it) return '';
-  return `<a class="btn ${primary ? 'ghost' : ''}" href="#/session/snack">⚡ ${it.target} ${EX[it.ex]!.name.toLowerCase()} agora = ${it.target} min</a>`;
+  const min = it.target * (state.settings.minPerRep || 1);
+  return `<a class="btn ${primary ? 'ghost' : ''}" href="#/session/snack/${encodeURIComponent(what)}">⚡ ${it.target} ${EX[it.ex]!.name.toLowerCase()} agora ≈ ${min} min</a>`;
+}
+
+/**
+ * Depois de uma mini-série a partir do bloqueio: gasta logo os minutos ganhos (só reps com boa forma)
+ * e reabre a app. 2 reps boas = poucos minutos, por isso não compensa despachar.
+ */
+export async function afterSnack(what: string) {
+  const last = state.history[state.history.length - 1];
+  const min = last?.kind === 'snack' ? last.minutes ?? 0 : 0;
+  if (min <= 0 || !spendScreen(state, min)) {
+    toast('Nenhuma rep com boa forma: sem minutos desta vez. Desce até ao fim e controla a subida.', 4500);
+    location.replace('#/');
+    return;
+  }
+  save();
+  fx.go();
+  await syncUnlock();
+  toast(`📱 +${min} min ganhos: livre até às ${hhmm(Date.parse(state.screenUntil!))}`, 3000);
+  await (await blocker()).openApp({ what });
+  location.replace('#/');
 }
 
 /** Aparece quando o Android bloqueia uma app: gasta minutos ganhos ou vai treinar. */
@@ -29,7 +50,7 @@ export function unlockScreen(what: string) {
         ? `<div class="spend-grid">${opts.map((m) => `<button class="btn" data-spend="${m}">${m} min</button>`).join('')}</div>`
         : `<p class="muted">Sem saldo. Cada rep verificada pela câmara vale 1 min: 20 flexões dão 20 min de reels.</p>`
     }
-    ${snackBtn(opts.length > 0)}
+    ${snackBtn(opts.length > 0, what)}
     <a class="btn ghost" href="#/">💪 Treino completo</a>
     <p class="muted small center">O bloqueio só está ativo em casa. Muda isto em Definições.</p>
   </main>`;
@@ -43,6 +64,28 @@ export function unlockScreen(what: string) {
     await (await blocker()).openApp({ what });
     location.replace('#/');
   });
+}
+
+/** Outras apps que se podem bloquear inteiras (iguais às do serviço Android). */
+const EXTRA_APPS: [string, string][] = [
+  ['com.facebook.katana', 'Facebook'],
+  ['com.snapchat.android', 'Snapchat'],
+  ['com.twitter.android', 'X (Twitter)'],
+  ['com.kwai.video', 'Kwai'],
+  ['com.reddit.frontpage', 'Reddit'],
+];
+const hm = (m: number) => `${Math.floor(m / 60) % 24}:${String(m % 60).padStart(2, '0')}`;
+const times = (from: number, to: number, sel: number) => {
+  const out: string[] = [];
+  for (let m = from; m <= to; m += 30) out.push(`<option value="${m % 1440}" ${m % 1440 === sel ? 'selected' : ''}>${hm(m)}</option>`);
+  return out.join('');
+};
+
+/** Aviso 30 min antes de deitar (ou cancela, se o bloqueio à noite estiver desligado). */
+async function bedReminder() {
+  const s = await (await blocker()).status();
+  const { notifyDaily } = await import('../native/device');
+  await notifyDaily(301, 'Daqui a 30 min é hora de dormir 😴', 'Larga o telemóvel, alonga 3 min e respira fundo. O músculo cresce enquanto dormes.', s.bed < 0 ? -1 : s.bed - 30).catch(() => {});
 }
 
 const hours = (sel: number) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === sel ? 'selected' : ''}>${h}h</option>`).join('');
@@ -74,7 +117,7 @@ export async function blockerCard(el: HTMLElement) {
               ? `<p class="small muted">Conta como casa: o teu Wi-Fi <b>ou</b> o horário de casa, para que desligar o Wi-Fi não chegue.</p>
                  <label class="toggle"><input type="checkbox" data-c="sched" ${s.sched ? 'checked' : ''}> Horário de casa</label>
                  ${s.sched ? `<p class="small muted">Fins de semana e feriados o dia todo. Dias úteis antes das <select data-c="freeFrom" class="mini">${hours(s.freeFrom)}</select> e depois das <select data-c="freeTo" class="mini">${hours(s.freeTo)}</select>.</p>` : ''}
-                 <p class="small muted">${s.homeSsid ? `Casa = Wi-Fi <b>${esc(s.homeSsid)}</b>.` : 'Ainda sem Wi-Fi de casa: por agora conta qualquer Wi-Fi.'} ${s.atHome ? 'Estás em casa agora.' : ''}</p>
+                 <p class="small muted">${s.homeSsid === '*' ? 'Casa = qualquer Wi-Fi (o Android esconde o nome da rede).' : s.homeSsid ? `Casa = Wi-Fi <b>${esc(s.homeSsid)}</b>.` : 'Ainda sem Wi-Fi de casa: por agora conta qualquer Wi-Fi.'} ${s.atHome ? 'Estás em casa agora.' : ''}</p>
                  <button class="btn ghost" data-b="wifi">📶 Usar o Wi-Fi atual como casa</button>`
               : ''
           }</div></div>
@@ -84,8 +127,16 @@ export async function blockerCard(el: HTMLElement) {
             <option value="reels" ${s.instagram === 'reels' ? 'selected' : ''}>Só os Reels</option>
             <option value="all" ${s.instagram === 'all' ? 'selected' : ''}>A app toda</option>
             <option value="off" ${s.instagram === 'off' ? 'selected' : ''}>Não bloquear</option></select></label>
-          <label class="toggle"><input type="checkbox" data-c="shorts" ${s.shorts ? 'checked' : ''}> Shorts do YouTube</label></div></div>
+          <label class="toggle"><input type="checkbox" data-c="shorts" ${s.shorts ? 'checked' : ''}> Shorts do YouTube</label>
+          <details class="more-apps"><summary>Outras apps (bloqueadas inteiras)</summary>
+            ${EXTRA_APPS.map(([p, n]) => `<label class="toggle"><input type="checkbox" data-app="${p}" ${s.extra.split(',').includes(p) ? 'checked' : ''}> ${n}</label>`).join('')}
+          </details></div></div>
+        <div class="step">${tick(s.bed >= 0)}<div><b>4. À noite</b>
+          <label class="toggle"><input type="checkbox" data-c="night" ${s.bed >= 0 ? 'checked' : ''}> Bloquear depois da hora de deitar</label>
+          ${s.bed >= 0 ? `<p class="small muted">Deitar às <select data-c="bed" class="mini">${times(21 * 60, 25 * 60 + 30, s.bed)}</select>, acordar às <select data-c="wake" class="mini">${times(5 * 60, 10 * 60, s.wake)}</select>. Nesse tempo os reels ficam fechados, sem minutos nem emergência, em qualquer sítio.</p>` : '<p class="small muted">Dormir bem é quando o músculo cresce.</p>'}
+        </div></div>
       </div>
+      <p class="small muted">No ecrã de bloqueio tens um botão de <b>emergência de 5 min</b>, uma vez por dia${s.emergUsedToday ? ' (já usado hoje)' : ''}. Se faltares a um treino marcado, no dia seguinte não há emergência.</p>
       <button class="btn ${s.enabled ? 'ghost' : ''}" data-b="toggle" ${ready ? '' : 'disabled'}>${s.enabled ? 'Desligar bloqueio' : 'Ligar bloqueio'}</button>
       <details class="diag"><summary>Diagnóstico (manda print se algo falhar)</summary>
         <ul class="small">
@@ -95,6 +146,8 @@ export async function blockerCard(el: HTMLElement) {
           <li>Minutos livres: ${s.unlockUntil > Date.now() ? `até às ${hhmm(s.unlockUntil)}` : 'nenhum, está a bloquear'}</li>
           <li>Última app vista: ${s.lastSeen ? `${esc(s.lastSeen)} ${ago(s.lastSeenAt)}` : 'nenhuma (abre o TikTok ou o Instagram e volta aqui)'}</li>
           <li>Último bloqueio: ${s.lastBlockedAt ? ago(s.lastBlockedAt) : 'nenhum'}</li>
+          <li>Localização do telemóvel: ${s.locationOn ? '✓ ligada' : '✗ desligada (sem ela o Android esconde o nome do Wi-Fi)'} · permissão: ${s.location ? '✓' : '✗'}</li>
+          <li>Hora de dormir agora: ${s.bedtimeNow ? 'sim, tudo bloqueado' : 'não'}${s.strict ? ' · compromisso ativo (sem emergência hoje)' : ''}</li>
           ${s.igIds ? `<li>Ecrãs do Instagram: <code>${esc(s.igIds.slice(0, 300))}</code></li>` : ''}
         </ul>
       </details>`;
@@ -116,8 +169,13 @@ export async function blockerCard(el: HTMLElement) {
     }
     if (act === 'wifi') {
       const s = await b.requestLocation();
-      if (!s.location) return toast('Sem a localização o Android não diz o nome do Wi-Fi. Vai a Info da app → Permissões.', 4500);
-      if (!s.ssid) return toast('Liga-te ao Wi-Fi de casa e tenta outra vez.', 3500);
+      if (!s.onWifi) return toast('Não estás ligado a nenhum Wi-Fi agora. Liga-te ao de casa e tenta outra vez.', 4000);
+      if (!s.location) return toast('Falta a permissão de localização: o Android só diz o nome do Wi-Fi com ela. Info da app → Permissões.', 5000);
+      if (!s.ssid && !s.locationOn) return toast('Liga a Localização do telemóvel (barra rápida) e tenta outra vez: sem ela o Android esconde o nome do Wi-Fi.', 5500);
+      if (!s.ssid) {
+        await set({ homeSsid: '*' });
+        return toast('O Android não mostra o nome desta rede, por isso qualquer Wi-Fi conta como casa. O horário de casa continua ativo.', 5500);
+      }
       await set({ homeSsid: s.ssid });
       toast(`🏠 Casa = ${esc(s.ssid)}`);
     }
@@ -126,7 +184,13 @@ export async function blockerCard(el: HTMLElement) {
     const t = e.target as HTMLInputElement | HTMLSelectElement;
     const k = t.dataset.c;
     if (k === 'tiktok' || k === 'shorts' || k === 'sched') void set({ [k]: (t as HTMLInputElement).checked });
-    if (k === 'freeFrom' || k === 'freeTo') void set({ [k]: Number(t.value) });
+    if (k === 'freeFrom' || k === 'freeTo' || k === 'bed' || k === 'wake') void set({ [k]: Number(t.value) }).then(() => (k === 'bed' ? bedReminder() : undefined));
+    if (k === 'night') void set({ bed: (t as HTMLInputElement).checked ? 23 * 60 + 30 : -1 }).then(bedReminder);
+    const app = t.dataset.app;
+    if (app) {
+      const cur = new Set(Array.from(el.querySelectorAll<HTMLInputElement>('[data-app]')).filter((i) => i.checked).map((i) => i.dataset.app!));
+      void set({ extra: [...cur].join(',') });
+    }
     if (k === 'instagram') void set({ instagram: t.value as BlockerStatus['instagram'] });
   });
   // Volta das definições do Android: atualiza o estado.

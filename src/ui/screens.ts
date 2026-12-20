@@ -6,7 +6,8 @@ import { isHoliday } from '../data/holidays';
 import { dayStatus, gymCheckIn, logDay, MANUAL_XP, unlogDay, type DayLog } from '../game/finish';
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
 import { GROUPS, recovery } from '../game/recovery';
-import { confetti, fx, primeAudio } from '../game/fx';
+import { confetti, fx, primeAudio, speak, voicePlugin } from '../game/fx';
+import { BANK_OPTIONS, canChangeRate, changeRate, MIN_PER_REP_OPTIONS, nextRateChange } from '../game/extras';
 import { ACHIEVEMENTS, BONUS, levelInfo, rankFor, streak } from '../game/rewards';
 import { exportData, importData, resetAll, save, state } from '../store';
 import type { Profile, WorkoutKind } from '../types';
@@ -17,26 +18,29 @@ import { cloudEnabled, hasSession } from '../cloud/config';
 import { bossCard, cardActions, habitsCard, payBoss, screenCard } from './cards';
 import { barChart, lineChart } from './charts';
 import { bestSetTrend, weeklyReps } from '../game/stats';
+import { coachActions, coachNotes, morningCard, painChips, proteinCard } from './coach';
+import { coach } from '../data/plan';
 import { canPromptInstall, isInstalled, isIOS, promptInstall, reminderIcs, shareFile } from './pwa';
 
 const DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-export const nav = (active: string) => `
+/** 4 separadores (como as apps de treino mais usadas): o resto vive dentro deles. */
+const TAB_OF: Record<string, string> = { '#/exercises': '#/train', '#/pt': '#/profile', '#/settings': '#/profile' };
+export const nav = (active: string) => {
+  const on = TAB_OF[active] ?? active;
+  return `
   <nav class="tabbar">
     ${[
       ['#/', 'Hoje', 'M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z'],
+      ['#/train', 'Treino', 'M2 10h3V7h2v10H5v-3H2zm20 0h-3V7h-2v10h2v-3h3zM8 11h8v2H8z'],
       ['#/progress', 'Progresso', 'M4 20V10h3v10zm6 0V4h3v16zm6 0v-7h3v7z'],
-      ['#/pt', 'PT', 'M12 2a4 4 0 110 8 4 4 0 010-8zm-7 20v-3c0-3.3 3.1-6 7-6s7 2.7 7 6v3h-3v-3h-2v3h-4v-3H8v3z'],
-      ['#/exercises', 'Exercícios', 'M2 10h3V7h2v10H5v-3H2zm20 0h-3V7h-2v10h2v-3h3zM8 11h8v2H8z'],
-      ['#/settings', 'Definições', 'M12 8a4 4 0 100 8 4 4 0 000-8zm8.9 5.5l2-1.6-2-3.4-2.4.9a8 8 0 00-1.7-1L16.4 6h-4l-.4 2.4a8 8 0 00-1.7 1l-2.4-.9-2 3.4 2 1.6a8 8 0 000 2l-2 1.6 2 3.4 2.4-.9a8 8 0 001.7 1l.4 2.4h4l.4-2.4a8 8 0 001.7-1l2.4.9 2-3.4-2-1.6a8 8 0 000-2z'],
+      ['#/profile', 'Perfil', 'M12 2a4 4 0 110 8 4 4 0 010-8zm-7 20v-3c0-3.3 3.1-6 7-6s7 2.7 7 6v3h-3v-3h-2v3h-4v-3H8v3z'],
     ]
-      .map(
-        ([href, label, d]) =>
-          `<a href="${href}" class="${active === href ? 'on' : ''}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${label}</a>`,
-      )
+      .map(([href, label, d]) => `<a href="${href}" class="${on === href ? 'on' : ''}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${label}</a>`)
       .join('')}
   </nav>`;
+};
 
 function playerCard() {
   const p = state.profile!;
@@ -128,9 +132,30 @@ export function onboarding() {
     const retest = !p || p.maxPush !== profile.maxPush || p.maxPull !== profile.maxPull;
     state.profile = profile;
     if (retest) state.slots = { ...state.slots, ...initialSlots(profile) };
+    const first = !p;
     save();
     location.hash = '#/';
+    if (first) setTimeout(tour, 400);
   };
+}
+
+/** Visita curta na primeira vez: 3 cartões, sem mais. */
+function tour() {
+  const steps = [
+    ['▶', 'Um toque e treinas', 'No ecrã Hoje, "Começar" abre o treino do dia e a câmara. Pousa o telemóvel na vertical, de frente para ti.'],
+    ['🎯', 'Só conta o que fazes bem', 'Cada rep leva uma nota de 0 a 100. Com 60 ou mais vale minutos de reels. Meias reps não contam.'],
+    ['🔒', 'Reels custam treino', 'Em casa, o TikTok e os Reels só abrem com saldo, e o tempo conta só enquanto vês. Ativa em Perfil → Bloquear reels.'],
+  ];
+  let i = 0;
+  const m = modal('<div id="tourBody"></div>');
+  const draw = () => {
+    const [icon, title, text] = steps[i]!;
+    $('#tourBody', m.el).innerHTML = `<div class="tour"><div class="tour-icon">${icon}</div><h2>${title}</h2><p>${text}</p>
+      <div class="dots">${steps.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>
+      <button class="btn big" id="tourNext">${i < steps.length - 1 ? 'Seguinte' : 'Bora treinar'}</button></div>`;
+    $('#tourNext', m.el).onclick = () => (++i < steps.length ? draw() : m.close());
+  };
+  draw();
 }
 
 // ---------------------------------------------------------------- hoje
@@ -177,12 +202,15 @@ export function home() {
     hero = `<section class="card hero">
       <div class="tag">${atHomeToday ? 'Em casa, em vez do ginásio' : training ? (isHoliday(today) && !p.days.includes(today.getDay()) ? 'Feriado: dia de treino' : 'Treino de hoje') : quickDay ? 'Dia útil: opcional e curto' : 'Dia de descanso (opcional)'}</div>
       <h2>${w.short}</h2>
-      ${back.factor < 1 ? `<p class="comeback">👋 Voltas ao fim de ${back.days} dias: hoje os alvos baixam ${Math.round((1 - back.factor) * 100)}% para entrares bem.</p>` : ''}
+      ${coachNotes()}
+      ${back.factor < 1 && !coach(state).notes.length ? `<p class="comeback">👋 Voltas ao fim de ${back.days} dias: hoje os alvos baixam ${Math.round((1 - back.factor) * 100)}% para entrares bem.</p>` : ''}
       ${quickDay ? `<p class="muted small">Mantém a força durante a semana e ganha ~${items.reduce((a, i) => a + i.sets * (i.hold ? 3 : i.target), 0)} min de reels.</p>` : ''}<p class="muted">${w.name} · ${items.length} exercícios · ~${Math.round(items.reduce((a, i) => a + i.sets, 0) * 2.2)} min</p>
       <ul class="plan">${items
         .map((i) => `<li>${exFigure(EX[i.ex]!, 'tiny')}<span>${EX[i.ex]!.name}</span><b>${i.sets}×${i.hold ? fmtTime(i.target) : i.target}</b></li>`)
         .join('')}</ul>
-      <button class="btn big pulse" data-action="start" data-kind="${kind}">Começar treino</button>
+      ${painChips()}
+      <button class="btn big pulse" data-action="go" data-kind="${kind}">▶ Começar</button>
+      <button class="link" data-action="start" data-kind="${kind}">Ver o plano em detalhe</button>
       ${atHomeToday ? '<button class="link" data-action="unswap">Afinal vou ao ginásio</button>' : ''}
     </section>`;
   }
@@ -201,7 +229,9 @@ export function home() {
     ${playerCard()}
     <section class="weekrow">${weekRing(monday)}<div class="week">${week}</div></section>
     <p class="week-hint">Treinaste fora da app ou noutro dia? Toca no dia para registar.</p>
+    ${morningCard()}
     ${hero}
+    ${proteinCard()}
     ${bossCard()}
     ${questsCard()}
     ${habitsCard()}
@@ -215,6 +245,14 @@ export function home() {
     start: (el) => {
       primeAudio();
       location.hash = `#/workout/${el.dataset.kind}`;
+    },
+    // Um toque: aquecimento (se ligado) e câmara logo a seguir.
+    go: (el) => {
+      primeAudio();
+      const k = el.dataset.kind as WorkoutKind;
+      const run = () => (location.hash = `#/session/${k}`);
+      if (!state.settings.warmup || k === 'mobility') return run();
+      void import('./warmup').then(({ runWarmup }) => runWarmup(k, run));
     },
     gym: () => {
       const r = gymCheckIn(state);
@@ -237,6 +275,7 @@ export function home() {
     },
     day: (el) => dayModal(el.dataset.k!),
     ...cardActions(home),
+    ...coachActions(home),
   });
   if (isAndroidApp()) void warnBlocker();
 }
@@ -350,6 +389,7 @@ export function workoutPreview(kind: WorkoutKind, onStart: () => void) {
   <main class="screen">
     <a href="#/" class="back">← Voltar</a>
     <h1>${w.short}</h1><p class="muted">${w.name}</p>
+    ${kind === 'mobility' || kind === 'snack' ? '' : `<section class="card">${painChips()}${coachNotes()}</section>`}
     <div class="tips card">
       <b>Como funciona</b>
       <p>Pousa o telemóvel como indicado em cada exercício, afasta-te até a app ver o corpo todo e começa. Só contam repetições completas e com boa técnica.</p>
@@ -360,18 +400,22 @@ export function workoutPreview(kind: WorkoutKind, onStart: () => void) {
         return `<article class="card ex">
           ${exFigure(e)}
           <div><h3>${e.name}</h3><p class="muted">${e.muscles}</p>
-          <p class="target">${i.sets} séries × ${i.hold ? fmtTime(i.target) : `${i.target} reps`}</p>
+          <p class="target">${i.sets} série${i.sets > 1 ? 's' : ''} × ${i.hold ? fmtTime(i.target) : `${i.target} reps`}</p>
           <p class="cam">📱 ${e.camera}</p></div>
         </article>`;
       })
       .join('')}
     <div class="sticky stack">${
-      state.settings.warmup
+      state.settings.warmup && kind !== 'mobility'
         ? '<button class="btn big" data-action="warm">🔥 Aquecer 2 min e começar</button><button class="btn ghost" data-action="go">Começar sem aquecer</button>'
         : '<button class="btn big" data-action="go">Estou pronto</button>'
     }</div>
   </main>`;
-  bind(app, { go: onStart, warm: () => void import('./warmup').then(({ runWarmup }) => runWarmup(kind, onStart)) });
+  bind(app, {
+    go: onStart,
+    warm: () => void import('./warmup').then(({ runWarmup }) => runWarmup(kind, onStart)),
+    ...coachActions(() => workoutPreview(kind, onStart)),
+  });
   // Pré-carrega o modelo de pose enquanto se lê o plano: o treino arranca logo.
   const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 300));
   idle(() => void import('../pose/camera').then(({ getLandmarker }) => getLandmarker(state.settings.model)).catch(() => {}));
@@ -463,11 +507,18 @@ export function exercisesScreen() {
     ['Empurrar', ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'decline-pushup', 'pike-pushup', 'bench-dip', 'plank']],
     ['Puxar (barra da porta)', ['pullup-negative', 'chinup', 'pullup', 'dead-hang', 'hanging-knee-raise', 'leg-raise']],
     ['Pernas', ['squat', 'bulgarian-squat', 'lunge', 'glute-bridge', 'wall-sit']],
+    ['Mobilidade', ['deep-squat', 'hip-flexor', 'doorway-stretch']],
     ['Halteres', ['goblet-squat', 'db-row', 'db-curl', 'db-press', 'rdl']],
   ];
   app.innerHTML = `
   <main class="screen">
-    <h1>Exercícios</h1>
+    <h1>Treino</h1>
+    <section class="grid2 starts">
+      <a class="card start-tile" href="#/session/${state.profile ? nextKind(state.history, state.profile) : 'full'}"><b>▶ Treino de hoje</b><small class="muted">o que o plano escolheu</small></a>
+      <a class="card start-tile" href="#/session/quick"><b>⏱ Só tenho 15 min</b><small class="muted">corpo inteiro, curto</small></a>
+      <a class="card start-tile" href="#/session/snack"><b>⚡ 5 min</b><small class="muted">uma série para ganhar minutos</small></a>
+      <a class="card start-tile" href="#/session/mobility"><b>🧘 Mobilidade</b><small class="muted">ombros, ancas e costas</small></a>
+    </section>
     <h3>Caminhos de progressão</h3>
     ${skillPaths()}
     ${groups
@@ -481,7 +532,7 @@ export function exercisesScreen() {
           .join('')}`,
       )
       .join('')}
-  </main>${nav('#/exercises')}`;
+  </main>${nav('#/train')}`;
 }
 
 // ---------------------------------------------------------------- definições
@@ -491,7 +542,8 @@ export function settingsScreen() {
     `<label class="toggle"><input type="checkbox" data-set="${k}" ${s[k] ? 'checked' : ''}><span>${label}</span></label>`;
   app.innerHTML = `
   <main class="screen">
-    <h1>Definições</h1>
+    <h1>Perfil</h1>
+    <a class="card row-link" href="#/pt"><span><b>🧍 O teu PT</b><small class="muted">peso, medidas, fotos e proteína</small></span><span>›</span></a>
     ${isAndroidApp() ? '<section class="card form" id="blocker"><b>🔒 Bloquear reels e TikTok</b><p class="muted small">A carregar…</p></section>' : ''}
     ${cloudEnabled() ? '<section class="card form" id="account"><b>☁️ Conta</b><p class="muted small">A carregar…</p></section>' : ''}
     <section class="card form">
@@ -499,6 +551,7 @@ export function settingsScreen() {
       ${tg('voice', 'Contagem por voz')}
       ${tg('vibrate', 'Vibração')}
       ${tg('warmup', 'Aquecimento guiado antes do treino')}
+      ${isNative() ? '<label class="field">Voz do treinador<select id="voicePick"><option>A carregar…</option></select></label>' : ''}
       <label class="field">Descanso entre séries
         <select data-set="restSec">${[45, 60, 90, 120, 150, 180].map((v) => `<option value="${v}" ${s.restSec === v ? 'selected' : ''}>${v} s</option>`).join('')}</select>
       </label>
@@ -508,6 +561,23 @@ export function settingsScreen() {
           <option value="full" ${s.model === 'full' ? 'selected' : ''}>Precisa (telemóveis potentes)</option>
         </select>
       </label>
+    </section>
+    <section class="card form" id="rewardsSet">
+      <b>📱 Minutos de reels</b>
+      <label class="field">Minutos por rep bem feita
+        <select id="minRate" ${canChangeRate(state) ? '' : 'disabled'}>${MIN_PER_REP_OPTIONS.map((v) => `<option value="${v}" ${(s.minPerRep || 1) === v ? 'selected' : ''}>${v} min</option>`).join('')}</select>
+      </label>
+      <p class="muted small">${canChangeRate(state) ? 'Só dá para mudar 1 vez a cada 24 h, para não mexeres a meio de uma vontade de scroll.' : `Mudaste há pouco. Volta a dar ${nextRateChange(state).startsWith("amanhã") ? "" : "às "}${nextRateChange(state)}.`}</p>
+      <label class="field">Máximo guardado
+        <select data-set="maxBank">${BANK_OPTIONS.map((v) => `<option value="${v}" ${(s.maxBank || 120) === v ? 'selected' : ''}>${v / 60} h</option>`).join('')}</select>
+      </label>
+      <p class="muted small">O tempo só conta enquanto o TikTok ou os Reels estão abertos. Ao saires, o que sobra fica guardado. Acima do máximo, os minutos novos perdem-se.</p>
+    </section>
+    <section class="card form">
+      <b>${state.away && state.away.until >= dayKey(new Date()) ? `${state.away.why === 'doente' ? '🤒 Modo doente' : '🏖️ Modo férias'} até ${state.away.until.slice(8, 10)}/${state.away.until.slice(5, 7)}` : '🏖️ Férias ou doente'}</b>
+      ${state.away && state.away.until >= dayKey(new Date())
+        ? '<button class="btn ghost" data-action="awayEnd">Já voltei</button>'
+        : '<p class="muted small">Pausa o plano sem perder a streak. Quando voltares, os alvos baixam um pouco para entrares bem.</p><div class="row"><button class="btn ghost" data-action="away" data-why="ferias">Férias</button><button class="btn ghost" data-action="away" data-why="doente">Doente</button></div>'}
     </section>
     <section class="card form">
       <b>Lembretes de treino</b>
@@ -527,21 +597,69 @@ export function settingsScreen() {
       <button class="btn danger" data-action="reset">Apagar tudo</button>
     </section>
     <p class="muted center">Bombado v${__APP_VERSION__} · ${cloudEnabled() ? 'com conta, o progresso fica também na nuvem' : 'os dados ficam só neste telemóvel'}</p>
-  </main>${nav('#/settings')}`;
+  </main>${nav('#/profile')}`;
   for (const el of $$<HTMLInputElement | HTMLSelectElement>('[data-set]', app)) {
     el.onchange = () => {
       const k = el.dataset.set as keyof typeof s;
       const v = el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : el.value;
-      (s as unknown as Record<string, unknown>)[k] = k === 'restSec' || k === 'remindHour' ? Number(v) : v;
+      (s as unknown as Record<string, unknown>)[k] = k === 'restSec' || k === 'remindHour' || k === 'maxBank' ? Number(v) : v;
       save();
     };
   }
+  const rate = $<HTMLSelectElement>('#minRate');
+  rate.onchange = () => {
+    if (!changeRate(state, Number(rate.value))) return toast('Só dá para mudar 1 vez a cada 24 h');
+    save();
+    toast(`📱 Agora cada rep bem feita vale ${rate.value} min`);
+    settingsScreen();
+  };
+  const vp = document.querySelector<HTMLSelectElement>('#voicePick');
+  if (vp) setTimeout(() => vp.options[0]?.textContent === 'A carregar…' && (vp.closest('label')!.hidden = true), 4000);
+  if (vp)
+    void voicePlugin()
+      .then((v) => v.voices())
+      .then(({ voices, current }) => {
+        vp.innerHTML = voices.length
+          ? voices.map((o) => `<option value="${esc(o.name)}" ${o.name === current ? 'selected' : ''}>${esc(o.label)}</option>`).join('')
+          : '<option>Sem vozes em português (instala em Definições do Android → Voz)</option>';
+        vp.onchange = async () => {
+          await (await voicePlugin()).setVoice({ name: vp.value });
+          speak('Bora treinar. Desce devagar e sobe com força.');
+        };
+      })
+      .catch(() => (vp.closest('label')!.hidden = true));
   const acc = $('#account');
   if (acc) void import('./account').then((m) => m.accountCard(acc));
   const blk = $('#blocker');
   if (blk) void import('./blocker').then((m) => m.blockerCard(blk));
   bind(app, {
     profile: () => (location.hash = '#/start'),
+    away: (el) => {
+      const why = el.dataset.why as 'ferias' | 'doente';
+      const m = modal(`<h2>${why === 'doente' ? 'Melhoras rápidas 🤒' : 'Boas férias 🏖️'}</h2><p>Quantos dias?</p>
+        <div class="row wrap">${[3, 5, 7, 10, 14].map((d) => `<button class="btn ghost" data-days="${d}">${d} dias</button>`).join('')}</div>`);
+      m.el.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>('[data-days]');
+        if (!b) return;
+        const days = Number(b.dataset.days);
+        const now = new Date();
+        const dates = Array.from({ length: days }, (_, i) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)));
+        state.away = { until: dates[dates.length - 1]!, why };
+        state.usedShields = [...new Set([...state.usedShields, ...dates])].sort(); // a streak fica protegida
+        save();
+        m.close();
+        toast(why === 'doente' ? 'Descansa. A streak fica guardada.' : 'Aproveita! A streak fica guardada.');
+        settingsScreen();
+      });
+    },
+    awayEnd: () => {
+      const t = dayKey(new Date());
+      if (state.away) state.usedShields = state.usedShields.filter((d) => d <= t || d > state.away!.until);
+      state.away = null;
+      save();
+      toast('Bem-vindo de volta 💪');
+      settingsScreen();
+    },
     export: () => void backup(),
     remind: () => {
       const days = state.profile?.days ?? [];

@@ -1,7 +1,7 @@
 // Recompensas extra: boss semanal, hábitos diários e banco de tempo de ecrã.
 import { EX } from '../data/exercises';
 import { dayKey } from '../data/plan';
-import type { State } from '../types';
+import type { SetLog, State } from '../types';
 import { levelInfo, rollChest, type Chest } from './rewards';
 
 const DAY = 86_400_000;
@@ -92,15 +92,85 @@ export function habitStreak(s: State, now = new Date()) {
 
 // ---------- banco de tempo de ecrã (ganhar scroll com esforço) ----------
 /** 1 rep verificada = 1 min, 10 s de isometria = 1 min, ginásio = 30 min, treino manual = 10 min. */
+/** Nota mínima (0..1) para uma rep dar minutos. */
+export const GOOD_FORM = 0.6;
+export const MIN_PER_REP_OPTIONS = [1, 2, 3] as const;
+
+/** Pode mudar os minutos por rep? Só uma vez a cada 24 h, para não se mexer nisso a meio de uma vontade de scroll. */
+export function canChangeRate(s: State, now = new Date()) {
+  const at = s.settings.minPerRepAt ? Date.parse(s.settings.minPerRepAt) : 0;
+  return now.getTime() - at >= DAY;
+}
+/** "amanhã às 14:30": quando se pode voltar a mudar. */
+export function nextRateChange(s: State) {
+  const t = new Date(Date.parse(s.settings.minPerRepAt ?? '0') + DAY);
+  const hm = t.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+  return t.toDateString() === new Date().toDateString() ? hm : `amanhã às ${hm}`;
+}
+export function changeRate(s: State, v: number, now = new Date()) {
+  if (!canChangeRate(s, now) || !MIN_PER_REP_OPTIONS.includes(v as 1)) return false;
+  s.settings.minPerRep = v;
+  s.settings.minPerRepAt = now.toISOString();
+  return true;
+}
+
+/** Semanas seguidas (antes desta) com pelo menos 2 treinos completos: cada uma dá +10% de minutos, até +50%. */
+export function consistencyWeeks(s: State, now = new Date()) {
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  let n = 0;
+  for (let w = 1; w <= 5; w++) {
+    const from = monday.getTime() - w * 7 * DAY, to = from + 7 * DAY;
+    const c = s.history.filter((h) => h.complete && Date.parse(h.date) >= from && Date.parse(h.date) < to).length + s.checkins.filter((k) => { const t = Date.parse(k); return t >= from && t < to; }).length;
+    if (c < 2) break;
+    n++;
+  }
+  return n;
+}
+
+/** Ginásio hoje ou ontem: o peito e os braços estão cansados, por isso cada flexão vale mais. */
+export function gymFatigue(s: State, now = new Date()) {
+  const k = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const y = new Date(now.getTime() - DAY);
+  return s.checkins.includes(k(now)) || s.checkins.includes(k(y));
+}
+const PUSH = /peito|tríceps|ombros/i;
+
+/** Minutos que um treino dá: só reps com boa forma; contadas à mão valem um terço. */
+export function sessionMinutes(s: State, sets: SetLog[], now = new Date()) {
+  const rate = (s.settings.minPerRep || 1) * (1 + 0.1 * consistencyWeeks(s, now));
+  const tired = gymFatigue(s, now);
+  let m = 0;
+  for (const set of sets) {
+    const ex = EX[set.ex];
+    if (!ex) continue;
+    if (ex.detect.kind === 'hold') m += Math.floor(set.done / 10) * rate;
+    else {
+      const good = set.manual ? set.done / 3 : set.g ?? set.done;
+      m += good * rate * (tired && PUSH.test(ex.muscles) ? 1.5 : 1);
+    }
+  }
+  return Math.round(m);
+}
+
 export function screenEarned(s: State) {
   let m = s.checkins.length * 30;
   for (const h of s.history) {
-    if (h.manual) m += 10;
+    if (h.minutes !== undefined) m += h.minutes;
+    else if (h.manual) m += 10;
     else for (const set of h.sets) m += EX[set.ex]?.detect.kind === 'hold' ? Math.floor(set.done / 10) : set.done;
   }
   return m;
 }
-export const screenBalance = (s: State) => Math.max(0, screenEarned(s) - s.screenSpent);
+export const screenBalance = (s: State) => Math.max(0, Math.floor(screenEarned(s) - s.screenSpent));
+
+/** Teto do saldo (por defeito 2 h): o que passa do teto perde-se, para não juntar semanas de scroll. */
+export const BANK_OPTIONS = [60, 120, 180, 240];
+export function capBank(s: State) {
+  const cap = s.settings.maxBank || 120;
+  const over = screenEarned(s) - s.screenSpent - cap;
+  if (over > 0) s.screenSpent += over;
+  return over > 0;
+}
 
 export function spendScreen(s: State, min: number, now = new Date()) {
   if (screenBalance(s) < min) return false;

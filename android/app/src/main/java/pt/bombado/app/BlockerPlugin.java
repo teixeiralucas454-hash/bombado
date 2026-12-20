@@ -25,6 +25,11 @@ import com.getcapacitor.annotation.PermissionCallback;
 )
 public class BlockerPlugin extends Plugin {
 
+    @Override
+    public void load() {
+        HomeNetwork.watch(getContext());
+    }
+
     private boolean serviceOn() {
         String enabled = Settings.Secure.getString(getContext().getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         if (enabled == null) return false;
@@ -64,6 +69,16 @@ public class BlockerPlugin extends Plugin {
         r.put("igIds", sp.getString(BlockerPrefs.IG_IDS, ""));
         r.put("lastBlocked", sp.getString(BlockerPrefs.LAST_BLOCKED, null));
         r.put("lastBlockedAt", sp.getLong(BlockerPrefs.LAST_BLOCKED_AT, 0));
+        r.put("locationOn", HomeNetwork.locationOn(getContext()));
+        r.put("emergUntil", sp.getLong(BlockerPrefs.EMERG_UNTIL, 0));
+        r.put("emergUsedToday", HomeNetwork.today().equals(sp.getString(BlockerPrefs.EMERG_DAY, "")));
+        r.put("bed", sp.getInt(BlockerPrefs.BED, -1));
+        r.put("wake", sp.getInt(BlockerPrefs.WAKE, 7 * 60));
+        r.put("bedtimeNow", HomeNetwork.bedtime(sp));
+        r.put("extra", sp.getString(BlockerPrefs.EXTRA, ""));
+        r.put("strict", sp.getBoolean(BlockerPrefs.STRICT, false));
+        r.put("meterMs", sp.getLong(BlockerPrefs.METER_MS, 0));
+        r.put("balanceMs", sp.getLong(BlockerPrefs.BALANCE_MS, 0));
         call.resolve(r);
     }
 
@@ -80,6 +95,10 @@ public class BlockerPlugin extends Plugin {
         if (call.getData().has("freeTo")) e.putInt(BlockerPrefs.FREE_TO, call.getInt("freeTo", 18));
         if (call.getData().has("holidays")) e.putString(BlockerPrefs.HOLIDAYS, call.getString("holidays"));
         if (call.getData().has("shorts")) e.putBoolean(BlockerPrefs.SHORTS, Boolean.TRUE.equals(call.getBoolean("shorts")));
+        if (call.getData().has("bed")) e.putInt(BlockerPrefs.BED, call.getInt("bed", -1));
+        if (call.getData().has("wake")) e.putInt(BlockerPrefs.WAKE, call.getInt("wake", 7 * 60));
+        if (call.getData().has("extra")) e.putString(BlockerPrefs.EXTRA, call.getString("extra"));
+        if (call.getData().has("strict")) e.putBoolean(BlockerPrefs.STRICT, Boolean.TRUE.equals(call.getBoolean("strict")));
         e.apply();
         status(call);
     }
@@ -88,7 +107,29 @@ public class BlockerPlugin extends Plugin {
     @PluginMethod
     public void setUnlockUntil(PluginCall call) {
         Double until = call.getDouble("until", 0d);
-        BlockerPrefs.get(getContext()).edit().putLong(BlockerPrefs.UNLOCK_UNTIL, until == null ? 0 : until.longValue()).apply();
+        SharedPreferences.Editor e = BlockerPrefs.get(getContext()).edit().putLong(BlockerPrefs.UNLOCK_UNTIL, until == null ? 0 : until.longValue());
+        SharedPreferences sp = BlockerPrefs.get(getContext());
+        if (call.getData().has("balance")) {
+            int bal = call.getInt("balance", 0);
+            e.putInt(BlockerPrefs.BALANCE, bal).putLong(BlockerPrefs.BALANCE_MS, bal * 60_000L);
+        }
+        // A app já descontou estes ms do saldo: tira-os do contador (o que entretanto se viu fica).
+        if (call.getData().has("spentMs")) {
+            long spent = call.getLong("spentMs", 0L);
+            e.putLong(BlockerPrefs.METER_MS, Math.max(0, sp.getLong(BlockerPrefs.METER_MS, 0) - spent));
+        }
+        e.apply();
+        call.resolve();
+    }
+
+    /** Texto do widget do ecrã inicial (treino de hoje e minutos ganhos). */
+    @PluginMethod
+    public void setWidget(PluginCall call) {
+        BlockerPrefs.get(getContext()).edit()
+            .putString(BlockerPrefs.WIDGET_TITLE, call.getString("title", "Bombado"))
+            .putString(BlockerPrefs.WIDGET_LINE, call.getString("line", ""))
+            .apply();
+        TodayWidget.refresh(getContext());
         call.resolve();
     }
 
@@ -126,6 +167,7 @@ public class BlockerPlugin extends Plugin {
         String[] pkgs = "TikTok".equals(what)
             ? new String[] { "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" }
             : "Shorts".equals(what) ? new String[] { "com.google.android.youtube" } : new String[] { "com.instagram.android" };
+        for (String[] a : BlockerService.EXTRA_APPS) if (a[1].equals(what)) pkgs = new String[] { a[0] };
         for (String p : pkgs) {
             Intent i = getContext().getPackageManager().getLaunchIntentForPackage(p);
             if (i != null) {

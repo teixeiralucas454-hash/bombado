@@ -27,14 +27,21 @@ const arp = (notes: number[], step = 0.09, type: OscillatorType = 'triangle') =>
 export const vibrate = (p: number | number[]) => state.settings.vibrate && navigator.vibrate?.(p);
 
 let voice: SpeechSynthesisVoice | null | undefined;
-type VoicePlugin = { speak(o: { text: string }): Promise<void> };
+export type VoiceInfo = { name: string; label: string };
+type VoicePlugin = {
+  speak(o: { text: string; queue?: boolean }): Promise<void>;
+  voices(): Promise<{ voices: VoiceInfo[]; current: string | null }>;
+  setVoice(o: { name: string }): Promise<void>;
+};
 let nativeVoice: Promise<VoicePlugin> | null = null;
+/** Motor de voz do Android (a melhor voz portuguesa instalada; escolhe-se nas Definições). */
+export const voicePlugin = () =>
+  (nativeVoice ??= import('../native/plugin').then(({ plainPlugin }) => plainPlugin<VoicePlugin>('Voice', ['speak', 'voices', 'setVoice'])));
 export function speak(text: string) {
   if (!state.settings.voice) return;
   // App Android: a WebView não fala, usa o motor de voz do sistema.
   if (isNative()) {
-    nativeVoice ??= import('../native/plugin').then(({ plainPlugin }) => plainPlugin<VoicePlugin>('Voice', ['speak']));
-    void nativeVoice.then((v) => v.speak({ text })).catch(() => {});
+    void voicePlugin().then((v) => v.speak({ text })).catch(() => {});
     return;
   }
   if (!('speechSynthesis' in window)) return;
@@ -47,7 +54,7 @@ export function speak(text: string) {
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'pt-PT';
   if (voice) u.voice = voice;
-  u.rate = 1.15;
+  u.rate = 1.05;
   synth.speak(u);
 }
 
@@ -56,6 +63,11 @@ export const fx = {
   rep(combo: number) {
     tone(520 * Math.pow(2, Math.min(combo, 24) / 24), 0.12, { type: 'triangle' });
     vibrate(35);
+  },
+  /** Rep contada mas com pouca forma: som mais grave e curto. */
+  weak() {
+    tone(300, 0.09, { type: 'sine' });
+    vibrate(15);
   },
   reject() {
     tone(150, 0.25, { type: 'sawtooth', vol: 0.12 });
