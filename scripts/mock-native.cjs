@@ -27,7 +27,7 @@ const out = process.argv[3];
       bossClaimed: [], screenSpent: 0, screenUntil: null, updatedAt: null, sleep: [], pain: [], food: {}, measures: [], away: null }));
   });
   const url = process.argv[2];
-  for (const [h, n] of [['#/', 'm1-home'], ['#/profile', 'm2-profile'], ['#/pt', 'm3-pt']]) {
+  for (const [h, n] of [['#/', 'm1-home'], ['#/profile', 'm2-profile'], ['#/pt', 'm3-pt'], ['#/profile/block', 'm4-block'], ['#/profile/sleep', 'm5-sleep']]) {
     await page.goto(url + h);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: `${out}/${n}.png`, fullPage: true });
@@ -35,7 +35,7 @@ const out = process.argv[3];
   const s = await page.evaluate(() => JSON.parse(localStorage.getItem('bombado.v1')));
   console.log('screenSpent', s.screenSpent.toFixed(2), 'calls', JSON.stringify(await page.evaluate(() => window.__calls.map((c) => c[0] + ':' + JSON.stringify(c[1]).slice(0, 80)))));
   // botão Wi-Fi
-  await page.goto(url + '#/profile'); await page.waitForTimeout(1200);
+  await page.goto(url + '#/profile/block'); await page.waitForTimeout(1200);
   await page.reload(); await page.waitForSelector('[data-b=wifi]', { timeout: 8000 }).catch(() => console.log('no wifi btn')); const wifi = await page.$('[data-b=wifi]');
   if (wifi) { await wifi.scrollIntoViewIfNeeded(); await wifi.click(); await page.waitForTimeout(1200); console.log('toast:', await page.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' / '))); }
   console.log(errors.length ? errors.join('\n') : 'sem erros');
