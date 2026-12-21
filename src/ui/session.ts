@@ -9,12 +9,14 @@ import { countsReps, GapCounter, HoldTimer, RepCounter, type Grade, type Landmar
 import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
 import { save, state } from '../store';
 import type { SetLog, WorkoutKind } from '../types';
-import { $, app, bind, fmtTime, modal, toast } from './dom';
+import { $, app, bind, fmtTime, goHome, modal, report, toast } from './dom';
+import { frameGuide } from './guide';
 import { exFigure } from './figure';
 import { isNative } from '../native/blocker';
 
 type Phase = 'loading' | 'intro' | 'countdown' | 'active' | 'rest' | 'done';
 
+const PR_XP = 25;
 const AUTO_END_MS = 4000; // fim automático depois de atingir o alvo e parar
 const GRADE_TEXT: Record<Grade, string> = { A: 'A · Perfeita', B: 'B · Boa', C: 'C · No limite' };
 const GRADE_MULT: Record<Grade, number> = { A: 1.25, B: 1, C: 0.75 };
@@ -53,6 +55,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     <div class="lastrun" id="ghost"></div>
     <div class="grade" id="grade"></div>
     <div class="xp-total"><b id="xp">0</b> XP</div>
+    <div class="guide" id="guide"></div>
     <div class="hint" id="hint"></div>
     <div class="demo" id="demo"></div>
     <div class="floaters" id="floaters"></div>
@@ -60,6 +63,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     <div class="panel" id="panel"></div>
   </main>`;
 
+  const root = app.querySelector<HTMLElement>('.session')!;
   const video = $<HTMLVideoElement>('#vid');
   const canvas = $<HTMLCanvasElement>('#cv');
   const stage = $('.stage');
@@ -79,29 +83,49 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   const hidePanel = () => el.panel.classList.remove('open');
 
   const cur = () => steps[stepIdx]!;
+  const guide = $('#guide');
+  let guideKey = '';
+  let hintUntil = 0;
+  let restCtl = { more: () => {}, skip: () => {} };
 
   function cleanup() {
+    // Cada passo à parte: o WebView do Android não tem speechSynthesis e um erro aqui prendia a app.
     clearInterval(timer);
     clearInterval(manualTick);
-    cam?.close();
-    void wake?.release().catch(() => {});
     document.removeEventListener('visibilitychange', onVis);
-    speechSynthesis?.cancel();
+    for (const step of [() => cam?.close(), () => void wake?.release().catch(() => {}), () => window.speechSynthesis?.cancel()])
+      try {
+        step();
+      } catch (e) {
+        report('fechar treino', e);
+      }
   }
   const onVis = async () => {
-    if (document.visibilityState === 'visible' && phase !== 'done') wake = await navigator.wakeLock?.request('screen').catch(() => null);
+    if (document.visibilityState !== 'visible' || phase === 'done') return;
+    keepAwake();
+    // O Android desliga a câmara quando a app vai para trás: volta a ligá-la.
+    if (cam?.dead) await cam.open(cam.facing).catch((e) => report('câmara', e));
   };
+
+  const keepAwake = () => void navigator.wakeLock?.request('screen').then((w) => (phase === 'done' ? void w.release() : (wake = w))).catch(() => {});
 
   // ---------- arranque: modelo + câmara ----------
   showPanel(`<div class="loading"><div class="spinner"></div><p>A preparar a visão…</p><small>Na primeira vez descarrega o modelo (~6 MB).</small></div>`);
   let cam: PoseCamera | null = null;
   // Sem câmara: conta-se à mão (toque), e as reps dão um terço dos minutos.
   let manual = false, manualCount = 0, manualT0 = 0, manualTick = 0;
+  let tapped = 0; // reps acrescentadas à mão numa série com câmara
+  // O ✕ funciona logo, mesmo com a câmara ou o modelo ainda a carregar.
+  bind(root, { quit: () => { phase = 'done'; cleanup(); goHome(); } });
+  const gone = () => (phase as Phase) === 'done' || !root.isConnected;
   try {
     const detector = await getLandmarker(state.settings.model);
+    if (gone()) return;
     cam = new PoseCamera(video, detector);
     await cam.open('user');
+    if (gone()) return cam.close();
   } catch (err) {
+    if (gone()) return void cam?.close();
     const denied = err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
     showPanel(`<div class="intro"><h2>${denied ? 'Sem acesso à câmara' : 'Não foi possível iniciar'}</h2>
       <p>${denied ? (isNative() ? 'Autoriza a câmara: Definições do Android → Apps → Bombado → Permissões.' : 'Autoriza a câmara nas definições do browser para este site e tenta de novo.') : 'Verifica a ligação e se a câmara não está a ser usada por outra app.'}</p>
@@ -117,15 +141,17 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     });
     if (!go) return;
     manual = true;
-    app.querySelector('.session')!.classList.add('manual');
-    $('#tap').hidden = false;
+    root.classList.add('manual');
   }
   if (cam) stage.classList.toggle('mirror', cam.facing === 'user');
-  wake = await navigator.wakeLock?.request('screen').catch(() => null);
+  keepAwake();
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('hashchange', cleanup, { once: true });
 
-  cam?.start(onFrame);
+  if (cam) {
+    cam.onFail = () => showHint('A câmara não está a responder: conta com o botão +1 rep', 5000, 'bad');
+    cam.start(onFrame);
+  }
   intro();
 
   // ---------- fases ----------
@@ -154,6 +180,9 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     setText(el.count, it.hold ? '0s' : '0');
     el.demo.innerHTML = exFigure(e, 'tiny');
     el.depth.parentElement!.hidden = it.hold;
+    $('#tap').hidden = it.hold;
+    tapped = 0;
+    guide.innerHTML = guideKey = '';
     el.endSet.classList.remove('glow');
     tracker = e.detect.kind === 'hold' ? new HoldTimer(e.detect) : e.detect.kind === 'gap' ? new GapCounter(e.detect) : new RepCounter(e.detect);
     lastRepAt = targetHitAt = holdXpSecs = invalidSince = 0;
@@ -216,16 +245,34 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const { it } = cur();
     clearInterval(manualTick);
     if (it.hold) manualTick = window.setInterval(() => setText(el.count, fmtTime(Math.floor((performance.now() - manualT0) / 1000))), 250);
-    $('#tap').hidden = it.hold;
   }
 
+  /** +1 rep: conta à mão a que a câmara falhou. */
   function tapRep() {
-    if (!manual || phase !== 'active' || cur().it.hold) return;
+    if (phase !== 'active' || cur().it.hold) return;
+    if (!manual) {
+      tapped++;
+      const n = reps() + tapped, t = performance.now();
+      setText(el.count, String(n));
+      fx.weak();
+      speak(String(n));
+      lastRepAt = t;
+      hitTarget(n, t);
+      return;
+    }
     manualCount++;
     setText(el.count, String(manualCount));
     fx.rep(1);
     speak(String(manualCount));
     if (manualCount === cur().it.target) el.endSet.classList.add('glow');
+  }
+
+  const reps = () => (tracker && countsReps(tracker) ? tracker.count : 0);
+  function hitTarget(count: number, t: number) {
+    if (count < cur().it.target || targetHitAt) return;
+    targetHitAt = t;
+    el.endSet.classList.add('glow');
+    showHint('Alvo! Mais uma para bónus?', 1500);
   }
 
   function endSet() {
@@ -240,8 +287,9 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       if (stepIdx >= steps.length) return finish();
       return rest(done >= it.target);
     }
-    const done = countsReps(tracker) ? tracker.count : Math.floor(tracker.seconds);
-    logs.push(countsReps(tracker) && done ? { ex: it.ex, done, target: it.target, q: setQ / done, a: setA, g: setGood } : { ex: it.ex, done, target: it.target });
+    const n = reps();
+    const done = countsReps(tracker) ? n + tapped : Math.floor(tracker.seconds);
+    logs.push(countsReps(tracker) && done ? { ex: it.ex, done, target: it.target, a: setA, g: setGood, ...(n ? { q: setQ / n } : {}), ...(tapped ? { m: tapped } : {}) } : { ex: it.ex, done, target: it.target });
     fx.setDone();
     speak(done >= it.target ? 'Série concluída!' : 'Série terminada');
     stepIdx++;
@@ -299,21 +347,30 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       if (t) t.textContent = fmtTime(left);
     }, 1000);
   }
-  let restCtl = { more: () => {}, skip: () => {} };
-  const PR_XP = 25;
 
   function finish() {
+    if (phase === 'done') return;
     phase = 'done';
     cleanup();
+    // Saída sempre à vista, e ao fim de 3 s sai sozinho se o ecrã seguinte não abrir.
+    showPanel('<div class="intro"><h2>A guardar…</h2><button class="btn secondary" data-action="quit">Voltar ao início</button></div>');
+    setTimeout(() => root.isConnected && goHome(), 3000);
     if (!logs.length) {
       // Saltou tudo: não há nada para guardar.
       toast('Não fizeste nenhuma série: nada foi guardado');
       location.replace('#/');
       return;
     }
-    const summary = finishSession(state, kind, items, logs, xp, bestCombo);
-    save();
-    onDone(summary);
+    try {
+      const summary = finishSession(state, kind, items, logs, xp, bestCombo);
+      save();
+      onDone(summary);
+    } catch (e) {
+      report('acabar treino', e);
+      save();
+      toast('Houve um erro no fim, mas as séries ficaram guardadas');
+      goHome();
+    }
   }
 
   function skipExercise() {
@@ -340,7 +397,10 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       if (tracker instanceof GapCounter && video.videoWidth) tracker.aspect = video.videoWidth / video.videoHeight;
       const f = tracker.update(lm, t);
       el.depth.style.transform = `scaleY(${f.depth.toFixed(3)})`;
-      if (f.event?.type === 'rep') onRep(it, f.count, f.event.grade, f.event.quality, t);
+      // Contorno para acertar a posição, só enquanto calibra.
+      const want = 'calib' in f && f.calib !== null && tracker instanceof GapCounter ? frameGuide(tracker.pose) : '';
+      if (guideKey !== want) guide.innerHTML = guideKey = want;
+      if (f.event?.type === 'rep') onRep(it, f.count + tapped, f.event.grade, f.event.quality, t);
       else if (f.event?.type === 'reject') onReject(f.event.msg, t);
       else if ('calib' in f && typeof f.calib === 'number') showHint(`${f.hint ?? ''} ${Math.round(f.calib * 100)}%`, 400, 'soft');
       else if (f.hint) showHint(f.hint, 400, 'soft');
@@ -392,11 +452,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     checkRecord(it, count);
     const m = comboMult(combo);
     el.combo.innerHTML = combo >= 3 ? `<b>${combo}</b> combo${m > 1 ? ` <i>×${m.toFixed(1)}</i>` : ''}` : '';
-    if (count === it.target) {
-      targetHitAt = t;
-      el.endSet.classList.add('glow');
-      showHint('Alvo! Mais uma para bónus?', 1500);
-    }
+    hitTarget(count, t);
   }
 
   function onReject(msg: string, t: number) {
@@ -418,7 +474,6 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     setTimeout(() => f.remove(), 1000);
   }
 
-  let hintUntil = 0;
   function showHint(text: string, ms: number, cls = '') {
     const now = performance.now();
     // Mensagens importantes não são tapadas por dicas suaves.
@@ -431,7 +486,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   }
 
   // ---------- ações ----------
-  bind(app.querySelector('.session')!, {
+  bind(root, {
     ready: countdown,
     skip: skipExercise,
     endSet,
@@ -440,10 +495,17 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     skipRest: () => restCtl.skip(),
     flip: async () => {
       if (!cam) return;
-      await cam.open(cam.facing === 'user' ? 'environment' : 'user').catch(() => {});
+      const from = cam.facing;
+      try {
+        await cam.open(from === 'user' ? 'environment' : 'user');
+      } catch {
+        toast('Não consegui abrir a outra câmara');
+        await cam.open(from);
+      }
       stage.classList.toggle('mirror', cam.facing === 'user');
     },
     quit: () => {
+      if (phase === 'done') return goHome();
       const prev = phase;
       let leaving = false;
       const m = modal(`<h2>Sair do treino?</h2>
@@ -460,8 +522,9 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       $('#quit', m.el).onclick = () => {
         leaving = true;
         m.close();
+        phase = 'done';
         cleanup();
-        location.hash = '#/';
+        goHome();
       };
       m.el.querySelector<HTMLElement>('#skipEx')?.addEventListener('click', () => {
         leaving = true;

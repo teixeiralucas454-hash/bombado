@@ -75,6 +75,14 @@ public class BlockerService extends AccessibilityService {
 
     /** Serviço ligado e a correr agora (o Android pode tê-lo na lista mas parado). */
     static volatile boolean running;
+    private static BlockerService instance;
+
+    static void hideOverlay() {
+        BlockerService s = instance;
+        if (s != null) s.tick.post(() -> {
+            if (s.overlay != null) s.overlay.hide();
+        });
+    }
     private String lastLog = "";
     private long lastLogAt;
 
@@ -89,6 +97,7 @@ public class BlockerService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         running = true;
+        instance = this;
         BlockerPrefs.get(this).edit().putLong(BlockerPrefs.CONNECTED_AT, System.currentTimeMillis()).apply();
         BlockerPrefs.log(this, "serviço ligado");
         overlay = new BlockOverlay(this);
@@ -102,6 +111,7 @@ public class BlockerService extends AccessibilityService {
     @Override
     public void onDestroy() {
         running = false;
+        instance = null;
         super.onDestroy();
     }
 
@@ -156,6 +166,8 @@ public class BlockerService extends AccessibilityService {
             stopMeter(sp, now);
         }
         if (overlay == null) overlay = new BlockOverlay(this);
+        // Evento atrasado do TikTok quando já se está na Bombado a treinar: não bloquear por cima.
+        if (MainActivity.inFront) return;
         if (overlay.showing() || now - lastBlock < 1500) return;
         note(what + (night ? ": bloqueado (noite)" : ": bloqueado, sem saldo"));
         lastBlock = now;
@@ -210,7 +222,7 @@ public class BlockerService extends AccessibilityService {
         if (meterAt == 0) return;
         SharedPreferences sp = BlockerPrefs.get(this);
         long now = System.currentTimeMillis();
-        if (now - lastTargetAt > GAP_MS) {
+        if (MainActivity.inFront || now - lastTargetAt > GAP_MS) {
             stopMeter(sp, now);
             return;
         }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { mergeStates } from '../cloud/merge';
 import { bossState, claimBoss, habitStreak, screenBalance, spendScreen, toggleHabit } from '../game/extras';
 import { dayStatus, logDay, unlogDay, MANUAL_XP } from '../game/finish';
+import { forgetPhoto } from '../game/physiqueLog';
 import { nextKind } from '../data/plan';
 import { defaultState } from '../store';
 import type { SessionLog, State } from '../types';
@@ -121,5 +122,20 @@ describe('v0.5: fim de semana, feriados e regresso', () => {
     expect(bw('full', s, now).find((i) => i.slot === 'push-main')!.target).toBe(16);
     s.history[0]!.date = new Date(2026, 11, 14).toISOString();
     expect(comeback(s, now).factor).toBe(1);
+  });
+});
+
+describe('fotos apagadas', () => {
+  const log = (photoId: string, low?: string) => ({ date: '2026-12-20T10:00:00.000Z', vtaper: 1.4, arm: 0.3, thigh: 0.5, shoulderTilt: 1, hipTilt: 1, photoId, photoIdLower: low, focus: [] });
+  it('a nuvem não traz de volta uma foto apagada, em nenhum sentido', () => {
+    const cloud = { ...base(), physique: [log('a', 'b')], updatedAt: '2026-12-20T11:00:00.000Z' };
+    const phone = { ...base(), physique: [log('a', 'b')], updatedAt: '2026-12-20T12:00:00.000Z' };
+    forgetPhoto(phone, 'a');
+    for (const m of [mergeStates(phone, cloud), mergeStates(cloud, phone)]) {
+      expect(m.physique[0]).toMatchObject({ photoId: '', vtaper: null, thigh: 0.5, photoIdLower: 'b' });
+      expect(m.photosDeleted).toEqual(['a']);
+    }
+    forgetPhoto(phone, 'b');
+    expect(mergeStates(cloud, phone).physique).toHaveLength(0);
   });
 });

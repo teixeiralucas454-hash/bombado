@@ -8,6 +8,8 @@ const { chromium, devices } = require('playwright');
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const ctx = await browser.newContext({ ...devices['Pixel 7'], ignoreHTTPSErrors: true, permissions: ['camera'] });
   const page = await ctx.newPage();
+  // O WebView do Android não tem a Web Speech API.
+  await page.addInitScript(() => { delete window.speechSynthesis; delete window.SpeechSynthesisUtterance; });
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   const ok = (c, m) => console.log(`${c ? 'OK ' : 'FALHA'} ${m}`) || (c || errors.push(m));

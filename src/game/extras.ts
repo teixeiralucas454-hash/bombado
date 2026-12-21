@@ -169,7 +169,7 @@ export function sessionMinutes(s: State, sets: SetLog[], now = new Date()) {
     if (!ex) continue;
     if (ex.detect.kind === 'hold') m += Math.floor(set.done / 10) * rate;
     else {
-      const good = set.manual ? set.done / 3 : set.g ?? set.done;
+      const good = set.manual ? set.done / 3 : (set.g ?? set.done) + (set.m ?? 0) / 3;
       m += good * rate * (tired && sore(ex.muscles) ? 1.5 : 1);
     }
   }

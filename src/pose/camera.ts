@@ -1,4 +1,5 @@
 // Câmara + MediaPipe Pose Landmarker. Corre tudo no telemóvel (WASM/GPU), nada sai do dispositivo.
+import { report } from '../ui/dom';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import type { Landmark } from './engine';
 import { modelUrl } from './model';
@@ -38,41 +39,69 @@ export class PoseCamera {
   facing: 'user' | 'environment' = 'user';
   private stream: MediaStream | null = null;
   private running = false;
+  private gen = 0;
+  private cb: FrameCb | null = null;
+  private fails = 0;
+  /** Chamado quando a deteção falha muitas vezes seguidas. */
+  onFail: (() => void) | null = null;
+  /** A câmara foi desligada pelo sistema (ex.: a app foi para trás). */
+  get dead() {
+    return !this.stream || this.stream.getTracks().some((t) => t.readyState === 'ended');
+  }
   private lastTs = -1;
 
   constructor(readonly video: HTMLVideoElement, private readonly detector: PoseLandmarker) {}
 
   async open(facing = this.facing) {
+    const cb = this.cb;
     this.close();
+    const gen = this.gen;
     this.facing = facing;
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    this.cb = cb; // se falhar a abrir, a próxima tentativa continua a contar
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
     });
+    if (gen !== this.gen) {
+      // Saiu-se do treino enquanto a câmara abria: não a deixa ligada.
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    this.stream = stream;
     this.video.srcObject = this.stream;
     this.video.muted = true;
     this.video.playsInline = true;
     await this.video.play();
+    if (cb && gen === this.gen) this.start(cb); // trocar de câmara não para a deteção
   }
 
   start(cb: FrameCb) {
     this.running = true;
+    this.cb = cb;
+    const gen = this.gen;
     const v = this.video as HTMLVideoElement & {
       requestVideoFrameCallback?: (f: () => void) => number;
     };
     const schedule = () => {
-      if (!this.running) return;
+      if (!this.running || gen !== this.gen) return;
       if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(step);
       else requestAnimationFrame(step);
     };
     const step = () => {
-      if (!this.running) return;
+      if (!this.running || gen !== this.gen) return;
       const t = performance.now();
       // O MediaPipe exige timestamps estritamente crescentes.
       if (v.readyState >= 2 && t > this.lastTs) {
         this.lastTs = t;
-        const res = this.detector.detectForVideo(v, t);
-        cb((res.landmarks[0] as Landmark[] | undefined) ?? null, t);
+        // Um frame que falhe não pode parar a contagem.
+        try {
+          const res = this.detector.detectForVideo(v, t);
+          cb((res.landmarks[0] as Landmark[] | undefined) ?? null, t);
+          this.fails = 0;
+        } catch (e) {
+          if (++this.fails === 1) report('frame', e);
+          if (this.fails === 30) this.onFail?.();
+        }
       }
       schedule();
     };
@@ -85,6 +114,8 @@ export class PoseCamera {
 
   close() {
     this.stop();
+    this.gen++;
+    this.cb = null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
   }

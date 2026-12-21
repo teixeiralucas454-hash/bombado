@@ -3,10 +3,11 @@ import { FOCUS_SLOTS } from '../data/focus';
 import { dayKey } from '../data/plan';
 import { chooseFocus, drawLines, loadImage, measureLines, REF, suggestLines, type PhotoPart } from '../pose/physique';
 import { markPhoto } from './marker';
-import { getPhoto, savePhoto } from '../photos';
+import { deletePhoto, getPhoto, savePhoto } from '../photos';
+import { forgetPhoto } from '../game/physiqueLog';
 import { save, state } from '../store';
 import type { PhysiqueLog } from '../types';
-import { $, app, bind, toast } from './dom';
+import { $, app, bind, modal, report, toast } from './dom';
 import { icon } from './icons';
 import { nav } from './screens';
 
@@ -62,6 +63,45 @@ function bars(m: Pick<PhysiqueLog, 'vtaper' | 'arm' | 'thigh'>) {
     <small class="muted">Traço branco = média · traço verde = atlético. Estimativas pela silhueta: compara sobretudo contigo próprio ao longo do tempo.</small>`;
 }
 
+/** Foto tapada: só aparece quando se toca no olho, e volta a tapar-se ao sair do ecrã. */
+const veiled = (id: string) => `<div class="veil" data-veil="${id}"><button class="veil-eye" data-action="eye" aria-label="Mostrar foto">${icon('eye', 26)}</button></div>`;
+
+function cover(v: HTMLElement) {
+  v.querySelector('img')?.remove();
+  v.classList.remove('shown');
+  const eye = v.querySelector<HTMLElement>('.veil-eye')!;
+  eye.innerHTML = icon('eye', 26);
+  eye.setAttribute('aria-label', 'Mostrar foto');
+}
+async function uncover(v: HTMLElement) {
+  const src = await getPhoto(v.dataset.veil!);
+  if (!src) return toast('Esta foto não está neste telemóvel');
+  if (v.querySelector('img')) return;
+  const img = new Image();
+  img.src = src;
+  img.alt = 'Foto do físico';
+  v.prepend(img);
+  v.classList.add('shown');
+  const eye = v.querySelector<HTMLElement>('.veil-eye')!;
+  eye.innerHTML = icon('eyeoff', 26);
+  eye.setAttribute('aria-label', 'Esconder foto');
+}
+// Ao sair da app as fotos voltam a ficar tapadas (também na lista de apps recentes).
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) document.querySelectorAll<HTMLElement>('.veil.shown').forEach(cover);
+});
+
+const dayOf = (l: PhysiqueLog) => new Date(l.date).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short', year: 'numeric' });
+function gallery() {
+  const one = (l: PhysiqueLog, part: PhotoPart, id?: string) =>
+    id
+      ? `<figure class="shot">${veiled(id)}<figcaption>${dayOf(l)} · ${part === 'upper' ? 'de cima' : 'de baixo'}</figcaption>
+        <div class="shot-act"><label class="btn secondary file">Substituir<input data-part="${part}" data-replace="${id}" type="file" accept="image/*" capture="user" hidden></label><button class="btn danger" data-action="delPhoto" data-id="${id}">Apagar</button></div></figure>`
+      : '';
+  const all = [...state.physique].reverse().map((l) => one(l, 'upper', l.photoId) + one(l, 'lower', l.photoIdLower)).join('');
+  return all ? `<h3>As tuas fotos</h3><p class="muted small">Escondidas por defeito. Toca no olho para ver.</p><section class="shots">${all}</section>` : '';
+}
+
 export function ptScreen() {
   const p = state.profile!;
   const shots = state.physique.filter((l) => l.photoId);
@@ -99,16 +139,13 @@ export function ptScreen() {
     ${focus.length ? `<section class="card focus"><b>Foco atual no plano</b><p>${focus.map((f) => FOCUS_SLOTS[f] ?? f).join(' · ')}</p><small class="muted">+1 série nestes exercícios.</small><button class="link" data-action="clearFocus">Remover foco</button></section>` : ''}
 
     ${last ? `<h3>Evolução</h3><section class="card">
-      ${first && first !== last ? `<div class="compare"><figure><img data-photo="${first.photoId}" alt=""><figcaption>${first.date.slice(0, 10)}</figcaption></figure><figure><img data-photo="${last.photoId}" alt=""><figcaption>${last.date.slice(0, 10)}</figcaption></figure></div>
-        <p class="delta">V-taper ${fmt(first.vtaper)} → <b>${fmt(last.vtaper)}</b> · Braço ${fmt(first.arm)} → <b>${fmt(last.arm)}</b> · Coxa ${fmt(first.thigh)} → <b>${fmt(last.thigh)}</b></p>` : `<img class="single" data-photo="${last.photoId}" alt="">`}
+      ${first && first !== last ? `<div class="compare"><figure>${veiled(first.photoId)}<figcaption>${dayOf(first)}</figcaption></figure><figure>${veiled(last.photoId)}<figcaption>${dayOf(last)}</figcaption></figure></div>
+        <p class="delta">V-taper ${fmt(first.vtaper)} → <b>${fmt(last.vtaper)}</b> · Braço ${fmt(first.arm)} → <b>${fmt(last.arm)}</b> · Coxa ${fmt(first.thigh)} → <b>${fmt(last.thigh)}</b></p>` : ''}
       ${bars(last)}
-      <small class="muted">${state.physique.length} avaliações. Repete de 2 em 2 ou 4 em 4 semanas, mesma luz e posição.</small>
+      <small class="muted">${state.physique.length === 1 ? "1 avaliação" : `${state.physique.length} avaliações`}. Repete de 2 em 2 ou 4 em 4 semanas, mesma luz e posição.</small>
     </section>` : ''}
+    ${gallery()}
   </main>${nav('#/pt')}`;
-
-  // Fotos guardadas localmente.
-  for (const img of app.querySelectorAll<HTMLImageElement>('img[data-photo]'))
-    void getPhoto(img.dataset.photo!).then((d) => d && (img.src = d));
 
   const body = $<HTMLFormElement>('#body');
   body.onchange = () => {
@@ -142,10 +179,29 @@ export function ptScreen() {
     inp.onchange = async () => {
       const file = inp.files?.[0];
       inp.value = '';
-      if (file) await runAnalysis(file, inp.dataset.part as PhotoPart);
+      if (file) await runAnalysis(file, inp.dataset.part as PhotoPart, inp.dataset.replace).catch((e) => {
+        report('foto', e);
+        $('#result').innerHTML = '<p class="bad">Não consegui abrir esta foto. Tenta tirar outra.</p>';
+      });
     };
 
   bind(app, {
+    eye: (b) => {
+      const v = b.closest<HTMLElement>('.veil')!;
+      return v.classList.contains('shown') ? cover(v) : uncover(v);
+    },
+    delPhoto: (b) => {
+      const id = b.dataset.id!;
+      const m = modal('<h2>Apagar a foto?</h2><p class="muted">Sai deste telemóvel, com as medidas tiradas dela. Não dá para recuperar.</p><div class="row"><button class="btn secondary" data-close>Cancelar</button><button class="btn danger" id="delYes">Apagar</button></div>');
+      $('#delYes', m.el).onclick = async () => {
+        m.close();
+        await deletePhoto(id).catch((e) => report('apagar foto', e));
+        forgetPhoto(state, id);
+        save();
+        toast('Foto apagada');
+        ptScreen();
+      };
+    },
     clearFocus: () => {
       p.focus = [];
       save();
@@ -165,7 +221,25 @@ function todayLog(): PhysiqueLog {
   return log;
 }
 
-async function runAnalysis(file: File, part: PhotoPart) {
+/** Guarda a foto na avaliação certa: a de hoje, ou a que está a ser substituída. A antiga só sai depois de a nova estar guardada. */
+async function storePhoto(part: PhotoPart, dataUrl: string, replace?: string) {
+  const id = `p${Date.now()}`;
+  await savePhoto(id, dataUrl);
+  const key = part === 'upper' ? 'photoId' : 'photoIdLower';
+  const log = (replace && state.physique.find((l) => l[key] === replace)) || todayLog();
+  const old = log[key];
+  // As medidas da foto antiga não ficam agarradas à nova.
+  if (part === 'upper') Object.assign(log, { vtaper: null, arm: null, shoulderTilt: 0 });
+  else Object.assign(log, { thigh: null, hipTilt: 0 });
+  log[key] = id;
+  if (old) {
+    await deletePhoto(old).catch((e) => report('apagar foto', e));
+    forgetPhoto(state, old);
+  }
+  return { log, id };
+}
+
+async function runAnalysis(file: File, part: PhotoPart, replace?: string) {
   const out = $('#result');
   out.innerHTML = '<div class="loading inline"><div class="spinner"></div><p>A procurar o corpo…</p></div>';
   const img = await loadImage(file);
@@ -177,11 +251,7 @@ async function runAnalysis(file: File, part: PhotoPart) {
       <button class="btn secondary" id="keep">Guardar só a foto</button>
       <small class="muted">Entra na comparação de antes e depois.</small>`;
     $('#keep', out).onclick = async () => {
-      const log = todayLog();
-      const id = `p${Date.now()}`;
-      await savePhoto(id, img.toDataURL('image/jpeg', 0.8));
-      if (part === 'upper') log.photoId = id;
-      else log.photoIdLower = id;
+      await storePhoto(part, img.toDataURL('image/jpeg', 0.8), replace);
       save();
       toast('Foto guardada');
       ptScreen();
@@ -189,11 +259,9 @@ async function runAnalysis(file: File, part: PhotoPart) {
     return;
   }
   const m = { ...measureLines(lines, img.width, img.height), preview: drawLines(img, lines) };
-  const log = todayLog();
-  const id = `p${Date.now()}`;
-  await savePhoto(id, m.preview);
-  if (part === 'upper') Object.assign(log, { vtaper: m.vtaper, arm: m.arm, shoulderTilt: m.shoulderTilt, photoId: id });
-  else Object.assign(log, { thigh: m.thigh, hipTilt: m.hipTilt, photoIdLower: id });
+  const { log, id } = await storePhoto(part, m.preview, replace);
+  if (part === 'upper') Object.assign(log, { vtaper: m.vtaper, arm: m.arm, shoulderTilt: m.shoulderTilt });
+  else Object.assign(log, { thigh: m.thigh, hipTilt: m.hipTilt });
   const focus = chooseFocus(log);
   log.focus = focus.flatMap((f) => f.slots);
   save();
@@ -201,7 +269,8 @@ async function runAnalysis(file: File, part: PhotoPart) {
   if (log.shoulderTilt > 3) posture.push(`ombros desnivelados ${log.shoulderTilt.toFixed(1)}°`);
   if (log.hipTilt > 3) posture.push(`anca desnivelada ${log.hipTilt.toFixed(1)}°`);
   out.innerHTML = `
-    <img class="single" src="${m.preview}" alt="Foto com medidas">
+    <p class="ok">Foto e medidas guardadas</p>
+    ${veiled(id)}
     ${bars(log)}
     ${posture.length ? `<p class="warn">Postura: ${posture.join(', ')}. Pode ser da foto; se se repetir, trabalha cada lado em separado (lunges, búlgaro).</p>` : ''}
     ${part === 'upper' && log.thigh === null ? '<p class="muted small">Tira agora a foto de baixo para medir também as pernas.</p>' : ''}

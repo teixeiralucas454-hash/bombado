@@ -147,7 +147,12 @@ final class BlockOverlay {
         Intent i = new Intent(svc, MainActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         i.putExtra("blocked", what);
-        svc.startActivity(i); // primeiro abre (a janela ainda está visível), depois esconde
-        hide();
+        try {
+            svc.startActivity(i); // primeiro abre (a janela ainda está visível), depois esconde
+        } catch (RuntimeException e) {
+            BlockerPrefs.log(svc, "abrir app: " + e.getClass().getSimpleName());
+        } finally {
+            hide();
+        }
     }
 }

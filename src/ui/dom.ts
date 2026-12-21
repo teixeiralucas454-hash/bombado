@@ -10,10 +10,39 @@ const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
 
 /** Liga handlers por data-action: <button data-action="x"> → actions.x(el, ev). */
-export function bind(root: HTMLElement, actions: Record<string, (el: HTMLElement, ev: Event) => void>) {
+/** Guarda os últimos erros no telemóvel (aparecem em Bloqueio → Diagnóstico). */
+export function report(where: string, e: unknown) {
+  console.error(where, e);
+  try {
+    const line = `${new Date().toLocaleString('pt-PT')} ${where}: ${(e as Error)?.message ?? e}`;
+    const old = (localStorage.getItem('bombado.err') ?? '').split('\n').filter(Boolean);
+    localStorage.setItem('bombado.err', [line, ...old].slice(0, 10).join('\n'));
+  } catch {
+    /* sem espaço: ignora */
+  }
+}
+
+/** Vai para o início mesmo que o ecrã atual tenha falhado. */
+export function goHome() {
+  if (location.hash === '#/' || location.hash === '') window.dispatchEvent(new HashChangeEvent('hashchange'));
+  else location.replace('#/');
+}
+
+export function bind(root: HTMLElement, actions: Record<string, (el: HTMLElement, ev: Event) => unknown>) {
   root.onclick = (ev) => {
     const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-action]');
-    if (el && root.contains(el)) actions[el.dataset.action!]?.(el, ev);
+    if (!el || !root.contains(el)) return;
+    const name = el.dataset.action!;
+    const fail = (e: unknown) => {
+      report(`botão ${name}`, e);
+      toast('Algo falhou neste botão. Tenta outra vez.');
+    };
+    try {
+      const r = actions[name]?.(el, ev);
+      if (r instanceof Promise) r.catch(fail);
+    } catch (e) {
+      fail(e);
+    }
   };
 }
 

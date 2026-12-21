@@ -166,6 +166,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
           <li>Hora de dormir agora: ${s.bedtimeNow ? 'sim, tudo bloqueado' : 'não'}${s.strict ? ' · compromisso ativo (sem emergência hoje)' : ''}</li>
           ${s.igIds ? `<li>Ecrãs do Instagram: <code>${esc(s.igIds.slice(0, 300))}</code></li>` : ''}
         </ul>
+        ${localStorage.getItem('bombado.err') ? `<b class="small">Erros da app</b><pre class="log">${esc(localStorage.getItem('bombado.err')!)}</pre>` : ''}
         ${s.log ? `<b class="small">O que o bloqueio fez</b><pre class="log">${esc(s.log)}</pre>` : ''}
       </details>`;
   };

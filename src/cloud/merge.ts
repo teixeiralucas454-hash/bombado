@@ -1,4 +1,5 @@
 // Junta dois progressos (este telemóvel e a nuvem) sem perder treinos de nenhum dos lados.
+import { scrubPhotos } from '../game/physiqueLog';
 import type { State } from '../types';
 
 const union = <T>(a: T[], b: T[]) => [...new Set([...a, ...b])];
@@ -23,6 +24,7 @@ export function mergeStates(local: State, remote: State): State {
   if (empty(local)) return remote;
   if (empty(remote)) return local;
   const newer = (remote.updatedAt ?? '') > (local.updatedAt ?? '') ? remote : local;
+  const photosDeleted = union(local.photosDeleted ?? [], remote.photosDeleted ?? []).slice(-200);
   const habits: Record<string, string[]> = { ...local.habits };
   for (const [k, v] of Object.entries(remote.habits ?? {})) habits[k] = union(habits[k] ?? [], v);
   return {
@@ -39,7 +41,9 @@ export function mergeStates(local: State, remote: State): State {
     usedShields: union(local.usedShields, remote.usedShields).sort(),
     titles: union(local.titles, remote.titles),
     bossClaimed: union(local.bossClaimed ?? [], remote.bossClaimed ?? []),
-    physique: byKey(local.physique, remote.physique, (p) => p.date).sort((a, b) => a.date.localeCompare(b.date)),
+    photosDeleted,
+    // Para a mesma avaliação ganha o lado mais recente (uma foto substituída não volta atrás).
+    physique: scrubPhotos(byKey(newer === local ? remote.physique : local.physique, newer.physique, (p) => p.date), photosDeleted).sort((a, b) => a.date.localeCompare(b.date)),
     weights: byKey(local.weights, remote.weights, (w) => w.date).sort((a, b) => a.date.localeCompare(b.date)),
     habits,
     sleep: byKey(local.sleep ?? [], remote.sleep ?? [], (x) => x.date).sort((a, b) => a.date.localeCompare(b.date)),

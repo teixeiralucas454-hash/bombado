@@ -6,7 +6,7 @@ import type { Summary } from './game/finish';
 import { applyShields } from './game/rewards';
 import { save, state } from './store';
 import type { WorkoutKind } from './types';
-import { toast } from './ui/dom';
+import { app, goHome, report, toast } from './ui/dom';
 import { exercisesScreen, home, loginScreen, onboarding, progressScreen, settingsScreen, workoutPreview } from './ui/screens';
 import { initUpdates } from './ui/pwa';
 import { cloudEnabled, hasSession } from './cloud/config';
@@ -22,7 +22,25 @@ if (cloudEnabled() && hasSession()) setTimeout(() => void import('./cloud/sync')
 let lastSummary: Summary | null = null;
 const KINDS: WorkoutKind[] = ['push', 'pull', 'legs', 'full', 'quick', 'snack', 'mobility'];
 
+/** Um ecrã que falhe a abrir mostra sempre uma saída. */
+function broken(e: unknown) {
+  report(`ecrã ${location.hash}`, e);
+  app.onclick = null;
+  app.innerHTML = '<main class="screen"><h1>Este ecrã falhou</h1><p class="muted">O teu progresso está guardado.</p><button class="btn primary" id="brokenHome">Voltar ao início</button></main>';
+  document.getElementById('brokenHome')!.onclick = goHome;
+}
+
 function route() {
+  app.onclick = null; // os botões do ecrã anterior não passam para este
+  try {
+    const r: unknown = draw();
+    if (r instanceof Promise) r.catch(broken);
+  } catch (e) {
+    broken(e);
+  }
+}
+
+function draw(): unknown {
   const [, page = '', arg, extra] = location.hash.split('/');
   if (!state.profile && page !== 'start' && page !== 'login') return void (location.hash = '#/start');
   window.scrollTo(0, 0);
@@ -50,17 +68,17 @@ function route() {
       const free = arg === 'free' && extra ? decodeURIComponent(extra) : undefined;
       const kind = free ? 'snack' : KINDS.includes(arg as WorkoutKind) ? (arg as WorkoutKind) : 'push';
       // A câmara e o MediaPipe só são carregados quando se começa um treino.
-      return void import('./ui/session').then(({ runSession }) =>
+      return import('./ui/session').then(({ runSession }) =>
         runSession(kind, (s) => {
           lastSummary = s;
           // Mini-série vinda do ecrã de bloqueio: desbloqueia já com os minutos ganhos e volta à app.
-          if (!free && kind === 'snack' && extra && isNative()) return void import('./ui/blocker').then((b) => b.afterSnack(decodeURIComponent(extra)));
+          if (!free && kind === 'snack' && extra && isNative()) return import('./ui/blocker').then((b) => b.afterSnack(decodeURIComponent(extra)));
           location.replace('#/summary');
         }, free),
       );
     }
     case 'unlock':
-      return void import('./ui/blocker').then(({ unlockScreen }) => unlockScreen(decodeURIComponent(arg ?? 'TikTok')));
+      return import('./ui/blocker').then(({ unlockScreen }) => unlockScreen(decodeURIComponent(arg ?? 'TikTok')));
     case 'summary':
       return lastSummary ? summaryScreen(lastSummary) : home();
     default:
@@ -78,7 +96,7 @@ if (used.length) {
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 window.addEventListener('hashchange', () => {
   // View Transitions: troca de ecrã com fade nativo (ignorado nos browsers sem suporte).
-  if (!reduce && document.startViewTransition && !location.hash.startsWith('#/session')) {
+  if (!reduce && !isNative() && document.startViewTransition && !location.hash.startsWith('#/session')) {
     const vt = document.startViewTransition(route);
     vt.ready.catch(() => {});
     vt.finished.catch(() => {});
@@ -86,6 +104,9 @@ window.addEventListener('hashchange', () => {
   else route();
 });
 route();
+
+window.addEventListener('error', (e) => report('erro', e.error ?? e.message));
+window.addEventListener('unhandledrejection', (e) => report('promessa', e.reason));
 
 // Botão voltar do Android: fecha o diálogo aberto, pede para sair do treino, ou volta um ecrã. Só sai da app na página inicial.
 if (isNative())

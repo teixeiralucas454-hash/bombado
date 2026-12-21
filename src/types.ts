@@ -131,6 +131,8 @@ export interface SetLog {
   g?: number;
   /** Contadas à mão (câmara falhou): dão um terço dos minutos. */
   manual?: boolean;
+  /** Reps acrescentadas com "+1 rep" numa série com câmara (já incluídas em done): também valem um terço. */
+  m?: number;
 }
 
 export interface SessionLog {
@@ -246,6 +248,8 @@ export interface State {
   title: string | null;
   quests: QuestDay | null;
   physique: PhysiqueLog[];
+  /** Fotos apagadas (ids), para a cópia na nuvem não as trazer de volta. */
+  photosDeleted?: string[];
   weights: { date: string; kg: number }[];
   backupAt: string | null;
   /** Hábitos cumpridos por dia (YYYY-MM-DD → ids). */

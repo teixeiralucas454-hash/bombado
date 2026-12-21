@@ -170,9 +170,66 @@ describe('flexões de frente (telemóvel na vertical)', () => {
     const c = calibrated();
     expect(runGap(c, (v) => frontPush(v), [...down(0.15), ...hold(0, 5)], 33, 3000)).toEqual([]);
   });
-  it('não conta se as mãos saem do sítio (não é uma flexão)', () => {
+  it('mãos mal detetadas (tremem, só se vê uma, ou nenhuma) não estragam a rep', () => {
+    let n = 0;
+    const noisy = (v: number) => {
+      const lm = frontPush(v, ((n * 7) % 5) * 0.05 - 0.1);
+      n++;
+      if (n % 3 === 0) lm[15]!.visibility = 0.1;
+      if (n % 4 === 0) lm[16]!.visibility = 0.1;
+      return lm;
+    };
+    const ev = runGap(calibrated(), noisy, [...down(0.9), ...hold(0, 8), ...down(0.9), ...hold(0, 8)], 33, 3000);
+    expect(ev.map((x) => x.split(':')[0])).toEqual(['rep', 'rep']);
+  });
+  it('levantar as mãos sem baixar o corpo não conta', () => {
+    const cheat = (v: number) => {
+      const lm = frontPush(0);
+      for (const i of [15, 16]) lm[i]!.y = 0.7 - 0.28 * v;
+      return lm;
+    };
+    expect(runGap(calibrated(), cheat, [...down(1), ...hold(0, 5)], 33, 3000)).toEqual([]);
+  });
+  /** Só cabeça, ombros e pernas: mãos fora do ecrã. */
+  const noHands = (v: number) => {
+    const lm = frontPush(v);
+    for (const i of [13, 14, 15, 16]) lm[i]!.visibility = 0.05;
+    lm[23] = { x: 0.45, y: 0.45 + 0.08 * v, visibility: 0.9 };
+    lm[24] = { x: 0.55, y: 0.45 + 0.08 * v, visibility: 0.9 };
+    lm[25] = { x: 0.45, y: 0.55 + 0.03 * v, visibility: 0.9 };
+    lm[26] = { x: 0.55, y: 0.55 + 0.03 * v, visibility: 0.9 };
+    return lm;
+  };
+  it('conta com as mãos fora do ecrã, pelo tronco e pelas pernas', () => {
+    const c = new GapCounter(spec, 1);
+    runGap(c, noHands, hold(0, 60));
+    const ev = runGap(c, noHands, [...down(0.9), ...hold(0, 5), ...down(0.9), ...hold(0, 5)], 33, 3000);
+    expect(ev.map((x) => x.split(':')[0])).toEqual(['rep', 'rep']);
+  });
+  it('telemóvel a mexer (desce tudo junto) não conta', () => {
+    const c = new GapCounter(spec, 1);
+    runGap(c, noHands, hold(0, 60));
+    const bump = (v: number) => noHands(0).map((p) => ({ ...p, y: p.y + 0.25 * v }));
+    expect(runGap(c, bump, [...down(0.9), ...hold(0, 5)], 33, 3000)).toEqual([]);
+  });
+  it('perder os ombros no fundo: segue pela cabeça', () => {
     const c = calibrated();
-    expect(runGap(c, (v) => frontPush(v, v * 0.3), [...down(0.9), ...hold(0, 5)], 33, 3000)).toEqual(['reject:Mexeste as mãos: não conta']);
+    const f = (v: number) => {
+      const lm = frontPush(v);
+      if (v > 0.6) for (const i of [11, 12, 15, 16]) lm[i]!.visibility = 0.1;
+      return lm;
+    };
+    expect(runGap(c, f, [...down(0.9), ...hold(0, 5)], 33, 3000).map((x) => x.split(':')[0])).toEqual(['rep']);
+  });
+  it('sem mãos e em pé não calibra', () => {
+    const c = new GapCounter(spec, 1);
+    const standing = () => {
+      const lm = noHands(0);
+      for (const i of [23, 24]) lm[i]!.y = 0.75;
+      return lm;
+    };
+    for (let i = 0; i < 120; i++) c.update(standing(), i * 33);
+    expect(c.update(standing(), 4000).calib).toBe(0);
   });
   it('rejeita reps despachadas', () => {
     const c = calibrated();

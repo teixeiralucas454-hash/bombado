@@ -6,9 +6,11 @@ const out = process.argv[3];
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.addInitScript(() => {
+    // O WebView do Android não tem a Web Speech API.
+    delete window.speechSynthesis; delete window.SpeechSynthesisUtterance;
     // O @capacitor/core substitui window.Capacitor ao carregar: o falso fica fixo.
     const cap = { Plugins: {} };
-    const fixed = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: () => new Proxy({}, { get: () => async () => ({ remove() {} }) }) };
+    const fixed = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: () => new Proxy({}, { get: () => async () => ({ remove() {}, voices: [], current: null, notifications: [], display: 'granted' }) }) };
     for (const [k, v] of Object.entries(fixed)) Object.defineProperty(cap, k, { get: () => v, set: () => {}, enumerable: true });
     Object.defineProperty(window, 'Capacitor', { get: () => cap, set: () => {}, configurable: false });
     const st = { service: true, location: true, onWifi: true, ssid: null, locationOn: false, enabled: true, where: 'home', homeSsid: null, tiktok: true, instagram: 'reels', shorts: false,

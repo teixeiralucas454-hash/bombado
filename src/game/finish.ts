@@ -46,7 +46,7 @@ export function finishSession(
   });
   let reps = 0;
   for (const l of logs) {
-    if (!l.manual) s.bests[l.ex] = Math.max(s.bests[l.ex] ?? 0, l.done); // contadas à mão não batem recordes
+    if (!l.manual) s.bests[l.ex] = Math.max(s.bests[l.ex] ?? 0, l.done - (l.m ?? 0)); // contadas à mão não batem recordes
     if (!isHold(l.ex)) {
       reps += l.done;
       s.totals[l.ex] = (s.totals[l.ex] ?? 0) + l.done;
