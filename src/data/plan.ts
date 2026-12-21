@@ -151,7 +151,7 @@ export function snackSlot(s: State, now = new Date()): 'push-main' | 'legs-main'
   const tired = gymRecent(s, now);
   if (tired) {
     // Poupa o que se treinou no ginásio. Sem registo do que foi (versões antigas), assume peito.
-    if (!tired.length || tired.some((p) => p === 'peito' || p === 'ombros' || p === 'braços')) return tired.includes('pernas') ? 'push-main' : 'legs-main';
+    if (!tired.length || tired.some((p) => p === 'peito' || p === 'ombros' || p === 'tríceps' || p === 'braços')) return tired.includes('pernas') ? 'push-main' : 'legs-main';
     if (tired.includes('pernas')) return 'push-main';
   }
   const since = now.getTime() - 3 * day;
@@ -180,7 +180,11 @@ export const GYM_SKIP: Record<GymPart, string[]> = {
   peito: ['push-main', 'dips', 'db-press'],
   ombros: ['push-vert', 'db-press'],
   costas: ['pull-main', 'db-row'],
-  braços: ['dips', 'db-curl'],
+  bíceps: ['db-curl'],
+  tríceps: ['dips'],
+  antebraços: ['hang', 'mob-hang'],
+  abdómen: ['abs', 'plank'],
+  braços: ['dips', 'db-curl'], // registos antigos
   pernas: ['legs-main', 'goblet', 'lunge', 'rdl', 'wall'],
 };
 

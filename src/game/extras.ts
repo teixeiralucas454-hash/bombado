@@ -95,24 +95,42 @@ export function habitStreak(s: State, now = new Date()) {
 /** Nota mínima (0..1) para uma rep dar minutos. */
 export const GOOD_FORM = 0.6;
 /** Minutos por rep: qualquer valor entre 0,1 e 10 (arredondado a 0,1). */
-export const RATE_MIN = 0.1, RATE_MAX = 10;
+export const RATE_MIN = 0.1, RATE_MAX = 60;
 export const cleanRate = (v: number) => Math.round(Math.min(RATE_MAX, Math.max(RATE_MIN, v)) * 10) / 10;
 
 /** Pode mudar os minutos por rep? Só uma vez a cada 24 h, para não se mexer nisso a meio de uma vontade de scroll. */
 export function canChangeRate(s: State, now = new Date()) {
-  const at = s.settings.minPerRepAt ? Date.parse(s.settings.minPerRepAt) : 0;
-  return now.getTime() - at >= DAY;
+  return canChangeAt(s.settings.minPerRepAt, now);
+}
+/** Mudar de 24 em 24 h; nos 15 min a seguir a uma mudança ainda dá para corrigir um engano. */
+export const FIX_MS = 15 * 60_000;
+export function canChangeAt(iso: string | undefined, now = new Date()) {
+  const at = iso ? Date.parse(iso) : 0;
+  const d = now.getTime() - at;
+  return d >= DAY || d < FIX_MS;
+}
+export const GYM_MIN_DEFAULT = 30;
+export const gymMinNow = (s: State) => s.settings.gymMin ?? GYM_MIN_DEFAULT;
+export function changeGymMin(s: State, v: number, now = new Date()) {
+  if (!canChangeAt(s.settings.gymMinAt, now) || !Number.isFinite(v) || v < 0) return false;
+  const fixing = s.settings.gymMinAt && now.getTime() - Date.parse(s.settings.gymMinAt) < FIX_MS;
+  s.settings.gymMin = Math.min(240, Math.round(v));
+  if (!fixing) s.settings.gymMinAt = now.toISOString();
+  return true;
 }
 /** "amanhã às 14:30": quando se pode voltar a mudar. */
-export function nextRateChange(s: State) {
-  const t = new Date(Date.parse(s.settings.minPerRepAt ?? '0') + DAY);
+export const nextRateChange = (s: State) => nextChange(s.settings.minPerRepAt);
+export function nextChange(iso: string | undefined) {
+  const t = new Date(Date.parse(iso ?? '0') + DAY);
   const hm = t.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
   return t.toDateString() === new Date().toDateString() ? hm : `amanhã às ${hm}`;
 }
 export function changeRate(s: State, v: number, now = new Date()) {
   if (!canChangeRate(s, now) || !Number.isFinite(v) || v <= 0) return false;
+  // Uma correção nos 15 min a seguir não reinicia as 24 h.
+  const fixing = s.settings.minPerRepAt && now.getTime() - Date.parse(s.settings.minPerRepAt) < FIX_MS;
   s.settings.minPerRep = cleanRate(v);
-  s.settings.minPerRepAt = now.toISOString();
+  if (!fixing) s.settings.minPerRepAt = now.toISOString();
   return true;
 }
 
@@ -143,7 +161,8 @@ export function sessionMinutes(s: State, sets: SetLog[], now = new Date()) {
   const rate = (s.settings.minPerRep || 1) * (1 + 0.1 * consistencyWeeks(s, now));
   const tired = gymFatigue(s, now);
   const parts = tired ? s.gymParts?.[dk(now)] ?? s.gymParts?.[dk(new Date(now.getTime() - DAY))] ?? [] : [];
-  const sore = (muscles: string) => (parts.length ? parts.some((p) => muscles.toLowerCase().includes(p === 'braços' ? 'bíceps' : p) || (p === 'braços' && /tríceps/i.test(muscles)) || (p === 'pernas' && /quadr|glúteo|pernas|isquio/i.test(muscles))) : PUSH.test(muscles));
+  const MATCH: Record<string, RegExp> = { peito: /peito/i, costas: /costas|dorsa/i, ombros: /ombro|deltoide/i, bíceps: /bíceps/i, tríceps: /tríceps/i, antebraços: /antebra|pega/i, abdómen: /abdom|core/i, pernas: /quadr|glúteo|pernas|isquio|gémeo/i, braços: /bíceps|tríceps/i };
+  const sore = (muscles: string) => (parts.length ? parts.some((p) => MATCH[p]?.test(muscles)) : PUSH.test(muscles));
   let m = 0;
   for (const set of sets) {
     const ex = EX[set.ex];
@@ -158,7 +177,7 @@ export function sessionMinutes(s: State, sets: SetLog[], now = new Date()) {
 }
 
 export function screenEarned(s: State) {
-  let m = s.checkins.length * 30;
+  let m = s.checkins.reduce((a, c) => a + (s.gymMinutes?.[c] ?? GYM_MIN_DEFAULT), 0);
   for (const h of s.history) {
     if (h.minutes !== undefined) m += h.minutes;
     else if (h.manual) m += 10;

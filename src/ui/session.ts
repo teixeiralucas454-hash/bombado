@@ -9,7 +9,7 @@ import { countsReps, GapCounter, HoldTimer, RepCounter, type Grade, type Landmar
 import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
 import { save, state } from '../store';
 import type { SetLog, WorkoutKind } from '../types';
-import { $, app, bind, fmtTime, modal } from './dom';
+import { $, app, bind, fmtTime, modal, toast } from './dom';
 import { exFigure } from './figure';
 import { isNative } from '../native/blocker';
 
@@ -21,8 +21,12 @@ const GRADE_MULT: Record<Grade, number> = { A: 1.25, B: 1, C: 0.75 };
 let gradeT = 0;
 const GOOD = '#c6ff3d', BAD = '#ff4d4d', IDLE = 'rgba(255,255,255,.55)';
 
-export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void) {
-  const items = buildWorkout(kind, state);
+export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void, only?: string) {
+  // Treino livre: um exercício escolhido, séries à vontade (alvo = o teu recorde ou o início da gama).
+  const freeEx = only && EX[only] ? EX[only] : null;
+  const items: PlannedItem[] = freeEx
+    ? [{ slot: 'free', ex: only!, sets: 3, target: Math.max(freeEx.range[0], state.bests[only!] ?? 0) || freeEx.range[0], hold: freeEx.detect.kind === 'hold', noProgress: true }]
+    : buildWorkout(kind, state);
   const steps = items.flatMap((it) => Array.from({ length: it.sets }, (_, i) => ({ it, set: i + 1 })));
   const logs: SetLog[] = [];
   let stepIdx = 0;
@@ -301,6 +305,12 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   function finish() {
     phase = 'done';
     cleanup();
+    if (!logs.length) {
+      // Saltou tudo: não há nada para guardar.
+      toast('Não fizeste nenhuma série: nada foi guardado');
+      location.replace('#/');
+      return;
+    }
     const summary = finishSession(state, kind, items, logs, xp, bestCombo);
     save();
     onDone(summary);
@@ -440,6 +450,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         <p>${logs.length ? `Já fizeste ${logs.length} séries. Podes guardar o que fizeste (com menos de 75% das séries não conta como treino completo).` : 'Ainda não fizeste nenhuma série.'}</p>
         <div class="col">
           <button class="btn" data-close>Continuar a treinar</button>
+          ${stepIdx < steps.length ? '<button class="btn secondary" id="skipEx">Saltar este exercício</button>' : ''}
           ${logs.length ? '<button class="btn secondary" id="saveQuit">Guardar e sair</button>' : ''}
           <button class="btn danger" id="quit">Sair sem guardar</button>
         </div>`, () => {
@@ -452,6 +463,13 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         cleanup();
         location.hash = '#/';
       };
+      m.el.querySelector<HTMLElement>('#skipEx')?.addEventListener('click', () => {
+        leaving = true;
+        m.close();
+        clearInterval(timer);
+        tracker = null;
+        skipExercise();
+      });
       m.el.querySelector<HTMLElement>('#saveQuit')?.addEventListener('click', () => {
         leaving = true;
         m.close();

@@ -1,4 +1,6 @@
 // Arranque e router por hash.
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-800.css';
 import './styles.css';
 import type { Summary } from './game/finish';
 import { applyShields } from './game/rewards';
@@ -45,15 +47,16 @@ function route() {
       return workoutPreview(kind, () => (location.hash = `#/session/${kind}`));
     }
     case 'session': {
-      const kind = KINDS.includes(arg as WorkoutKind) ? (arg as WorkoutKind) : 'push';
+      const free = arg === 'free' && extra ? decodeURIComponent(extra) : undefined;
+      const kind = free ? 'snack' : KINDS.includes(arg as WorkoutKind) ? (arg as WorkoutKind) : 'push';
       // A câmara e o MediaPipe só são carregados quando se começa um treino.
       return void import('./ui/session').then(({ runSession }) =>
         runSession(kind, (s) => {
           lastSummary = s;
           // Mini-série vinda do ecrã de bloqueio: desbloqueia já com os minutos ganhos e volta à app.
-          if (kind === 'snack' && extra && isNative()) return void import('./ui/blocker').then((b) => b.afterSnack(decodeURIComponent(extra)));
+          if (!free && kind === 'snack' && extra && isNative()) return void import('./ui/blocker').then((b) => b.afterSnack(decodeURIComponent(extra)));
           location.replace('#/summary');
-        }),
+        }, free),
       );
     }
     case 'unlock':
@@ -83,3 +86,21 @@ window.addEventListener('hashchange', () => {
   else route();
 });
 route();
+
+// Botão voltar do Android: fecha o diálogo aberto, pede para sair do treino, ou volta um ecrã. Só sai da app na página inicial.
+if (isNative())
+  void import('@capacitor/app').then(({ App }) =>
+    App.addListener('backButton', () => {
+      const m = document.querySelector<HTMLElement>('.modal');
+      if (m) return void m.click();
+      const quit = document.querySelector<HTMLElement>('.session [data-action=quit]');
+      if (quit) return void quit.click();
+      const h = location.hash;
+      if (!h || h === '#/' || h === '#') return void App.minimizeApp();
+      const [, page = '', arg] = h.split('/');
+      if ((page === 'profile' || page === 'settings') && arg) location.hash = '#/profile';
+      else if (page === 'summary' || page === 'unlock') location.replace('#/');
+      else if (history.length > 1) history.back();
+      else location.hash = '#/';
+    }),
+  );

@@ -185,6 +185,9 @@ export interface Settings {
   /** Minutos de reels por rep verificada (1 a 3). Só pode mudar de 24 em 24 h. */
   minPerRep: number;
   minPerRepAt?: string;
+  /** Minutos de reels por ida ao ginásio (30 por defeito). */
+  gymMin?: number;
+  gymMinAt?: string;
   /** Voz escolhida (Android). */
   voiceName?: string;
   /** Teto do saldo de minutos (por defeito 120). */
@@ -234,6 +237,8 @@ export interface State {
   checkins: string[]; // datas YYYY-MM-DD de ginásio
   /** O que se treinou no ginásio em cada dia (para poupar esses músculos em casa). */
   gymParts?: Record<string, GymPart[]>;
+  /** Minutos que cada ida ao ginásio deu (o valor da altura). */
+  gymMinutes?: Record<string, number>;
   achievements: Record<string, number>;
   shields: number;
   usedShields: string[]; // datas protegidas
@@ -270,4 +275,4 @@ export interface State {
 }
 
 export type PainArea = 'ombros' | 'pulsos' | 'costas' | 'joelhos';
-export type GymPart = 'peito' | 'costas' | 'ombros' | 'braços' | 'pernas';
+export type GymPart = 'peito' | 'costas' | 'ombros' | 'bíceps' | 'tríceps' | 'antebraços' | 'abdómen' | 'pernas' | 'braços';

@@ -7,7 +7,7 @@ import { dayStatus, gymCheckIn, logDay, MANUAL_XP, unlogDay, type DayLog } from 
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
 import { GROUPS, recovery } from '../game/recovery';
 import { confetti, fx, primeAudio, speak, voicePlugin } from '../game/fx';
-import { screenBalance, BANK_OPTIONS, canChangeRate, changeRate, cleanRate, nextRateChange } from '../game/extras';
+import { screenBalance, BANK_OPTIONS, canChangeAt, changeGymMin, changeRate, cleanRate, FIX_MS, gymMinNow, nextChange } from '../game/extras';
 import { ACHIEVEMENTS, BONUS, levelInfo, rankFor, streak } from '../game/rewards';
 import { exportData, importData, resetAll, save, state } from '../store';
 import type { Profile, WorkoutKind, GymPart } from '../types';
@@ -26,20 +26,22 @@ import { canPromptInstall, isInstalled, isIOS, promptInstall, reminderIcs, share
 const DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-/** 4 separadores (como as apps de treino mais usadas): o resto vive dentro deles. */
-const TAB_OF: Record<string, string> = { '#/exercises': '#/train', '#/pt': '#/profile', '#/settings': '#/profile' };
+/** 5 separadores com o Hoje ao meio (o botão mais fácil de tocar com o polegar). */
+const TAB_OF: Record<string, string> = { '#/exercises': '#/train', '#/settings': '#/profile' };
+const CHART = '<path d="M4 20V11M10 20V5M16 20v-7M22 20H2"/>';
+const USER = '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>';
 export const nav = (active: string) => {
   const on = TAB_OF[active] ?? active;
+  const tab = (href: string, label: string, ic: string, mid = false) =>
+    `<a href="${href}" class="${on === href ? 'on' : ''}${mid ? ' mid' : ''}" aria-label="${label}">${mid ? `<span class="mid-btn">${icon('flame', 26)}</span>` : ic}<span>${label}</span></a>`;
+  const svg = (d: string) => `<svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   return `
   <nav class="tabbar">
-    ${[
-      ['#/', 'Hoje', 'M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z'],
-      ['#/train', 'Treino', 'M2 10h3V7h2v10H5v-3H2zm20 0h-3V7h-2v10h2v-3h3zM8 11h8v2H8z'],
-      ['#/progress', 'Progresso', 'M4 20V10h3v10zm6 0V4h3v16zm6 0v-7h3v7z'],
-      ['#/profile', 'Perfil', 'M12 2a4 4 0 110 8 4 4 0 010-8zm-7 20v-3c0-3.3 3.1-6 7-6s7 2.7 7 6v3h-3v-3h-2v3h-4v-3H8v3z'],
-    ]
-      .map(([href, label, d]) => `<a href="${href}" class="${on === href ? 'on' : ''}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${label}</a>`)
-      .join('')}
+    ${tab('#/train', 'Treino', icon('dumbbell', 24))}
+    ${tab('#/progress', 'Progresso', svg(CHART))}
+    ${tab('#/', 'Hoje', '', true)}
+    ${tab('#/pt', 'Corpo', icon('body', 24))}
+    ${tab('#/profile', 'Perfil', svg(USER))}
   </nav>`;
 };
 
@@ -209,7 +211,7 @@ export function home() {
       <button class="btn secondary" data-action="go" data-kind="mobility">${icon('stretch', 18)} Mobilidade, 5 min</button></section>`;
   } else if (gymDay || gymToday) {
     hero = `<section class="hero"><p class="eyebrow">Dia de ginásio</p><h2>${gymToday ? 'Ginásio feito' : 'Hoje é no ginásio'}</h2>
-      <p class="muted">${gymToday ? (state.gymParts?.[key]?.length ? `Registado: ${state.gymParts[key]!.join(', ')}. Hoje e amanhã esses músculos descansam em casa.` : 'Registado.') : 'Quando voltares, regista: mantém a streak e dá 30 min de reels.'}</p>
+      <p class="muted">${gymToday ? (state.gymParts?.[key]?.length ? `Registado: ${state.gymParts[key]!.join(', ')}. Hoje e amanhã esses músculos descansam em casa.` : 'Registado.') : `Quando voltares, regista: mantém a streak e dá ${gymMinNow(state)} min de reels.`}</p>
       ${gymToday ? `<button class="btn text" data-action="gymParts">${state.gymParts?.[key]?.length ? 'Mudar o que treinei' : 'Dizer o que treinei'}</button>` : ''}
       ${gymToday ? '' : `<button class="btn primary" data-action="gym">${icon('dumbbell', 20)} Fui ao ginásio</button><button class="btn text" data-action="swap">Hoje não dá, treino em casa</button>`}</section>`;
   } else {
@@ -292,11 +294,11 @@ export function home() {
   if (isAndroidApp()) void blockerState();
 }
 
-const GYM_PARTS: GymPart[] = ['peito', 'costas', 'ombros', 'braços', 'pernas'];
+const GYM_PARTS: GymPart[] = ['peito', 'costas', 'ombros', 'bíceps', 'tríceps', 'antebraços', 'abdómen', 'pernas'];
 
 /** Depois do ginásio: que músculos treinaste? A app poupa-os em casa hoje e amanhã. */
 function askGymParts(key: string, done: () => void) {
-  const sel = new Set(state.gymParts?.[key] ?? []);
+  const sel = new Set((state.gymParts?.[key] ?? []).flatMap((p): GymPart[] => (p === 'braços' ? ['bíceps', 'tríceps'] : [p])));
   const m = modal(`<h2>O que treinaste?</h2><p class="muted">Esses músculos descansam nos treinos de casa hoje e amanhã.</p>
     <div class="chips gp">${GYM_PARTS.map((p) => `<button class="chip-btn ${sel.has(p) ? 'on' : ''}" data-p="${p}">${p[0]!.toUpperCase() + p.slice(1)}</button>`).join('')}</div>
     <button class="btn primary" id="gpOk">Guardar</button>`);
@@ -333,9 +335,10 @@ async function blockerState() {
   const st = await b.status().catch(() => null);
   const el = document.getElementById('blkState');
   if (!st || !el) return;
-  const off = !st.service || !st.enabled;
+  const stalled = st.service && st.running === false;
+  const off = !st.service || !st.enabled || stalled || st.battery === false;
   el.classList.toggle('bad', off);
-  el.textContent = !st.service ? 'Bloqueio desligado: falta dar acesso' : !st.enabled ? 'Bloqueio desligado' : st.bedtimeNow ? 'Hora de dormir: tudo bloqueado' : st.homeNow || st.where === 'always' ? 'Bloqueio ligado · só conta enquanto vês' : 'Fora de casa: sem bloqueio';
+  el.textContent = stalled ? 'O Android parou o bloqueio: toca para corrigir' : !st.service ? 'Bloqueio desligado: falta dar acesso' : st.enabled && st.battery === false ? 'A poupança de bateria pode parar o bloqueio: toca' : !st.enabled ? 'Bloqueio desligado' : st.bedtimeNow ? 'Hora de dormir: tudo bloqueado' : st.homeNow || st.where === 'always' ? 'Bloqueio ligado · só conta enquanto vês' : 'Fora de casa: sem bloqueio';
   if (off) el.closest('.row-item')?.setAttribute('data-action', 'goBlock');
   app.querySelector<HTMLElement>('[data-action=goBlock]')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -590,8 +593,8 @@ export function exercisesScreen() {
         ([g, ids]) => `<h3>${g}</h3>${ids
           .map((id) => {
             const e = EX[id]!;
-            return `<details class="card ex"><summary>${exFigure(e, 'tiny')}<span>${e.name}<small class="muted">${e.muscles}</small></span></summary>
-              ${exFigure(e)}<ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul><p class="cam">${icon('phone', 16)} ${e.camera}</p></details>`;
+            return `<details class="card ex"><summary>${exFigure(e, 'tiny')}<span>${e.name}<small class="muted">${e.muscles}</small></span><a class="ex-go" href="#/session/free/${id}" aria-label="Fazer ${e.name} agora">${icon('play', 18)}</a></summary>
+              ${exFigure(e)}<ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul><p class="cam">${icon('phone', 16)} ${e.camera}</p><a class="btn primary" href="#/session/free/${id}">${icon('play', 18)} Fazer agora com a câmara</a></details>`;
           })
           .join('')}`,
       )
@@ -601,7 +604,6 @@ export function exercisesScreen() {
 
 // ---------------------------------------------------------------- definições
 const PROFILE_PAGES: { id: string; title: string; sub: string; ic: string; android?: boolean; href?: string }[] = [
-  { id: 'body', title: 'Corpo e alimentação', sub: 'Peso, medidas, fotos, proteína', ic: 'food', href: '#/pt' },
   { id: 'sleep', title: 'Sono', sub: 'Hora de deitar e registos', ic: 'moon' },
   { id: 'block', title: 'Bloqueio de reels', sub: 'TikTok, Reels, onde e quando', ic: 'lock', android: true },
   { id: 'minutes', title: 'Minutos de reels', sub: 'Quanto vale cada rep', ic: 'phone' },
@@ -623,12 +625,20 @@ export function settingsScreen(section?: string) {
       ${sleepChart()}
       <p class="muted small">De manhã, o ecrã Hoje pergunta quantas horas dormiste. Com menos de 6 h, o treino desse dia fica mais leve.</p>`,
     block: () => '<section class="group" id="blocker"><p class="muted small">A carregar…</p></section>',
-    minutes: () => `<section class="group">
-      <label class="field">Minutos por rep bem feita
-        <div class="rate"><input id="minRate" type="number" inputmode="decimal" min="0.1" max="10" step="0.1" value="${s.minPerRep || 1}" ${canChangeRate(state) ? '' : 'disabled'}><span>min</span></div>
-        ${canChangeRate(state) ? '<button class="btn secondary" id="rateOk">Guardar</button>' : ''}
-      </label>
-      <p class="muted small">${canChangeRate(state) ? 'Só muda 1 vez a cada 24 h.' : `Mudaste há pouco. Volta a dar ${nextRateChange(state).startsWith('amanhã') ? '' : 'às '}${nextRateChange(state)}.`}</p>
+    minutes: () => {
+      const editor = (id: string, label: string, val: number, unit: string, step: string, iso: string | undefined) => {
+        const open = canChangeAt(iso);
+        const fixLeft = iso ? FIX_MS - (Date.now() - Date.parse(iso)) : 0;
+        return `<div class="num-edit">
+          <span class="ne-label">${label}</span>
+          <div class="rate"><input id="${id}" type="number" inputmode="decimal" min="0" step="${step}" value="${val}" ${open ? '' : 'disabled'}><span>${unit}</span>
+          ${open ? `<button class="btn secondary" data-save="${id}">Guardar</button>` : ''}</div>
+          <small class="muted">${open ? (fixLeft > 0 ? `Podes corrigir durante mais ${Math.ceil(fixLeft / 60000)} min.` : 'Muda 1 vez a cada 24 h.') : `Bloqueado até ${nextChange(iso)}.`}</small>
+        </div>`;
+      };
+      return `<section class="group">
+      ${editor('minRate', 'Por cada rep bem feita', s.minPerRep || 1, 'min', '0.1', s.minPerRepAt)}
+      ${editor('gymMin', 'Por cada ida ao ginásio', gymMinNow(state), 'min', '1', s.gymMinAt)}
       <label class="field">Máximo guardado
         <select data-set="maxBank">${BANK_OPTIONS.map((v) => `<option value="${v}" ${(s.maxBank || 120) === v ? 'selected' : ''}>${v / 60} h</option>`).join('')}</select>
       </label>
@@ -636,8 +646,9 @@ export function settingsScreen(section?: string) {
       <ul class="facts">
         <li>Só contam reps com nota 60 ou mais. Contadas à mão valem um terço.</li>
         <li>O tempo só conta enquanto o TikTok ou os Reels estão abertos. O resto fica guardado.</li>
-        <li>Ginásio registado: 30 min. Cada semana seguida a treinar: +10%.</li>
-      </ul>`,
+        <li>Cada semana seguida a treinar: +10%.</li>
+      </ul>`;
+    },
     training: () => `<button class="row-item" data-action="profile"><span class="ri-icon">${icon('dumbbell')}</span><span class="ri-text"><b>Dias e material</b><small>${(state.profile?.days ?? []).map((d) => DAYS[d]).join(', ') || 'nenhum dia'}</small></span>${icon('chevron')}</button>
       <section class="group">
       ${tg('voice', 'Treinador por voz')}
@@ -699,21 +710,27 @@ export function settingsScreen(section?: string) {
       save();
     };
   }
-  const rate = document.querySelector<HTMLInputElement>('#minRate');
-  const rateOk = document.querySelector<HTMLButtonElement>('#rateOk');
-  if (rate && rateOk) rateOk.onclick = () => {
-    const v = cleanRate(Number(rate.value.replace(',', '.')));
-    if (!(Number(rate.value.replace(',', '.')) > 0)) return toast('Escreve um número, por exemplo 1,5');
-    if (v === (s.minPerRep || 1)) return toast('Já está assim');
-    const m = modal(`<h2>${v} min por rep?</h2><p class="muted">Só voltas a poder mudar daqui a 24 h.</p><div class="row"><button class="btn secondary" data-close>Cancelar</button><button class="btn primary" id="rateYes">Confirmar</button></div>`);
-    $('#rateYes', m.el).onclick = () => {
-      if (!changeRate(state, v)) return toast('Só dá para mudar 1 vez a cada 24 h');
-      save();
-      m.close();
-      toast(`Agora cada rep bem feita vale ${v} min`);
-      settingsScreen('minutes');
+  for (const btn of app.querySelectorAll<HTMLButtonElement>('[data-save]'))
+    btn.onclick = () => {
+      const id = btn.dataset.save!;
+      const inp = $<HTMLInputElement>(`#${id}`);
+      const raw = Number(inp.value.replace(',', '.'));
+      if (!Number.isFinite(raw) || raw < 0 || (id === 'minRate' && raw <= 0)) return toast('Escreve um número, por exemplo 1,5');
+      const isRate = id === 'minRate';
+      const v = isRate ? cleanRate(raw) : Math.min(240, Math.round(raw));
+      if (v === (isRate ? s.minPerRep || 1 : gymMinNow(state))) return toast('Já está assim');
+      const iso = isRate ? s.minPerRepAt : s.gymMinAt;
+      const fixing = iso && Date.now() - Date.parse(iso) < FIX_MS;
+      const m = modal(`<h2>${v} min ${isRate ? 'por rep' : 'por ginásio'}?</h2><p class="muted">${fixing ? 'É uma correção: o prazo de 24 h não recomeça.' : 'Depois tens 15 min para corrigir; a seguir fica 24 h assim.'}</p><div class="row"><button class="btn secondary" data-close>Cancelar</button><button class="btn primary" id="numYes">Confirmar</button></div>`);
+      $('#numYes', m.el).onclick = () => {
+        const ok = isRate ? changeRate(state, v) : changeGymMin(state, v);
+        m.close();
+        if (!ok) return toast('Só dá para mudar 1 vez a cada 24 h');
+        save();
+        toast(isRate ? `Cada rep bem feita vale ${v} min` : `Cada ida ao ginásio vale ${v} min`);
+        settingsScreen('minutes');
+      };
     };
-  };
   const vp = document.querySelector<HTMLSelectElement>('#voicePick');
   if (vp) setTimeout(() => vp.options[0]?.textContent === 'A carregar…' && (vp.closest('label')!.hidden = true), 4000);
   if (vp)

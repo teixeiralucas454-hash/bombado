@@ -34,6 +34,19 @@ final class BlockerPrefs {
     static final String STRICT = "strict"; // compromisso: falhou o treino marcado, sem emergência hoje
     static final String WIDGET_TITLE = "widgetTitle";
     static final String WIDGET_LINE = "widgetLine";
+    static final String LOG = "log"; // últimas decisões do serviço (diagnóstico)
+    static final String AWAY_DAYS = "awayDays"; // dias em que sais de casa (0 = domingo ... 6 = sábado): "1,2,3,4,5"
+
+    /** Acrescenta uma linha ao diagnóstico (guarda as últimas 30). */
+    static void log(Context c, String line) {
+        SharedPreferences sp = get(c);
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.ROOT);
+        String all = f.format(new java.util.Date()) + " " + line + "\n" + sp.getString(LOG, "");
+        String[] lines = all.split("\n");
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Math.min(30, lines.length); i++) b.append(lines[i]).append('\n');
+        sp.edit().putString(LOG, b.toString()).apply();
+    }
 
     private BlockerPrefs() {}
 

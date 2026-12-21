@@ -6,6 +6,12 @@ import { plainPlugin } from './plugin';
 
 export interface BlockerStatus {
   service: boolean;
+  /** O serviço está mesmo a correr (o Android pode tê-lo ligado mas parado). */
+  running?: boolean;
+  /** Últimas decisões do serviço. */
+  log?: string;
+  /** A app está fora da poupança de bateria. */
+  battery?: boolean;
   location: boolean;
   onWifi: boolean;
   ssid: string | null;
@@ -18,6 +24,8 @@ export interface BlockerStatus {
   unlockUntil: number;
   atHome: boolean;
   sched: boolean;
+  /** Dias em que sai de casa (0 = domingo … 6 = sábado), separados por vírgulas. */
+  awayDays?: string;
   freeFrom: number;
   freeTo: number;
   homeNow: boolean;
@@ -42,7 +50,7 @@ export interface BlockerStatus {
   strict: boolean;
 }
 
-export type BlockerConfig = Partial<Pick<BlockerStatus, 'enabled' | 'where' | 'homeSsid' | 'tiktok' | 'instagram' | 'shorts' | 'sched' | 'freeFrom' | 'freeTo' | 'bed' | 'wake' | 'extra' | 'strict'>> & { holidays?: string };
+export type BlockerConfig = Partial<Pick<BlockerStatus, 'enabled' | 'where' | 'homeSsid' | 'tiktok' | 'instagram' | 'shorts' | 'sched' | 'awayDays' | 'freeFrom' | 'freeTo' | 'bed' | 'wake' | 'extra' | 'strict'>> & { holidays?: string };
 
 interface BlockerPlugin {
   status(): Promise<BlockerStatus>;
@@ -50,6 +58,7 @@ interface BlockerPlugin {
   setUnlockUntil(o: { until: number; balance?: number; spentMs?: number }): Promise<void>;
   setWidget(o: { title: string; line: string }): Promise<void>;
   pinWidget(): Promise<{ ok: boolean }>;
+  requestBattery(): Promise<void>;
   pending(): Promise<{ blocked: string | null }>;
   openAccessibility(): Promise<void>;
   openAppSettings(): Promise<void>;
@@ -67,18 +76,21 @@ const mock = (globalThis as unknown as { __bombadoBlockerMock?: BlockerPlugin })
 export const blocker = () =>
   (plugin ??= mock
     ? Promise.resolve(mock)
-    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'setWidget', 'pinWidget', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
+    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'setWidget', 'pinWidget', 'requestBattery', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
 
-/** Passa ao Android até quando o bloqueio está levantado (minutos gastos no banco de tempo de ecrã). */
-let syncing = false;
 /**
  * Acerta o saldo com o Android: o tempo visto no TikTok/Reels (contado ao segundo pelo serviço)
  * sai do saldo da app, e o Android recebe o saldo novo. O que não se viu fica guardado.
+ * Se já houver um acerto a correr, espera por ele e faz outro (nunca se perde um).
  */
-export async function syncUnlock() {
-  if (syncing) return;
-  syncing = true;
-  try {
+export function syncUnlock(): Promise<void> {
+  const run = syncChain.then(doSync, doSync);
+  syncChain = run.catch(() => {});
+  return run;
+}
+let syncChain: Promise<void> = Promise.resolve();
+async function doSync() {
+  {
     const b = await blocker();
     const st = await b.status();
     const spentMs = Math.max(0, st.meterMs ?? 0);
@@ -103,8 +115,6 @@ export async function syncUnlock() {
     }
     const until = state.screenUntil ? Date.parse(state.screenUntil) : 0;
     await b.setUnlockUntil({ until: Number.isFinite(until) ? until : 0, balance: screenBalance(state), spentMs });
-  } finally {
-    syncing = false;
   }
 }
 

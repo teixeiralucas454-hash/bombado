@@ -53,8 +53,13 @@ public class BlockerService extends AccessibilityService {
             if (meterAt == 0) { if (bubble != null) bubble.hide(); return; }
             long now = System.currentTimeMillis();
             if (now - lastTargetAt > GAP_MS) { if (bubble != null) bubble.hide(); return; }
-            if (bubble == null) bubble = new MeterBubble(BlockerService.this);
-            bubble.show(left(BlockerPrefs.get(BlockerService.this), now));
+            try {
+                if (bubble == null) bubble = new MeterBubble(BlockerService.this);
+                bubble.show(left(BlockerPrefs.get(BlockerService.this), now));
+            } catch (Throwable t) {
+                note("erro temporizador: " + t.getClass().getSimpleName());
+                return;
+            }
             tick.postDelayed(this, 1000);
         }
     };
@@ -68,15 +73,49 @@ public class BlockerService extends AccessibilityService {
         { "com.reddit.frontpage", "Reddit" },
     };
 
+    /** Serviço ligado e a correr agora (o Android pode tê-lo na lista mas parado). */
+    static volatile boolean running;
+    private String lastLog = "";
+    private long lastLogAt;
+
+    private void note(String line) {
+        long now = System.currentTimeMillis();
+        if (line.equals(lastLog) && now - lastLogAt < 30_000) return;
+        lastLog = line;
+        lastLogAt = now;
+        BlockerPrefs.log(this, line);
+    }
+
     @Override
     protected void onServiceConnected() {
+        running = true;
         BlockerPrefs.get(this).edit().putLong(BlockerPrefs.CONNECTED_AT, System.currentTimeMillis()).apply();
+        BlockerPrefs.log(this, "serviço ligado");
         overlay = new BlockOverlay(this);
-        HomeNetwork.watch(this);
+        try {
+            HomeNetwork.watch(this);
+        } catch (Throwable t) {
+            BlockerPrefs.log(this, "wifi: " + t.getClass().getSimpleName());
+        }
+    }
+
+    @Override
+    public void onDestroy() {
+        running = false;
+        super.onDestroy();
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        // Um erro aqui não pode parar o serviço: o Android desligava o bloqueio sem avisar.
+        try {
+            handle(event);
+        } catch (Throwable t) {
+            note("erro: " + t.getClass().getSimpleName() + " " + t.getMessage());
+        }
+    }
+
+    private void handle(AccessibilityEvent event) {
         CharSequence p = event.getPackageName();
         if (p == null) return;
         String pkg = p.toString();
@@ -101,9 +140,16 @@ public class BlockerService extends AccessibilityService {
         // À noite (depois da hora de deitar) bloqueia sempre: sem minutos, sem emergência, em qualquer sítio.
         boolean night = HomeNetwork.bedtime(sp);
         if (!night) {
-            if (now < Math.max(sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0), sp.getLong(BlockerPrefs.EMERG_UNTIL, 0))) return;
-            if ("home".equals(sp.getString(BlockerPrefs.WHERE, "home")) && !HomeNetwork.homeNow(this, sp)) return;
+            if (now < Math.max(sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0), sp.getLong(BlockerPrefs.EMERG_UNTIL, 0))) {
+                note(what + ": livre (pausa ou emergência)");
+                return;
+            }
+            if ("home".equals(sp.getString(BlockerPrefs.WHERE, "home")) && !HomeNetwork.homeNow(this, sp)) {
+                note(what + ": fora de casa, não bloqueia");
+                return;
+            }
             if (left(sp, now) > 0) {
+                if (meterAt == 0) note(what + ": a gastar saldo (" + left(sp, now) / 60_000 + " min)");
                 startMeter(sp, pkg, what, now);
                 return;
             }
@@ -111,6 +157,7 @@ public class BlockerService extends AccessibilityService {
         }
         if (overlay == null) overlay = new BlockOverlay(this);
         if (overlay.showing() || now - lastBlock < 1500) return;
+        note(what + (night ? ": bloqueado (noite)" : ": bloqueado, sem saldo"));
         lastBlock = now;
         block(sp, pkg, what, night);
     }
@@ -152,6 +199,14 @@ public class BlockerService extends AccessibilityService {
 
     /** De 3 em 3 s: guarda o tempo visto e fecha a app quando o saldo acaba. */
     private void onTick() {
+        try {
+            tickBody();
+        } catch (Throwable t) {
+            note("erro contador: " + t.getClass().getSimpleName());
+        }
+    }
+
+    private void tickBody() {
         if (meterAt == 0) return;
         SharedPreferences sp = BlockerPrefs.get(this);
         long now = System.currentTimeMillis();
@@ -261,6 +316,8 @@ public class BlockerService extends AccessibilityService {
 
     @Override
     public boolean onUnbind(Intent intent) {
+        running = false;
+        BlockerPrefs.log(this, "serviço desligado pelo Android");
         stopMeter(BlockerPrefs.get(this), System.currentTimeMillis());
         if (overlay != null) overlay.hide();
         return super.onUnbind(intent);

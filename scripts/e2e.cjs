@@ -55,12 +55,22 @@ const { chromium, devices } = require('playwright');
   await page.waitForTimeout(1500);
   await shot('07-summary');
 
-  // PT: foto sem pessoa deve dar erro claro.
+  // Corpo: foto sem pessoa abre a marcação com linhas por defeito; arrasta uma ponta e guarda.
   await page.goto(url + '#/pt');
   await page.waitForSelector('input[data-part=upper]', { state: 'attached' });
   await page.setInputFiles('input[data-part=upper]', require('path').join(__dirname, '../public/icon-512.png'));
-  await page.waitForSelector('#result .bad, #result .mrow', { timeout: 60000 });
-  await page.click('#keep'); await page.waitForTimeout(800);
+  await page.waitForSelector('.marker circle', { timeout: 60000 });
+  const c = await page.$('.marker circle >> nth=1');
+  const bb = await c.boundingBox();
+  await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bb.x + 40, bb.y + 10, { steps: 5 });
+  await page.mouse.up();
+  await shot('11a-marker');
+  console.log('leitura', await page.textContent('#mkRead'));
+  await page.click('[data-mk=ok]');
+  await page.waitForSelector('#result .mrow', { timeout: 20000 });
+  await page.waitForTimeout(500);
   console.log('photo logs', await page.evaluate(() => JSON.parse(localStorage.getItem('bombado.v1')).physique.length));
   await shot('11-pt');
 

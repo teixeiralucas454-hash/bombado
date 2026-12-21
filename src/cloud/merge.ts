@@ -35,6 +35,7 @@ export function mergeStates(local: State, remote: State): State {
     history: byKey(local.history, remote.history, (h) => `${h.date}|${h.kind}`).sort((a, b) => a.date.localeCompare(b.date)),
     checkins: union(local.checkins, remote.checkins).sort(),
     gymParts: { ...(remote.gymParts ?? {}), ...(local.gymParts ?? {}) },
+    gymMinutes: { ...(remote.gymMinutes ?? {}), ...(local.gymMinutes ?? {}) },
     usedShields: union(local.usedShields, remote.usedShields).sort(),
     titles: union(local.titles, remote.titles),
     bossClaimed: union(local.bossClaimed ?? [], remote.bossClaimed ?? []),

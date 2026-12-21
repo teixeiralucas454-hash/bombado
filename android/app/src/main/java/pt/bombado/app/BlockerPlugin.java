@@ -48,6 +48,10 @@ public class BlockerPlugin extends Plugin {
         SharedPreferences sp = BlockerPrefs.get(getContext());
         JSObject r = new JSObject();
         r.put("service", serviceOn());
+        r.put("running", BlockerService.running);
+        r.put("log", sp.getString(BlockerPrefs.LOG, ""));
+        android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(android.content.Context.POWER_SERVICE);
+        r.put("battery", pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
         r.put("location", getPermissionState("location") == PermissionState.GRANTED);
         r.put("onWifi", HomeNetwork.onWifi(getContext()));
         r.put("ssid", HomeNetwork.ssid(getContext()));
@@ -59,6 +63,7 @@ public class BlockerPlugin extends Plugin {
         r.put("shorts", sp.getBoolean(BlockerPrefs.SHORTS, false));
         r.put("unlockUntil", sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0));
         r.put("sched", sp.getBoolean(BlockerPrefs.SCHED, true));
+        r.put("awayDays", sp.getString(BlockerPrefs.AWAY_DAYS, "1,2,3,4,5"));
         r.put("freeFrom", sp.getInt(BlockerPrefs.FREE_FROM, 9));
         r.put("freeTo", sp.getInt(BlockerPrefs.FREE_TO, 18));
         r.put("atHome", HomeNetwork.atHome(getContext(), sp.getString(BlockerPrefs.HOME_SSID, null)));
@@ -93,6 +98,7 @@ public class BlockerPlugin extends Plugin {
         if (call.getData().has("sched")) e.putBoolean(BlockerPrefs.SCHED, Boolean.TRUE.equals(call.getBoolean("sched")));
         if (call.getData().has("freeFrom")) e.putInt(BlockerPrefs.FREE_FROM, call.getInt("freeFrom", 9));
         if (call.getData().has("freeTo")) e.putInt(BlockerPrefs.FREE_TO, call.getInt("freeTo", 18));
+        if (call.getData().has("awayDays")) e.putString(BlockerPrefs.AWAY_DAYS, call.getString("awayDays"));
         if (call.getData().has("holidays")) e.putString(BlockerPrefs.HOLIDAYS, call.getString("holidays"));
         if (call.getData().has("shorts")) e.putBoolean(BlockerPrefs.SHORTS, Boolean.TRUE.equals(call.getBoolean("shorts")));
         if (call.getData().has("bed")) e.putInt(BlockerPrefs.BED, call.getInt("bed", -1));
@@ -130,6 +136,21 @@ public class BlockerPlugin extends Plugin {
             .putString(BlockerPrefs.WIDGET_LINE, call.getString("line", ""))
             .apply();
         TodayWidget.refresh(getContext());
+        call.resolve();
+    }
+
+    /** Pede para o Android não poupar bateria nesta app (assim não pára o bloqueio). */
+    @PluginMethod
+    public void requestBattery(PluginCall call) {
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (RuntimeException e) {
+            Intent i = new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        }
         call.resolve();
     }
 

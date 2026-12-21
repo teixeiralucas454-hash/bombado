@@ -129,7 +129,8 @@ final class HomeNetwork {
         if (!sp.getBoolean(BlockerPrefs.SCHED, true)) return false;
         Calendar cal = Calendar.getInstance();
         int dow = cal.get(Calendar.DAY_OF_WEEK);
-        if (dow == Calendar.SATURDAY || dow == Calendar.SUNDAY) return true;
+        // Dias em que não sais de casa (por defeito sábado e domingo): bloqueia o dia todo.
+        if (!("," + sp.getString(BlockerPrefs.AWAY_DAYS, "1,2,3,4,5") + ",").contains("," + (dow - 1) + ",")) return true;
         if (("," + sp.getString(BlockerPrefs.HOLIDAYS, "") + ",").contains("," + today() + ",")) return true;
         int h = cal.get(Calendar.HOUR_OF_DAY);
         return h >= sp.getInt(BlockerPrefs.FREE_TO, 18) || h < sp.getInt(BlockerPrefs.FREE_FROM, 9);

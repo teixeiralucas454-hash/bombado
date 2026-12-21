@@ -18,24 +18,31 @@ function snackBtn(primary: boolean, what: string) {
   return `<a class="btn ${primary ? 'secondary' : 'primary'}" href="#/session/snack/${encodeURIComponent(what)}">${icon('bolt', 18)} ${it.target} ${EX[it.ex]!.name.toLowerCase()} agora, até ${min} min</a>`;
 }
 
+/** Espera no máximo ms: uma chamada nativa pendurada nunca pode prender o ecrã. */
+const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]);
+
 /**
- * Depois de uma mini-série a partir do bloqueio: gasta logo os minutos ganhos (só reps com boa forma)
- * e reabre a app. 2 reps boas = poucos minutos, por isso não compensa despachar.
+ * Depois de uma mini-série a partir do bloqueio: mostra logo o resultado (o ecrã nunca fica preso),
+ * manda o saldo novo ao bloqueio e reabre a app. O tempo só desconta enquanto vês.
  */
 export async function afterSnack(what: string) {
   const last = state.history[state.history.length - 1];
-  const min = last?.kind === 'snack' ? last.minutes ?? 0 : 0;
-  if (min <= 0 || !spendScreen(state, min)) {
-    toast('Nenhuma rep com boa forma: sem minutos desta vez. Desce até ao fim e controla a subida.', 4500);
-    location.replace('#/');
-    return;
-  }
-  save();
+  const min = last?.kind === 'snack' ? Math.floor(last.minutes ?? 0) : 0;
+  const bal = screenBalance(state);
+  app.innerHTML = `<main class="screen unlock">
+    <div class="lock-ico">${icon(min > 0 ? 'unlock' : 'lock', 40)}</div>
+    <h1>${min > 0 ? `+${min} min ganhos` : 'Sem minutos desta vez'}</h1>
+    <p class="lead">${min > 0 ? `Tens <b class="bal">${bal} min</b>. Só contam enquanto vês.` : 'Nenhuma rep teve boa forma. Desce até ao fim e controla a subida.'}</p>
+    ${min > 0 ? `<button class="btn primary" id="goApp">Abrir ${esc(what)}</button>` : `<a class="btn primary" href="#/session/snack/${encodeURIComponent(what)}">Tentar outra vez</a>`}
+    <a class="btn text" href="#/">Voltar ao início</a>
+  </main>`;
+  if (min <= 0) return;
   fx.go();
-  await syncUnlock();
-  toast(`+${min} min ganhos`, 2500);
-  await (await blocker()).openApp({ what });
-  location.replace('#/');
+  await within(syncUnlock(), 4000).catch(() => {});
+  const open = () => within(blocker().then((b) => b.openApp({ what })), 3000).catch(() => {});
+  const btn = document.getElementById('goApp');
+  if (btn) btn.onclick = () => void open();
+  await open();
 }
 
 /** Aparece quando o Android bloqueia uma app: gasta minutos ganhos ou vai treinar. */
@@ -100,7 +107,9 @@ const tick = (on: boolean) => (on ? '<span class="ok">✓</span>' : '<span class
 /** Cartão das Definições para ligar e afinar o bloqueio. */
 export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'block') {
   const b = await blocker();
+  let last: BlockerStatus | null = null;
   const draw = (s: BlockerStatus) => {
+    last = s;
     const ready = s.service;
     if (part === 'sleep') {
       el.innerHTML = `<label class="toggle"><input type="checkbox" data-c="night" ${s.bed >= 0 ? 'checked' : ''}> Bloquear reels à noite</label>
@@ -109,7 +118,11 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
         <p class="muted small">Entre estas horas os reels ficam fechados em qualquer sítio, sem minutos nem emergência. Recebes um aviso 30 min antes de deitar.</p>` : ''}`;
       return;
     }
-    el.innerHTML = `<p class="status ${s.enabled && ready ? 'ok' : 'bad'}">${s.enabled && ready ? 'Bloqueio ligado' : 'Bloqueio desligado'}</p>
+    const stalled = ready && s.running === false;
+    const away = new Set((s.awayDays ?? '1,2,3,4,5').split(',').filter(Boolean).map(Number));
+    el.innerHTML = `<p class="status ${s.enabled && ready && !stalled ? 'ok' : 'bad'}">${stalled ? 'O Android parou o bloqueio' : s.enabled && ready ? 'Bloqueio ligado' : 'Bloqueio desligado'}</p>
+      ${stalled ? '<p class="small">Está ligado nas definições mas não está a correr. Em Acessibilidade, desliga e volta a ligar "Bombado: bloqueio de reels".</p><button class="btn primary" data-b="acc">Abrir acessibilidade</button>' : ''}
+      ${ready && s.battery === false ? '<div class="warnbox"><p class="small">A poupança de bateria pode parar o bloqueio. Escolhe <b>Sem restrições</b> para a Bombado.</p><button class="btn secondary" data-b="battery">Tirar da poupança de bateria</button></div>' : ''}
       <div class="steps">
         <div class="step">${tick(ready)}<div><b>1. Acesso</b>
           ${ready ? '<p class="small muted">Dado.</p>' : `<p class="small muted">Acessibilidade → Apps transferidas → "Bombado: bloqueio de reels" → Ativar. Se aparecer "Definição restrita": Info da app → ⋮ → "Permitir definições restritas".</p>
@@ -120,7 +133,9 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
             s.where === 'home'
               ? `<p class="small muted">Casa é o teu Wi-Fi <b>ou</b> o horário de casa, para que desligar o Wi-Fi não chegue.</p>
                  <label class="toggle"><input type="checkbox" data-c="sched" ${s.sched ? 'checked' : ''}> Horário de casa</label>
-                 ${s.sched ? `<p class="small muted">Fins de semana e feriados o dia todo. Dias úteis antes das <select data-c="freeFrom" class="mini">${hours(s.freeFrom)}</select> e depois das <select data-c="freeTo" class="mini">${hours(s.freeTo)}</select>.</p>` : ''}
+                 ${s.sched ? `<p class="small muted">Dias em que sais de casa (toca para mudar). Nos outros e nos feriados bloqueia o dia todo.</p>
+                 <div class="chips days-away">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button class="chip-btn ${away.has(d) ? 'on' : ''}" data-away="${d}">${'DSTQQSS'[d]}</button>`).join('')}</div>
+                 <p class="small muted">Nesses dias, só antes das <select data-c="freeFrom" class="mini">${hours(s.freeFrom)}</select> e depois das <select data-c="freeTo" class="mini">${hours(s.freeTo)}</select>.</p>` : ''}
                  <p class="small muted">${s.homeSsid === '*' ? 'Casa = qualquer Wi-Fi (o Android esconde o nome da rede).' : s.homeSsid ? `Casa = Wi-Fi <b>${esc(s.homeSsid)}</b>.` : 'Ainda sem Wi-Fi de casa: por agora conta qualquer Wi-Fi.'} ${s.atHome ? 'Estás em casa agora.' : ''}</p>
                  <button class="btn secondary" data-b="wifi">Usar o Wi-Fi atual como casa</button>`
               : ''
@@ -140,7 +155,8 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
       <button class="btn ${s.enabled ? 'danger' : 'primary'}" data-b="toggle" ${ready ? '' : 'disabled'}>${s.enabled ? 'Desligar bloqueio' : 'Ligar bloqueio'}</button>
       <details class="diag"><summary>Diagnóstico</summary>
         <ul class="small">
-          <li>Acesso de acessibilidade: ${s.service ? '✓ dado' : '✗ falta (passo 1)'}${s.connectedAt ? ` · serviço arrancou ${ago(s.connectedAt)}` : ''}</li>
+          <li>Acesso de acessibilidade: ${s.service ? '✓ dado' : '✗ falta (passo 1)'} · a correr: ${s.running ? '✓' : '✗'}${s.connectedAt ? ` · arrancou ${ago(s.connectedAt)}` : ''}</li>
+          <li>Poupança de bateria: ${s.battery ? '✓ sem restrições' : '✗ pode parar o bloqueio'}</li>
           <li>Bloqueio: ${s.enabled ? '✓ ligado' : '✗ desligado'}</li>
           <li>Agora conta como casa: ${s.where === 'always' ? 'sempre' : s.homeNow ? '✓ sim' : '✗ não'} · Wi-Fi: ${s.onWifi ? esc(s.ssid ?? 'nome escondido') : 'não'}</li>
           <li>Minutos livres: ${s.unlockUntil > Date.now() ? `até às ${hhmm(s.unlockUntil)}` : 'nenhum, está a bloquear'}</li>
@@ -150,6 +166,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
           <li>Hora de dormir agora: ${s.bedtimeNow ? 'sim, tudo bloqueado' : 'não'}${s.strict ? ' · compromisso ativo (sem emergência hoje)' : ''}</li>
           ${s.igIds ? `<li>Ecrãs do Instagram: <code>${esc(s.igIds.slice(0, 300))}</code></li>` : ''}
         </ul>
+        ${s.log ? `<b class="small">O que o bloqueio fez</b><pre class="log">${esc(s.log)}</pre>` : ''}
       </details>`;
   };
   const set = async (c: BlockerConfig) => draw(await b.configure(c));
@@ -158,7 +175,15 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
     const act = t.closest<HTMLElement>('[data-b]')?.dataset.b;
     const where = t.closest<HTMLElement>('[data-where]')?.dataset.where as BlockerStatus['where'] | undefined;
     if (where) return set({ where });
+    const ad = t.closest<HTMLElement>('[data-away]')?.dataset.away;
+    if (ad !== undefined) {
+      const cur = new Set((last?.awayDays ?? '1,2,3,4,5').split(',').filter(Boolean));
+      if (cur.has(ad)) cur.delete(ad);
+      else cur.add(ad);
+      return set({ awayDays: [...cur].sort().join(',') });
+    }
     if (act === 'acc') return b.openAccessibility();
+    if (act === 'battery') return b.requestBattery();
     if (act === 'info') return b.openAppSettings();
     if (act === 'toggle') {
       const s = await b.status();

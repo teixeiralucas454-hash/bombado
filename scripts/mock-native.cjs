@@ -6,17 +6,21 @@ const out = process.argv[3];
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.addInitScript(() => {
-    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {} };
+    // O @capacitor/core substitui window.Capacitor ao carregar: o falso fica fixo.
+    const cap = { Plugins: {} };
+    const fixed = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: () => new Proxy({}, { get: () => async () => ({ remove() {} }) }) };
+    for (const [k, v] of Object.entries(fixed)) Object.defineProperty(cap, k, { get: () => v, set: () => {}, enumerable: true });
+    Object.defineProperty(window, 'Capacitor', { get: () => cap, set: () => {}, configurable: false });
     const st = { service: true, location: true, onWifi: true, ssid: null, locationOn: false, enabled: true, where: 'home', homeSsid: null, tiktok: true, instagram: 'reels', shorts: false,
       unlockUntil: 0, sched: true, freeFrom: 9, freeTo: 18, homeNow: true, connectedAt: Date.now() - 6e5, lastSeen: 'com.instagram.android', lastSeenAt: Date.now() - 6e4,
-      lastBlocked: null, lastBlockedAt: 0, igIds: '', emergUntil: 0, emergUsedToday: false, bed: 1410, wake: 450, bedtimeNow: false, extra: 'com.facebook.katana', strict: false, meterMs: 150000, balanceMs: 0 };
+      lastBlocked: null, lastBlockedAt: 0, igIds: '', emergUntil: 0, emergUsedToday: false, bed: 1410, wake: 450, bedtimeNow: false, extra: 'com.facebook.katana', strict: false, meterMs: 150000, balanceMs: 0, running: true, battery: false, log: '21/12 10:00:01 serviço ligado\n21/12 10:02:11 TikTok: bloqueado, sem saldo', awayDays: '1,2,3,4,5' };
     window.__calls = [];
     window.__bombadoBlockerMock = {
       status: async () => ({ ...st }),
       configure: async (c) => { window.__calls.push(['configure', c]); Object.assign(st, c); return { ...st }; },
       setUnlockUntil: async (o) => { window.__calls.push(['setUnlockUntil', o]); if (o.spentMs) st.meterMs = Math.max(0, st.meterMs - o.spentMs); },
       setWidget: async (o) => { window.__calls.push(['setWidget', o]); },
-      pending: async () => ({ blocked: null }), openAccessibility: async () => {}, openAppSettings: async () => {}, openApp: async () => {},
+      pending: async () => ({ blocked: null }), openAccessibility: async () => {}, openAppSettings: async () => {}, openApp: () => new Promise(() => {}), requestBattery: async () => { window.__calls.push(['requestBattery', {}]); }, pinWidget: async () => ({ ok: true }),
       requestLocation: async () => ({ ...st }), addListener: async () => ({}),
     };
     const day = (d) => new Date(Date.now() - d * 864e5).toISOString();
@@ -38,6 +42,24 @@ const out = process.argv[3];
   await page.goto(url + '#/profile/block'); await page.waitForTimeout(1200);
   await page.reload(); await page.waitForSelector('[data-b=wifi]', { timeout: 8000 }).catch(() => console.log('no wifi btn')); const wifi = await page.$('[data-b=wifi]');
   if (wifi) { await wifi.scrollIntoViewIfNeeded(); await wifi.click(); await page.waitForTimeout(1200); console.log('toast:', await page.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' / '))); }
+  // Dias fora de casa: tocar no sábado liga-o.
+  const sat = await page.$('[data-away="6"]');
+  if (sat) { await sat.click(); await page.waitForTimeout(400); console.log('awayDays', await page.evaluate(() => JSON.stringify(window.__calls.filter((c) => c[1] && c[1].awayDays).map((c) => c[1].awayDays)))); }
+  else console.log('FALHA sem chips de dias');
+  console.log('aviso bateria', !!(await page.$('[data-b=battery]')));
+  // Mini-série a partir do bloqueio, à mão (sem câmara), com o openApp nativo pendurado: o ecrã não pode ficar preso.
+  await page.goto(url + '#/session/snack/TikTok');
+  await page.waitForSelector('#manualGo', { timeout: 30000 });
+  await page.click('#manualGo');
+  await page.waitForSelector('.panel.open [data-action=ready]');
+  await page.click('.panel.open [data-action=ready]');
+  await page.waitForSelector('#tap:not([hidden])');
+  await page.waitForTimeout(4200);
+  for (let i = 0; i < 12; i++) { await page.click('#tap'); await page.waitForTimeout(120); }
+  await page.click('#endSet');
+  await page.waitForSelector('.unlock h1', { timeout: 8000 }).catch(() => console.log('FALHA ecrã preso depois da mini-série'));
+  console.log('depois da mini-série:', await page.evaluate(() => document.querySelector('.unlock h1')?.textContent), '| setUnlockUntil', await page.evaluate(() => window.__calls.filter((c) => c[0] === 'setUnlockUntil').length));
+  await page.screenshot({ path: `${out}/m6-after-snack.png` });
   console.log(errors.length ? errors.join('\n') : 'sem erros');
   await browser.close();
 })();

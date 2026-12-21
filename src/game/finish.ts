@@ -101,6 +101,7 @@ export function gymCheckIn(s: State, now = new Date()) {
   if (s.checkins.includes(k)) return null;
   const before = levelInfo(s.xp).level;
   s.checkins.push(k);
+    s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: s.settings.gymMin ?? 30 };
   s.xp += BONUS.gym;
   const quests = updateQuests(s, { active: true }, now);
   const achievements = checkAchievements(s);
@@ -128,6 +129,7 @@ export function logDay(s: State, date: Date, what: DayLog, now = new Date()) {
   let xp: number;
   if (what === 'gym') {
     s.checkins.push(k);
+    s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: s.settings.gymMin ?? 30 };
     xp = BONUS.gym;
   } else {
     const iso = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12).toISOString();

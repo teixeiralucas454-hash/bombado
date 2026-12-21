@@ -41,7 +41,14 @@ function load(): State {
     if (raw) {
       const s = JSON.parse(raw) as Partial<State>;
       const d = defaultState();
-      return { ...d, ...s, settings: { ...d.settings, ...s.settings } };
+      const st = { ...d, ...s, settings: { ...d.settings, ...s.settings } };
+      // 1.1: valores de teste pedidos pelo Lucas (10 min por rep, 45 min por ginásio). Uma vez só.
+      if (!localStorage.getItem('bombado.mig11')) {
+        st.settings.minPerRep = 10;
+        st.settings.gymMin = 45;
+        localStorage.setItem('bombado.mig11', '1');
+      }
+      return st;
     }
   } catch {
     /* dados corrompidos: começa do zero */

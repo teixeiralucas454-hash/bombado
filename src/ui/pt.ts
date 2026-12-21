@@ -1,7 +1,8 @@
 // Ecrã "PT": dados do corpo, nutrição, avaliação do físico por foto e evolução.
 import { FOCUS_SLOTS } from '../data/focus';
 import { dayKey } from '../data/plan';
-import { analyzePhysique, chooseFocus, loadImage, PhysiqueError, REF, type Measures, type PhotoPart } from '../pose/physique';
+import { chooseFocus, drawLines, loadImage, measureLines, REF, suggestLines, type PhotoPart } from '../pose/physique';
+import { markPhoto } from './marker';
 import { getPhoto, savePhoto } from '../photos';
 import { save, state } from '../store';
 import type { PhysiqueLog } from '../types';
@@ -83,10 +84,11 @@ export function ptScreen() {
     ${measuresCard()}
     <h3>Avaliação do físico</h3>
     <section class="card">
-      <p>Duas fotos de frente, telemóvel na vertical a 1 a 1,5 m, com a luz à tua frente.</p>
+      <p>Tira a foto em qualquer sítio da casa: a app sugere as linhas e tu acertas as pontas com o dedo.</p>
       <ul class="facts">
-        <li><b>De cima:</b> da cabeça ao umbigo, tronco nu, braços um pouco afastados. Mede ombros, cintura e braços.</li>
-        <li><b>De baixo</b> (opcional): da cintura aos pés, de calções. Mede as coxas.</li>
+        <li><b>De cima:</b> de frente, da cabeça ao umbigo, tronco nu, braços um pouco afastados do corpo.</li>
+        <li><b>De baixo</b> (opcional): da cintura aos joelhos, de calções.</li>
+        <li>Para comparar ao longo do tempo: mesmo sítio, mesma luz, mesma distância.</li>
       </ul>
       <label class="btn primary file">${icon('body', 20)} Foto de cima<input data-part="upper" type="file" accept="image/*" capture="user" hidden></label>
       <label class="btn secondary file">Foto de baixo<input data-part="lower" type="file" accept="image/*" capture="user" hidden></label>
@@ -165,15 +167,15 @@ function todayLog(): PhysiqueLog {
 
 async function runAnalysis(file: File, part: PhotoPart) {
   const out = $('#result');
-  out.innerHTML = '<div class="loading inline"><div class="spinner"></div><p>A analisar…</p></div>';
+  out.innerHTML = '<div class="loading inline"><div class="spinner"></div><p>A procurar o corpo…</p></div>';
   const img = await loadImage(file);
-  let m: Measures;
-  try {
-    m = await analyzePhysique(img, part);
-  } catch (err) {
-    out.innerHTML = `<p class="bad">${err instanceof PhysiqueError ? err.message : 'Erro a analisar a foto.'}</p>
-      <button class="btn secondary" id="keep">Guardar a foto mesmo assim</button>
-      <small class="muted">Sem medidas, mas entra na comparação de antes e depois.</small>`;
+  const { lines: guess, how } = await suggestLines(img, part);
+  out.innerHTML = '';
+  const lines = await markPhoto(img, part, guess, how);
+  if (!lines) {
+    out.innerHTML = `<p class="muted">Sem medidas desta vez.</p>
+      <button class="btn secondary" id="keep">Guardar só a foto</button>
+      <small class="muted">Entra na comparação de antes e depois.</small>`;
     $('#keep', out).onclick = async () => {
       const log = todayLog();
       const id = `p${Date.now()}`;
@@ -186,6 +188,7 @@ async function runAnalysis(file: File, part: PhotoPart) {
     };
     return;
   }
+  const m = { ...measureLines(lines, img.width, img.height), preview: drawLines(img, lines) };
   const log = todayLog();
   const id = `p${Date.now()}`;
   await savePhoto(id, m.preview);

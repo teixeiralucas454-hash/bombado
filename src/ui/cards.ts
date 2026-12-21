@@ -1,5 +1,5 @@
 // Cartões do ecrã Hoje: boss semanal, hábitos e banco de tempo de ecrã.
-import { bossState, claimBoss, HABITS, HABIT_XP, habitStreak, screenBalance, spendScreen, toggleHabit } from '../game/extras';
+import { bossState, claimBoss, HABITS, HABIT_XP, habitStreak, screenBalance, spendScreen, toggleHabit, gymMinNow } from '../game/extras';
 import { confetti, fx } from '../game/fx';
 import { dayKey } from '../data/plan';
 import { save, state } from '../store';
@@ -66,7 +66,7 @@ export const cardActions = (rerender: () => void) => ({
     // Na app Android o tempo conta sozinho enquanto vês: não há blocos para gastar.
     const opts = isAndroidApp() ? [] : [10, 20, 30, 60].filter((m) => m <= bal);
     const m = modal(`<h2>Banco de tempo de ecrã</h2>
-      <p>Tens <b>${bal} min</b>. Ganhas ${state.settings.minPerRep || 1} min por cada rep com boa forma (nota 60 ou mais), o mesmo por cada 10 s de prancha ou suspensão e 30 min por cada ida ao ginásio. Semanas seguidas a treinar dão +10% por semana. Reps contadas à mão valem um terço.</p>
+      <p>Tens <b>${bal} min</b>. Ganhas ${state.settings.minPerRep || 1} min por cada rep com boa forma (nota 60 ou mais), o mesmo por cada 10 s de prancha ou suspensão e ${gymMinNow(state)} min por cada ida ao ginásio. Semanas seguidas a treinar dão +10% por semana. Reps contadas à mão valem um terço.</p>
       ${isAndroidApp() ? `<p>É só abrires o TikTok ou os Reels: o tempo conta ao segundo e só enquanto estás a ver. Ao saíres, o resto fica guardado (máximo ${(state.settings.maxBank || 120) / 60} h). Sem saldo, a app fecha e propõe uma série.</p>` : ''}
       ${isAndroidApp() ? '' : opts.length ? `<div class="stack">${opts.map((o) => `<button class="btn" data-spend="${o}">Usar ${o} min</button>`).join('')}</div>` : '<p class="muted">Ainda sem saldo. Faz um treino para ganhar minutos.</p>'}
       ${isAndroidApp() ? '<a class="btn secondary" href="#/profile/block" data-close>Configurar o bloqueio</a>' : `<details class="howto"><summary>Bloquear mesmo os reels e o TikTok</summary>
