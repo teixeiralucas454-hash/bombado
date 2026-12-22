@@ -86,7 +86,6 @@ final class BlockOverlay {
         box.setGravity(Gravity.CENTER);
         box.setBackgroundColor(BG);
         box.setPadding(dp(28), dp(48), dp(28), dp(48));
-        box.addView(text(night ? "😴" : "🔒", 64, Color.WHITE, false));
         box.addView(text(night ? "Hora de dormir" : what + (what.endsWith("s") ? " bloqueados" : " bloqueado"), 26, Color.WHITE, true));
         box.addView(text(
             night
@@ -98,8 +97,8 @@ final class BlockOverlay {
         if (night) {
             box.addView(button("Ok, vou dormir", true, v -> exit()));
         } else {
-            box.addView(button(balance > 0 ? "Usar minutos" : "⚡ Fazer uma série agora", true, v -> openApp(what)));
-            if (balance > 0) box.addView(button("💪 Treinar para ganhar mais", false, v -> openApp(what)));
+            box.addView(button(balance > 0 ? "Usar minutos" : "Fazer uma série agora", true, v -> openApp(what)));
+            if (balance > 0) box.addView(button("Treinar para ganhar mais", false, v -> openApp(what)));
             if (emergencyLeft) box.addView(button("Emergência: 5 min (1× por dia)", false, v -> emergency(sp)));
             box.addView(button("Sair", false, v -> exit()));
         }

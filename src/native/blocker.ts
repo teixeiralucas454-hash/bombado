@@ -2,6 +2,7 @@
 import { dayKey } from '../data/plan';
 import { logScroll, noScrollBonus, screenBalance } from '../game/extras';
 import { onSave, save, state } from '../store';
+import { refreshScreen } from '../ui/refresh';
 import { plainPlugin } from './plugin';
 
 export interface BlockerStatus {
@@ -100,10 +101,11 @@ async function doSync() {
       if (!state.scrollDays || !Object.keys(state.scrollDays).length) logScroll(state, 0);
       // Tempo por acertar desde antes de hoje pode ser de ontem: nesse caso não há bónus.
       else if (spentMs > 0 && state.scrollDays[today] === undefined) state.noScrollPaid = dayKey(new Date(Date.now() - 864e5));
-      const bonus = noScrollBonus(state);
-      if (bonus) {
+      const before = screenBalance(state);
+      if (noScrollBonus(state)) {
         save();
-        void import('../ui/dom').then(({ toast }) => toast(`Ontem sem reels: +${bonus} min de bónus`, 3500));
+        const bonus = screenBalance(state) - before; // com o saldo no teto pode não haver nada a somar
+        if (bonus > 0) void import('../ui/dom').then(({ toast }) => toast(`Ontem sem reels: +${bonus} min de bónus`, 3500));
       }
     }
     if (spentMs > 0) {
@@ -111,7 +113,7 @@ async function doSync() {
       logScroll(state, spentMs / 60_000);
       save();
       // O ecrã Hoje mostra o saldo: redesenha com o valor certo.
-      if (location.hash === '' || location.hash === '#/') window.dispatchEvent(new HashChangeEvent('hashchange'));
+      if (location.hash === '' || location.hash === '#/') refreshScreen();
     }
     const until = state.screenUntil ? Date.parse(state.screenUntil) : 0;
     await b.setUnlockUntil({ until: Number.isFinite(until) ? until : 0, balance: screenBalance(state), spentMs });

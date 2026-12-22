@@ -44,6 +44,7 @@ const { chromium, devices } = require('playwright');
   await page.click('[data-action=ready]');
   await page.waitForTimeout(4500);
   await shot('05-active');
+  await page.click('#tap'); // sem nenhuma rep não há nada para guardar
   await page.click('[data-action=endSet]');
   await page.waitForSelector('.rest-time');
   await shot('06-rest');

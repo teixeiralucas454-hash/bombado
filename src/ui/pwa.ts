@@ -27,7 +27,7 @@ function offerUpdate() {
   if (!pendingUpdate || inSession() || document.querySelector('.update-bar')) return;
   const bar = document.createElement('button');
   bar.className = 'update-bar';
-  bar.innerHTML = '✨ Nova versão da app pronta · <b>Atualizar</b>';
+  bar.innerHTML = 'Nova versão da app pronta · <b>Atualizar</b>';
   bar.onclick = () => void pendingUpdate?.(true);
   document.body.append(bar);
 }
@@ -44,7 +44,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 window.addEventListener('appinstalled', () => {
   installEv = null;
-  toast('📲 App instalada!');
+  toast('App instalada');
 });
 
 export const isInstalled = () =>

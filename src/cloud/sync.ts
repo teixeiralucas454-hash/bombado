@@ -1,8 +1,9 @@
 // Conta e sincronização na nuvem (Supabase). Só é carregado quando há conta: o arranque da app continua leve.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { onSave, replaceState, state } from '../store';
+import { refreshScreen } from '../ui/refresh';
 import type { State } from '../types';
-import { mergeStates } from './merge';
+import { mergeStates, sameData } from './merge';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
 
 let sb: SupabaseClient | null = null;
@@ -77,9 +78,9 @@ async function pull() {
   if (error) return fail(error.message);
   if (data?.data) {
     const merged = mergeStates(state, data.data as State);
-    if (JSON.stringify(merged) !== JSON.stringify(state)) {
+    if (!sameData(merged, state)) {
       replaceState(merged);
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      refreshScreen();
     }
   }
   await push();

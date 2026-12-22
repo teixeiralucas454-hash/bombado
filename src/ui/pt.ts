@@ -8,6 +8,7 @@ import { forgetPhoto } from '../game/physiqueLog';
 import { save, state } from '../store';
 import type { PhysiqueLog } from '../types';
 import { $, app, bind, modal, report, toast } from './dom';
+import { coachActions, proteinCard, proteinGoal } from './coach';
 import { icon } from './icons';
 import { nav } from './screens';
 
@@ -18,7 +19,7 @@ function nutrition() {
   const p = state.profile!;
   if (!p.weightKg || !p.heightCm) return '<p class="muted">Adiciona altura e peso para veres as tuas metas.</p>';
   const bmi = p.weightKg / (p.heightCm / 100) ** 2;
-  const protein = Math.round(p.weightKg * 2);
+  const protein = proteinGoal(); // a mesma meta do contador
   // Mifflin-St Jeor (homem) × atividade moderada + excedente ligeiro para ganhar massa sem muita gordura.
   const kcal = p.age ? Math.round(((10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age + 5) * 1.55 + 300) / 50) * 50 : null;
   return `<div class="stats three">
@@ -26,7 +27,7 @@ function nutrition() {
       <div><b>${protein} g</b><small>Proteína/dia</small></div>
       <div><b>${kcal ?? '?'}</b><small>${kcal ? 'kcal/dia' : 'kcal (põe a idade)'}</small></div>
     </div>
-    <p class="muted small">Proteína ~2 g/kg e um excedente de ~300 kcal para ganhar músculo. Pesa-te 1×/semana: o ideal é subir 0,25 a 0,5 kg por semana. O IMC não distingue músculo de gordura.</p>`;
+    <p class="muted small">Proteína ~1,8 g/kg e um excedente de ~300 kcal para ganhar músculo. Pesa-te 1×/semana: o ideal é subir 0,25 a 0,5 kg por semana. O IMC não distingue músculo de gordura.</p>`;
 }
 
 function weightChart() {
@@ -121,6 +122,8 @@ export function ptScreen() {
       ${weightChart()}
     </section>
 
+    <h3>Proteína de hoje</h3>
+    ${proteinCard()}
     ${measuresCard()}
     <h3>Avaliação do físico</h3>
     <section class="card">
@@ -186,6 +189,7 @@ export function ptScreen() {
     };
 
   bind(app, {
+    ...coachActions(ptScreen),
     eye: (b) => {
       const v = b.closest<HTMLElement>('.veil')!;
       return v.classList.contains('shown') ? cover(v) : uncover(v);
@@ -213,7 +217,7 @@ export function ptScreen() {
 /** Junta as fotos do mesmo dia (de cima e de baixo) numa só avaliação. */
 function todayLog(): PhysiqueLog {
   const k = dayKey(new Date());
-  let log = state.physique.find((l) => l.date.startsWith(k));
+  let log = state.physique.find((l) => dayKey(new Date(l.date)) === k);
   if (!log) {
     log = { date: new Date().toISOString(), vtaper: null, arm: null, thigh: null, shoulderTilt: 0, hipTilt: 0, focus: [], photoId: '' };
     state.physique.push(log);

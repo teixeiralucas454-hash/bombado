@@ -25,7 +25,7 @@ export async function shareCard(c: Card) {
   x.textAlign = 'left';
   x.fillStyle = '#c6ff3d';
   x.font = font(900, 54);
-  x.fillText('💪 BOMBADO', 80, 130);
+  x.fillText('BOMBADO', 80, 130);
   x.fillStyle = '#f2f5f8';
   x.font = font(900, 96);
   x.fillText(c.title, 80, 300);
@@ -41,7 +41,7 @@ export async function shareCard(c: Card) {
 
   const stats: [string, string][] = [
     [String(c.reps), 'reps verificadas'],
-    [`🔥 ${c.streak}`, 'dias seguidos'],
+    [String(c.streak), 'dias seguidos'],
     [String(c.level), c.rank],
   ];
   if (c.grade) stats.push([c.grade, 'nota de técnica']);

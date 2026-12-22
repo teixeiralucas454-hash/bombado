@@ -4,7 +4,8 @@ import { buildWorkout, type PlannedItem } from '../data/plan';
 import { finishSession, type Summary } from '../game/finish';
 import { confetti, fx, speak } from '../game/fx';
 import { comboMult, holdXpPerSec, repXp } from '../game/rewards';
-import { GOOD_FORM } from '../game/extras';
+import { clearDraft, saveDraft } from '../game/draft';
+import { GOOD_FORM, sessionMinutes } from '../game/extras';
 import { countsReps, GapCounter, HoldTimer, RepCounter, type Grade, type Landmark, type Tracker } from '../pose/engine';
 import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
 import { save, state } from '../store';
@@ -54,7 +55,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     <div class="combo" id="combo"></div>
     <div class="lastrun" id="ghost"></div>
     <div class="grade" id="grade"></div>
-    <div class="xp-total"><b id="xp">0</b> XP</div>
+    <div class="xp-total"><b id="mins">0</b> min <span><b id="xp">0</b> XP</span></div>
     <div class="guide" id="guide"></div>
     <div class="hint" id="hint"></div>
     <div class="demo" id="demo"></div>
@@ -69,7 +70,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   const stage = $('.stage');
   const el = {
     exName: $('#exName'), setInfo: $('#setInfo'), count: $('#count'), target: $('#target'),
-    depth: $('#depth'), combo: $('#combo'), xp: $('#xp'), hint: $('#hint'), demo: $('#demo'),
+    depth: $('#depth'), combo: $('#combo'), xp: $('#xp'), mins: $('#mins'), hint: $('#hint'), demo: $('#demo'),
     floaters: $('#floaters'), ghost: $('#ghost'), grade: $('#grade'), panel: $('#panel'), endSet: $('#endSet'),
   };
   const setText = (e: HTMLElement, t: string) => {
@@ -83,6 +84,34 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   const hidePanel = () => el.panel.classList.remove('open');
 
   const cur = () => steps[stepIdx]!;
+  let paused = false; // diálogo aberto: nada conta e nada avança
+  let pausedAt = 0;
+
+  /** A série que está a ser feita agora, ou null se ainda não tem nada. */
+  function partial(): SetLog | null {
+    if (stepIdx >= steps.length || !tracker || (phase !== 'active' && phase !== 'done')) return null;
+    const { it } = cur();
+    if (manual) {
+      const done = it.hold ? Math.floor(((paused ? pausedAt : performance.now()) - manualT0) / 1000) : manualCount;
+      return done > 0 ? { ex: it.ex, done, target: it.target, manual: true } : null;
+    }
+    if (!countsReps(tracker)) {
+      const done = Math.floor(tracker.seconds);
+      return done > 0 ? { ex: it.ex, done, target: it.target } : null;
+    }
+    const n = tracker.count, done = n + tapped;
+    return done > 0 ? { ex: it.ex, done, target: it.target, a: setA, g: setGood, ...(n ? { q: setQ / n } : {}), ...(tapped ? { m: tapped } : {}) } : null;
+  }
+  const allSets = () => {
+    const p = partial();
+    return p ? [...logs, p] : logs;
+  };
+  /** A cada rep: minutos no ecrã e rascunho gravado, para nada se perder se a app fechar. */
+  function progressSaved() {
+    const sets = allSets();
+    setText(el.mins, String(sessionMinutes(state, sets)));
+    if (sets.length) saveDraft({ kind, items, logs: sets, xp, bestCombo });
+  }
   const guide = $('#guide');
   let guideKey = '';
   let hintUntil = 0;
@@ -146,7 +175,8 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   if (cam) stage.classList.toggle('mirror', cam.facing === 'user');
   keepAwake();
   document.addEventListener('visibilitychange', onVis);
-  window.addEventListener('hashchange', cleanup, { once: true });
+  // Outro ecrã à frente (bloqueio, alarme): pára tudo. O rascunho guarda o que foi feito.
+  window.addEventListener('hashchange', () => { phase = 'done'; cleanup(); }, { once: true });
 
   if (cam) {
     cam.onFail = () => showHint('A câmara não está a responder: conta com o botão +1 rep', 5000, 'bad');
@@ -221,6 +251,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     hidePanel();
     let n = 3;
     const tick = () => {
+      if (paused) return;
       if (n === 0) {
         clearInterval(timer);
         fx.go();
@@ -244,12 +275,12 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     manualT0 = performance.now();
     const { it } = cur();
     clearInterval(manualTick);
-    if (it.hold) manualTick = window.setInterval(() => setText(el.count, fmtTime(Math.floor((performance.now() - manualT0) / 1000))), 250);
+    if (it.hold) manualTick = window.setInterval(() => !paused && setText(el.count, fmtTime(Math.floor((performance.now() - manualT0) / 1000))), 250);
   }
 
   /** +1 rep: conta à mão a que a câmara falhou. */
   function tapRep() {
-    if (phase !== 'active' || cur().it.hold) return;
+    if (phase !== 'active' || paused || cur().it.hold) return;
     if (!manual) {
       tapped++;
       const n = reps() + tapped, t = performance.now();
@@ -258,6 +289,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       speak(String(n));
       lastRepAt = t;
       hitTarget(n, t);
+      progressSaved();
       return;
     }
     manualCount++;
@@ -265,6 +297,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     fx.rep(1);
     speak(String(manualCount));
     if (manualCount === cur().it.target) el.endSet.classList.add('glow');
+    progressSaved();
   }
 
   const reps = () => (tracker && countsReps(tracker) ? tracker.count : 0);
@@ -279,22 +312,15 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     if (phase !== 'active' || !tracker) return;
     const { it } = cur();
     clearInterval(manualTick);
-    if (manual) {
-      const done = it.hold ? Math.floor((performance.now() - manualT0) / 1000) : manualCount;
-      logs.push({ ex: it.ex, done, target: it.target, manual: true });
-      fx.setDone();
-      stepIdx++;
-      if (stepIdx >= steps.length) return finish();
-      return rest(done >= it.target);
-    }
-    const n = reps();
-    const done = countsReps(tracker) ? n + tapped : Math.floor(tracker.seconds);
-    logs.push(countsReps(tracker) && done ? { ex: it.ex, done, target: it.target, a: setA, g: setGood, ...(n ? { q: setQ / n } : {}), ...(tapped ? { m: tapped } : {}) } : { ex: it.ex, done, target: it.target });
+    const log = partial() ?? { ex: it.ex, done: 0, target: it.target, ...(manual ? { manual: true } : {}) };
+    logs.push(log);
+    phase = 'rest'; // a série já está em logs: não volta a contar como série em curso
+    progressSaved();
     fx.setDone();
-    speak(done >= it.target ? 'Série concluída!' : 'Série terminada');
+    speak(log.done >= it.target ? 'Série concluída!' : 'Série terminada');
     stepIdx++;
     if (stepIdx >= steps.length) return finish();
-    rest(done >= it.target);
+    rest(log.done >= it.target);
   }
 
   function rest(hit: boolean) {
@@ -335,6 +361,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       skip: done,
     };
     timer = setInterval(() => {
+      if (paused) return;
       left--;
       if (left <= 3 && left > 0) {
         fx.tick();
@@ -350,23 +377,30 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
 
   function finish() {
     if (phase === 'done') return;
+    // Sair a meio de uma série também a guarda.
+    const p = partial();
+    if (p) logs.push(p);
     phase = 'done';
     cleanup();
     // Saída sempre à vista, e ao fim de 3 s sai sozinho se o ecrã seguinte não abrir.
     showPanel('<div class="intro"><h2>A guardar…</h2><button class="btn secondary" data-action="quit">Voltar ao início</button></div>');
     setTimeout(() => root.isConnected && goHome(), 3000);
-    if (!logs.length) {
+    if (!logs.some((l) => l.done > 0)) {
       // Saltou tudo: não há nada para guardar.
+      clearDraft();
       toast('Não fizeste nenhuma série: nada foi guardado');
       location.replace('#/');
       return;
     }
+    const had = state.history.length;
     try {
       const summary = finishSession(state, kind, items, logs, xp, bestCombo);
       save();
+      clearDraft();
       onDone(summary);
     } catch (e) {
       report('acabar treino', e);
+      if (state.history.length > had) clearDraft(); // já entrou no histórico; senão o rascunho recupera-o no início
       save();
       toast('Houve um erro no fim, mas as séries ficaram guardadas');
       goHome();
@@ -390,7 +424,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const color = t < flash ? BAD : lm ? GOOD : IDLE;
     drawSkeleton(canvas, lm, color);
     stage.classList.toggle('seen', !!lm);
-    if (phase !== 'active' || !tracker) return;
+    if (phase !== 'active' || paused || !tracker) return;
     const { it } = cur();
 
     if (countsReps(tracker)) {
@@ -415,6 +449,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         holdXpSecs++;
         addXp(holdXpPerSec(it.ex), false);
         if (holdXpSecs % 10 === 0) speak(String(holdXpSecs));
+        progressSaved();
       }
       if (f.seconds >= it.target && !targetHitAt) {
         targetHitAt = t;
@@ -453,6 +488,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const m = comboMult(combo);
     el.combo.innerHTML = combo >= 3 ? `<b>${combo}</b> combo${m > 1 ? ` <i>×${m.toFixed(1)}</i>` : ''}` : '';
     hitTarget(count, t);
+    progressSaved();
   }
 
   function onReject(msg: string, t: number) {
@@ -506,35 +542,41 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     },
     quit: () => {
       if (phase === 'done') return goHome();
-      const prev = phase;
-      let leaving = false;
+      if (paused) return;
+      const sets = allSets().filter((l) => l.done > 0);
+      paused = true;
+      pausedAt = performance.now();
       const m = modal(`<h2>Sair do treino?</h2>
-        <p>${logs.length ? `Já fizeste ${logs.length} séries. Podes guardar o que fizeste (com menos de 75% das séries não conta como treino completo).` : 'Ainda não fizeste nenhuma série.'}</p>
+        <p>${sets.length ? `Tens <b>${sessionMinutes(state, sets)} min</b> ganhos neste treino. Guardar mantém-nos${freeEx ? '' : ', mas só conta como treino completo com 75% das séries'}.` : 'Ainda não fizeste nenhuma rep.'}</p>
         <div class="col">
           <button class="btn" data-close>Continuar a treinar</button>
           ${stepIdx < steps.length ? '<button class="btn secondary" id="skipEx">Saltar este exercício</button>' : ''}
-          ${logs.length ? '<button class="btn secondary" id="saveQuit">Guardar e sair</button>' : ''}
+          ${sets.length ? '<button class="btn secondary" id="saveQuit">Guardar e sair</button>' : ''}
           <button class="btn danger" id="quit">Sair sem guardar</button>
         </div>`, () => {
-        if (!leaving) phase = prev;
+        // Os relógios da série não contam o tempo do diálogo.
+        const gap = performance.now() - pausedAt;
+        manualT0 += gap;
+        if (lastRepAt) lastRepAt += gap;
+        invalidSince = 0;
+        paused = false;
       });
-      if (phase === 'active') phase = 'intro'; // pausa a contagem enquanto o diálogo está aberto
       $('#quit', m.el).onclick = () => {
-        leaving = true;
         m.close();
         phase = 'done';
         cleanup();
+        clearDraft();
         goHome();
       };
       m.el.querySelector<HTMLElement>('#skipEx')?.addEventListener('click', () => {
-        leaving = true;
         m.close();
         clearInterval(timer);
+        const p = partial(); // o que já fez desta série fica
+        if (p) logs.push(p);
         tracker = null;
         skipExercise();
       });
       m.el.querySelector<HTMLElement>('#saveQuit')?.addEventListener('click', () => {
-        leaving = true;
         m.close();
         finish();
       });

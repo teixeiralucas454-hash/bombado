@@ -6,7 +6,7 @@ import { screenBalance, spendScreen } from '../game/extras';
 import { fx } from '../game/fx';
 import { blocker, syncUnlock, type BlockerConfig, type BlockerStatus } from '../native/blocker';
 import { save, state } from '../store';
-import { app, esc, toast } from './dom';
+import { app, esc, goHome, report, toast, within } from './dom';
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 
@@ -17,9 +17,6 @@ function snackBtn(primary: boolean, what: string) {
   const min = Math.floor(it.target * (state.settings.minPerRep || 1));
   return `<a class="btn ${primary ? 'secondary' : 'primary'}" href="#/session/snack/${encodeURIComponent(what)}">${icon('bolt', 18)} ${it.target} ${EX[it.ex]!.name.toLowerCase()} agora, até ${min} min</a>`;
 }
-
-/** Espera no máximo ms: uma chamada nativa pendurada nunca pode prender o ecrã. */
-const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]);
 
 /**
  * Depois de uma mini-série a partir do bloqueio: mostra logo o resultado (o ecrã nunca fica preso),
@@ -32,7 +29,7 @@ export async function afterSnack(what: string) {
   app.innerHTML = `<main class="screen unlock">
     <div class="lock-ico">${icon(min > 0 ? 'unlock' : 'lock', 40)}</div>
     <h1>${min > 0 ? `+${min} min ganhos` : 'Sem minutos desta vez'}</h1>
-    <p class="lead">${min > 0 ? `Tens <b class="bal">${bal} min</b>. Só contam enquanto vês.` : 'Nenhuma rep teve boa forma. Desce até ao fim e controla a subida.'}</p>
+    <p class="lead">${min > 0 ? `Tens <b class="bal">${bal} min</b>. Só contam enquanto vês.` : 'Não contei nenhuma rep. Desce até ao fim e volta acima.'}</p>
     ${min > 0 ? `<button class="btn primary" id="goApp">Abrir ${esc(what)}</button>` : `<a class="btn primary" href="#/session/snack/${encodeURIComponent(what)}">Tentar outra vez</a>`}
     <a class="btn text" href="#/">Voltar ao início</a>
   </main>`;
@@ -48,7 +45,7 @@ export async function afterSnack(what: string) {
 /** Aparece quando o Android bloqueia uma app: gasta minutos ganhos ou vai treinar. */
 export function unlockScreen(what: string) {
   const bal = screenBalance(state);
-  const opts = [5, 10, 15, 30, 60].filter((m) => m <= bal);
+  const opts = [5, 15, 30, 60].filter((m) => m <= bal);
   app.innerHTML = `<main class="screen unlock">
     <div class="lock-ico">${icon('lock', 40)}</div>
     <h1>${esc(what)} bloqueado${/s$/.test(what) ? 's' : ''}</h1>
@@ -56,20 +53,27 @@ export function unlockScreen(what: string) {
     ${
       opts.length
         ? `<div class="spend-grid">${opts.map((m) => `<button class="btn primary" data-spend="${m}">${m} min</button>`).join('')}</div>`
-        : `<p class="muted">Sem saldo. Faz uma série: cada rep bem feita vale ${state.settings.minPerRep || 1} min.</p>`
+        : `<p class="muted">Sem saldo. Faz uma série: cada rep vale até ${state.settings.minPerRep || 1} min.</p>`
     }
     ${snackBtn(opts.length > 0, what)}
     <a class="btn text" href="#/">Ir para o treino completo</a>
   </main>`;
+  let spending = false;
   app.querySelector('.spend-grid')?.addEventListener('click', async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-spend]');
-    if (!b || !spendScreen(state, Number(b.dataset.spend))) return;
+    if (!b || spending || !spendScreen(state, Number(b.dataset.spend))) return;
+    spending = true; // dois toques seguidos não gastam duas vezes
     save();
     fx.go();
-    await syncUnlock();
-    toast(`Livre até às ${hhmm(Date.parse(state.screenUntil!))}`, 2500);
-    await (await blocker()).openApp({ what });
-    location.replace('#/');
+    try {
+      await within(syncUnlock(), 4000);
+      toast(`Livre até às ${hhmm(Date.parse(state.screenUntil!))}`, 2500);
+      await within(blocker().then((n) => n.openApp({ what })), 3000);
+    } catch (err) {
+      report('gastar minutos', err);
+      toast('Os minutos estão ativos. Abre a app à mão.', 3500);
+    }
+    goHome();
   });
 }
 

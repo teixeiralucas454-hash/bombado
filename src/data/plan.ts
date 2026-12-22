@@ -1,5 +1,6 @@
 // Gerador de plano: divisão empurrar / puxar / pernas com sobrecarga progressiva.
 // Cada "slot" tem uma escada de exercícios do mais fácil para o mais difícil.
+import { fmtHours, sleepHours } from '../game/sleep';
 import type { PainArea, GymPart, Profile, SessionLog, SetLog, SlotState, State, WorkoutKind } from '../types';
 import { EX } from './exercises';
 import { isHoliday } from './holidays';
@@ -221,7 +222,7 @@ export function coach(s: State, now = new Date()) {
   let factor = comeback(s, now).factor;
   let setsDelta = 0;
   // Descarga: semanas com treino antes desta; a 6.ª é mais leve.
-  const weeks = new Set(s.history.filter((h) => h.complete && h.date.slice(0, 10) < dayKey(new Date(weekKey(now)))).map((h) => weekKey(new Date(h.date))));
+  const weeks = new Set(s.history.filter((h) => h.complete && dayOf(h.date) < weekKey(now)).map((h) => weekKey(new Date(h.date))));
   const deload = weeks.size > 0 && (weeks.size + 1) % 6 === 0;
   if (deload) {
     setsDelta = -1;
@@ -229,13 +230,14 @@ export function coach(s: State, now = new Date()) {
     notes.push('Semana de descarga: menos uma série e reps mais leves. É aqui que o músculo recupera e cresce.');
   }
   const sl = (s.sleep ?? []).find((x) => x.date === today);
-  if (sl && (sl.h < 6 || sl.feel === 0)) {
+  const slept = sleepHours(s, today) ?? 0; // noite mais sonecas
+  if (sl && (slept < 6 || sl.feel === 0)) {
     factor *= 0.85;
-    notes.push(`Dormiste pouco${sl.h < 6 ? ` (${sl.h} h)` : ''}: hoje o treino é mais leve.`);
+    notes.push(slept < 6 ? `Dormiste pouco (${fmtHours(slept)}): hoje o treino é mais leve.` : 'Acordaste cansado: hoje o treino é mais leve.');
   } else {
     // Dívida de sono: o que faltou para 7,5 h nas últimas 7 noites registadas.
     const week = (s.sleep ?? []).filter((x) => x.date < today && Date.parse(x.date) > now.getTime() - 8 * 864e5);
-    const debt = week.reduce((a, x) => a + Math.max(0, 7.5 - x.h), 0);
+    const debt = week.reduce((a, x) => a + Math.max(0, 7.5 - (sleepHours(s, x.date) ?? x.h)), 0);
     if (debt >= 5) {
       factor *= 0.9;
       notes.push(`Dívida de sono de ${Math.round(debt)} h esta semana: treino um pouco mais leve até recuperares.`);
@@ -243,7 +245,7 @@ export function coach(s: State, now = new Date()) {
   }
   // Sobretreino: 5 ou mais treinos (casa + ginásio) em 7 dias.
   const recent = new Set([
-    ...s.history.filter((h) => h.complete && !['snack', 'mobility'].includes(h.kind) && Date.parse(h.date) > now.getTime() - 7 * 864e5 && !h.date.startsWith(today)).map((h) => h.date.slice(0, 10)),
+    ...s.history.filter((h) => h.complete && !['snack', 'mobility'].includes(h.kind) && Date.parse(h.date) > now.getTime() - 7 * 864e5 && dayOf(h.date) !== today).map((h) => dayOf(h.date)),
     ...s.checkins.filter((c) => c < today && Date.parse(c) > now.getTime() - 7 * 864e5),
   ]);
   if (recent.size >= 5) {
@@ -251,7 +253,7 @@ export function coach(s: State, now = new Date()) {
     notes.push(`Já são ${recent.size} treinos em 7 dias: hoje mais leve. O músculo cresce no descanso.`);
   }
   // Teste de força mensal: o 1.º treino do mês.
-  const test = !s.history.some((h) => h.complete && h.date.startsWith(today.slice(0, 7)) && !['snack', 'mobility'].includes(h.kind)) && s.history.some((h) => h.complete);
+  const test = !s.history.some((h) => h.complete && dayOf(h.date).startsWith(today.slice(0, 7)) && !['snack', 'mobility'].includes(h.kind)) && s.history.some((h) => h.complete);
   if (test) notes.push('Teste de força do mês: na 1.ª série de flexões e de barras faz o máximo que conseguires.');
   const pain = (s.pain ?? []).find((x) => x.date === today)?.areas ?? [];
   const skip = new Set(pain.flatMap((a) => PAIN_SKIP[a]));
@@ -360,6 +362,9 @@ export function progress(slots: Record<string, SlotState>, items: PlannedItem[],
 // ---------- calendário ----------
 export const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Dia local de uma data guardada (os treinos ficam em UTC: entre a meia-noite e a 1h, no verão, o texto diz o dia anterior). */
+export const dayOf = (iso: string) => (iso.length === 10 ? iso : dayKey(new Date(iso)));
 
 export const isTrainingDay = (p: Profile, d: Date) => p.days.includes(d.getDay()) || (p.holidays !== false && isHoliday(d));
 

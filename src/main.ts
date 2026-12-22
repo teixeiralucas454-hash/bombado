@@ -7,15 +7,19 @@ import { applyShields } from './game/rewards';
 import { save, state } from './store';
 import type { WorkoutKind } from './types';
 import { app, goHome, report, toast } from './ui/dom';
+import { recoverDraft } from './game/draft';
 import { exercisesScreen, home, loginScreen, onboarding, progressScreen, settingsScreen, workoutPreview } from './ui/screens';
 import { initUpdates } from './ui/pwa';
 import { cloudEnabled, hasSession } from './cloud/config';
 import { summaryScreen } from './ui/summary';
 import { initNative, isNative } from './native/blocker';
+import { initAlarm, isRinging } from './native/alarm';
 
 // Na app Android os ficheiros vêm dentro do APK: não há service worker.
-if (isNative()) initNative();
-else initUpdates();
+if (isNative()) {
+  initNative();
+  initAlarm();
+} else initUpdates();
 // Com conta: sincroniza em segundo plano depois do primeiro ecrã aparecer.
 if (cloudEnabled() && hasSession()) setTimeout(() => void import('./cloud/sync').then((c) => c.start()).catch(() => {}), 800);
 
@@ -44,6 +48,19 @@ function draw(): unknown {
   const [, page = '', arg, extra] = location.hash.split('/');
   if (!state.profile && page !== 'start' && page !== 'login') return void (location.hash = '#/start');
   window.scrollTo(0, 0);
+  if (isRinging() && page !== 'alarm') return void (location.hash = '#/alarm');
+  // Um treino que ficou a meio (app fechada pelo Android, outro ecrã à frente) é fechado aqui: as reps contam.
+  if (page !== 'session' && page !== 'alarm' && state.profile) {
+    try {
+      const r = recoverDraft(state);
+      if (r) {
+        save();
+        toast(`Guardei o treino que ficou a meio: +${r.minutes} min`, 4000);
+      }
+    } catch (e) {
+      report('recuperar treino', e);
+    }
+  }
   document.querySelectorAll('.modal').forEach((m) => m.remove()); // uma folha aberta não passa para o ecrã seguinte
   switch (page) {
     case 'start':
@@ -77,6 +94,8 @@ function draw(): unknown {
         }, free),
       );
     }
+    case 'alarm':
+      return import('./ui/alarm').then(({ alarmScreen }) => alarmScreen());
     case 'unlock':
       return import('./ui/blocker').then(({ unlockScreen }) => unlockScreen(decodeURIComponent(arg ?? 'TikTok')));
     case 'summary':
@@ -90,7 +109,7 @@ function draw(): unknown {
 const used = applyShields(state);
 if (used.length) {
   save();
-  setTimeout(() => toast(`🛡️ Usaste ${used.length} escudo${used.length > 1 ? 's' : ''}: a tua streak está salva!`, 4000), 600);
+  setTimeout(() => toast(`Usaste ${used.length} escudo${used.length > 1 ? 's' : ''}: a tua streak está salva`, 4000), 600);
 }
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -114,6 +133,8 @@ if (isNative())
     App.addListener('backButton', () => {
       const m = document.querySelector<HTMLElement>('.modal');
       if (m) return void m.click();
+      if (document.querySelector('.warmup')) return goHome();
+      if (document.querySelector('.alarm')) return void toast('Só pára com as flexões');
       const quit = document.querySelector<HTMLElement>('.session [data-action=quit]');
       if (quit) return void quit.click();
       const h = location.hash;

@@ -1,6 +1,9 @@
 package pt.bombado.app;
 
+import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowManager;
 import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 
@@ -10,8 +13,31 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(BlockerPlugin.class);
         registerPlugin(VoicePlugin.class);
+        registerPlugin(AlarmPlugin.class);
+        if (Alarms.shouldRing(this)) overLock(true);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+    }
+
+    /** Com o despertador a tocar, a app abre por cima do ecrã bloqueado e acende o ecrã. */
+    @SuppressWarnings("deprecation")
+    void overLock(boolean on) {
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(on);
+            setTurnScreenOn(on);
+        } else {
+            int f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON;
+            if (on) getWindow().addFlags(f);
+            else getWindow().clearFlags(f);
+        }
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        if (Alarms.shouldRing(this)) overLock(true);
+        super.onNewIntent(intent);
     }
 
     /** A Bombado está à frente: o ecrã de bloqueio nunca pode ficar por cima dela a apanhar os toques. */
@@ -21,6 +47,7 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         inFront = true;
+        if (!Alarms.shouldRing(this)) overLock(false); // sem alarme, a app não aparece por cima do ecrã bloqueado
         BlockerService.hideOverlay();
     }
 

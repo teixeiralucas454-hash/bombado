@@ -1,6 +1,6 @@
 // Sistema de recompensas: XP, níveis, combos, streaks, baús aleatórios e conquistas.
 import { EX } from '../data/exercises';
-import { dayKey, isTrainingDay } from '../data/plan';
+import { dayKey, dayOf, isTrainingDay } from '../data/plan';
 import type { SessionLog, State } from '../types';
 
 // ---------- níveis ----------
@@ -31,7 +31,7 @@ export const BONUS = { complete: 100, perfect: 50, perStreakDay: 10, maxStreakBo
 
 // ---------- streak ----------
 function activeDays(s: State) {
-  return new Set([...s.history.filter((h) => h.complete).map((h) => h.date.slice(0, 10)), ...s.checkins, ...s.usedShields]);
+  return new Set([...s.history.filter((h) => h.complete).map((h) => dayOf(h.date)), ...s.checkins, ...s.usedShields]);
 }
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 

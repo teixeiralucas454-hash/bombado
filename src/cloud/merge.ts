@@ -24,6 +24,7 @@ export function mergeStates(local: State, remote: State): State {
   if (empty(local)) return remote;
   if (empty(remote)) return local;
   const newer = (remote.updatedAt ?? '') > (local.updatedAt ?? '') ? remote : local;
+  const older = newer === local ? remote : local; // no mesmo dia ganha o registo mais recente
   const photosDeleted = union(local.photosDeleted ?? [], remote.photosDeleted ?? []).slice(-200);
   const habits: Record<string, string[]> = { ...local.habits };
   for (const [k, v] of Object.entries(remote.habits ?? {})) habits[k] = union(habits[k] ?? [], v);
@@ -43,16 +44,26 @@ export function mergeStates(local: State, remote: State): State {
     bossClaimed: union(local.bossClaimed ?? [], remote.bossClaimed ?? []),
     photosDeleted,
     // Para a mesma avaliação ganha o lado mais recente (uma foto substituída não volta atrás).
-    physique: scrubPhotos(byKey(newer === local ? remote.physique : local.physique, newer.physique, (p) => p.date), photosDeleted).sort((a, b) => a.date.localeCompare(b.date)),
-    weights: byKey(local.weights, remote.weights, (w) => w.date).sort((a, b) => a.date.localeCompare(b.date)),
+    physique: scrubPhotos(byKey(older.physique, newer.physique, (p) => p.date), photosDeleted).sort((a, b) => a.date.localeCompare(b.date)),
+    weights: byKey(older.weights, newer.weights, (w) => w.date).sort((a, b) => a.date.localeCompare(b.date)),
     habits,
-    sleep: byKey(local.sleep ?? [], remote.sleep ?? [], (x) => x.date).sort((a, b) => a.date.localeCompare(b.date)),
-    measures: byKey(local.measures ?? [], remote.measures ?? [], (x) => x.date).sort((a, b) => a.date.localeCompare(b.date)),
-    food: { ...(local.food ?? {}), ...(remote.food ?? {}), ...(newer.food ?? {}) },
+    sleep: byKey(older.sleep ?? [], newer.sleep ?? [], (x) => x.date).sort((a, b) => a.date.localeCompare(b.date)),
+    measures: byKey(older.measures ?? [], newer.measures ?? [], (x) => x.date).sort((a, b) => a.date.localeCompare(b.date)),
+    food: { ...(older.food ?? {}), ...(newer.food ?? {}) },
+    naps: { ...(older.naps ?? {}), ...(newer.naps ?? {}) },
+    screenBonus: Math.max(local.screenBonus ?? 0, remote.screenBonus ?? 0),
     screenSpent: Math.max(local.screenSpent ?? 0, remote.screenSpent ?? 0),
     scrollDays: { ...(remote.scrollDays ?? {}), ...(local.scrollDays ?? {}) },
     screenUntil: [local.screenUntil, remote.screenUntil].filter(Boolean).sort().pop() ?? null,
     backupAt: [local.backupAt, remote.backupAt].filter(Boolean).sort().pop() ?? null,
     updatedAt: newer.updatedAt,
   };
+}
+
+/** Iguais sem olhar à ordem das chaves: a base de dados devolve o JSON com outra ordem. */
+export function sameData(a: unknown, b: unknown): boolean {
+  if (a === b || (a ?? undefined) === (b ?? undefined)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false;
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => sameData(x[k], y[k]));
 }

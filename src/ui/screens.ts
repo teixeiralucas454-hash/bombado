@@ -1,7 +1,7 @@
 // Ecrãs principais: boas-vindas, hoje, pré-treino, progresso, exercícios e definições.
 import { EX, EXERCISES } from '../data/exercises';
 import { isAndroidApp, isNative } from '../native/blocker';
-import { buildWorkout, comeback, dayKey, initialSlots, isGymDay, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
+import { buildWorkout, comeback, dayKey, dayOf, initialSlots, isGymDay, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
 import { isHoliday } from '../data/holidays';
 import { dayStatus, gymCheckIn, logDay, MANUAL_XP, unlogDay, type DayLog } from '../game/finish';
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
@@ -15,10 +15,11 @@ import { $, $$, app, bind, esc, fmtTime, modal, toast } from './dom';
 import { exFigure } from './figure';
 import { avatarSvg } from './avatar';
 import { cloudEnabled } from '../cloud/config';
-import { bossCard, cardActions, payBoss } from './cards';
+import { bossCard, payBoss } from './cards';
 import { barChart, lineChart } from './charts';
 import { bestSetTrend, weeklyReps, weeksToGoal } from '../game/stats';
-import { coachActions, coachNotes, morningCard, painChips, recoveryScore } from './coach';
+import { coachActions, coachNotes, morningCard, napsRow, painChips, recoveryScore } from './coach';
+import { fmtHours, napMin, sleepHours } from '../game/sleep';
 import { icon } from './icons';
 import { coach } from '../data/plan';
 import { canPromptInstall, isInstalled, isIOS, promptInstall, reminderIcs, shareFile } from './pwa';
@@ -146,7 +147,7 @@ export function onboarding() {
 function tour() {
   const steps = [
     ['play', 'Um toque e treinas', 'No ecrã Hoje, "Começar" abre o treino do dia e a câmara. Pousa o telemóvel na vertical, de frente para ti.'],
-    ['check', 'Só conta o que fazes bem', 'Cada rep leva uma nota de 0 a 100. Com 60 ou mais vale minutos de reels. Meias reps não contam.'],
+    ['check', 'Só conta o que fazes bem', 'Cada rep leva uma nota de 0 a 100. Com 60 ou mais vale os minutos todos, abaixo disso metade. Meias reps não contam.'],
     ['lock', 'Reels custam treino', 'Em casa, o TikTok e os Reels só abrem com saldo, e o tempo conta só enquanto vês. Ativa em Perfil → Bloquear reels.'],
   ];
   let i = 0;
@@ -166,7 +167,7 @@ export function home() {
   const p = state.profile!;
   const today = new Date();
   const key = dayKey(today);
-  const doneToday = state.history.some((h) => h.complete && h.date.startsWith(key));
+  const doneToday = state.history.some((h) => h.complete && dayOf(h.date) === key);
   const gymToday = state.checkins.includes(key);
   const training = isTrainingDay(p, today);
   // Dia de ginásio em que não dá para ir: escolhe-se treinar em casa (fica guardado só para hoje).
@@ -185,7 +186,7 @@ export function home() {
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
     const k = dayKey(d);
-    const done = state.history.some((h) => h.complete && h.date.startsWith(k));
+    const done = state.history.some((h) => h.complete && dayOf(h.date) === k);
     const g = state.checkins.includes(k);
     const shield = state.usedShields.includes(k);
     const cls = done ? 'd-done' : g ? 'd-gym' : shield ? 'd-shield' : isTrainingDay(p, d) ? 'd-plan' : 'd-off';
@@ -250,9 +251,10 @@ export function home() {
       ? `<section class="sleep-log">${morningCard()}</section>`
       : `<a class="row-item" href="#/profile/sleep">
           <span class="ri-icon">${icon('moon')}</span>
-          <span class="ri-text"><b>${sl ? `${sl.h} h dormidas` : 'Sem registo hoje'}</b><small id="bedState">${rec !== null ? `Recuperação ${rec} de 100` : 'Regista amanhã de manhã, são 2 toques'}</small></span>
+          <span class="ri-text"><b>${sl ? `${fmtHours(sleepHours(state, key) ?? sl.h)} dormidas` : 'Noite sem registo'}</b><small id="bedState">${rec !== null ? `Recuperação ${rec} de 100` : 'Regista amanhã de manhã, são 2 toques'}</small></span>
           ${icon('chevron')}
         </a>`}
+    ${napsRow()}
     ${today.getHours() >= 21 ? `<button class="btn text" data-action="go" data-kind="mobility">${icon('stretch', 18)} Rotina antes de dormir, 3 min</button>` : ''}
   </main>${nav('#/')}`;
 
@@ -288,7 +290,6 @@ export function home() {
       home();
     },
     day: (el) => dayModal(el.dataset.k!),
-    ...cardActions(home),
     ...coachActions(home),
   });
   if (isAndroidApp()) void blockerState();
@@ -338,7 +339,7 @@ async function blockerState() {
   const stalled = st.service && st.running === false;
   const off = !st.service || !st.enabled || stalled || st.battery === false;
   el.classList.toggle('bad', off);
-  el.textContent = stalled ? 'O Android parou o bloqueio: toca para corrigir' : !st.service ? 'Bloqueio desligado: falta dar acesso' : st.enabled && st.battery === false ? 'A poupança de bateria pode parar o bloqueio: toca' : !st.enabled ? 'Bloqueio desligado' : st.bedtimeNow ? 'Hora de dormir: tudo bloqueado' : st.homeNow || st.where === 'always' ? 'Bloqueio ligado · só conta enquanto vês' : 'Fora de casa: sem bloqueio';
+  el.textContent = stalled ? 'O Android parou o bloqueio: toca para corrigir' : !st.service ? 'Bloqueio desligado: falta dar acesso' : st.enabled && st.battery === false ? 'Toca para tirar a poupança de bateria: pode parar o bloqueio' : !st.enabled ? 'Bloqueio desligado' : st.bedtimeNow ? 'Hora de dormir: tudo bloqueado' : st.homeNow || st.where === 'always' ? 'Bloqueio ligado · só conta enquanto vês' : 'Fora de casa: sem bloqueio';
   if (off) el.closest('.row-item')?.setAttribute('data-action', 'goBlock');
   app.querySelector<HTMLElement>('[data-action=goBlock]')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -358,7 +359,7 @@ function dayModal(k: string) {
   const date = new Date(y, mo - 1, d);
   const st = dayStatus(state, k);
   const label = date.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
-  const kinds = (['full', 'push', 'pull', 'legs'] as const).map((w) => `<button class="btn secondary" data-log="${w}" ${st.manual || st.camera ? 'disabled' : ''}>🏠 ${WORKOUTS[w].short} em casa (+${MANUAL_XP} XP)</button>`).join('');
+  const kinds = (['full', 'push', 'pull', 'legs'] as const).map((w) => `<button class="btn secondary" data-log="${w}" ${st.manual || st.camera ? 'disabled' : ''}>${WORKOUTS[w].short} em casa (+${MANUAL_XP} XP)</button>`).join('');
   const m = modal(`<h2 class="cap">${label}</h2>
     ${st.camera ? '<p class="ok">✓ Treino com câmara feito neste dia</p>' : ''}
     ${st.manual ? `<p class="ok">✓ ${WORKOUTS[st.manual.kind].short} registado à mão · <button class="link inline" data-undo="manual">desfazer</button></p>` : ''}
@@ -424,7 +425,7 @@ export function workoutPreview(kind: WorkoutKind, onStart: () => void) {
   const items = buildWorkout(kind, state);
   app.innerHTML = `
   <main class="screen">
-    <a href="#/" class="back">← Voltar</a>
+    <a href="#/" class="back">${icon('back', 18)} Voltar</a>
     <h1>${w.short}</h1><p class="muted">${w.name}</p>
     ${kind === 'mobility' || kind === 'snack' ? '' : `<section class="card">${painChips()}${coachNotes()}</section>`}
     <div class="tips card">
@@ -467,7 +468,7 @@ export function progressScreen() {
   const today = new Date();
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 83 - ((today.getDay() + 6) % 7));
   const xpByDay = new Map<string, number>();
-  for (const h of state.history) xpByDay.set(h.date.slice(0, 10), (xpByDay.get(h.date.slice(0, 10)) ?? 0) + h.xp);
+  for (const h of state.history) xpByDay.set(dayOf(h.date), (xpByDay.get(dayOf(h.date)) ?? 0) + h.xp);
   for (const c of state.checkins) xpByDay.set(c, (xpByDay.get(c) ?? 0) + 60);
   const cells = Array.from({ length: 84 + ((today.getDay() + 6) % 7) + 1 }, (_, i) => {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
@@ -516,7 +517,6 @@ export function progressScreen() {
     <section class="badges grid">${badges}</section>
   </main>${nav('#/progress')}`;
   bind(app, {
-    ...cardActions(progressScreen),
     title: (el) => {
       const i = Number(el.dataset.i);
       state.title = i === 0 ? null : titles[i]!;
@@ -544,7 +544,7 @@ function sleepChart() {
     d.setDate(d.getDate() - 13 + i);
     return d;
   });
-  const vals = days.map((d) => state.sleep.find((x) => x.date === dayKey(d))?.h ?? 0);
+  const vals = days.map((d) => Math.round(((state.sleep.find((x) => x.date === dayKey(d))?.h ?? 0) + napMin(state, dayKey(d)) / 60) * 10) / 10);
   if (!vals.some(Boolean)) return '';
   return `<h3>Sono</h3><section class="card">${barChart(vals, days.map((d) => String(d.getDate())), 'horas')}</section>`;
 }
@@ -553,6 +553,7 @@ function sleepChart() {
 function skillPaths() {
   return Object.values(WORKOUTS)
     .flatMap((w) => w.slots.filter((d) => d.chain.length > 1))
+    .filter((d, i, all) => all.findIndex((x) => x.chain.join() === d.chain.join()) === i) // o mesmo caminho entra em vários treinos
     .map((d) => {
       const st = state.slots[d.id] ?? { idx: 0, target: 0 };
       const cur = EX[d.chain[st.idx]!]!;
@@ -561,7 +562,7 @@ function skillPaths() {
         .map((id, i) => {
           const e = EX[id]!;
           const cls = i < st.idx ? 'got' : i === st.idx ? 'cur' : 'lock';
-          return `<div class="node ${cls}">${exFigure(e, 'tiny')}<small>${e.name}</small>${i === st.idx && d.chain[i + 1] ? `<div class="qbar"><i style="width:${(pct * 100).toFixed(0)}%"></i></div><em>${st.target}/${e.range[1]} para desbloquear</em>` : i < st.idx ? '<em>✓ dominado</em>' : i > st.idx ? '<em>🔒</em>' : '<em>nível máximo</em>'}</div>`;
+          return `<div class="node ${cls}">${exFigure(e, 'tiny')}<small>${e.name}</small>${i === st.idx && d.chain[i + 1] ? `<div class="qbar"><i style="width:${(pct * 100).toFixed(0)}%"></i></div><em>${st.target}/${e.range[1]} para desbloquear</em>` : i < st.idx ? `<em>${icon('check', 12)} dominado</em>` : i > st.idx ? `<em>${icon('lock', 14)}</em>` : '<em>nível máximo</em>'}</div>`;
         })
         .join('<span class="arrow">›</span>')}</section>`;
     })
@@ -605,6 +606,7 @@ export function exercisesScreen() {
 // ---------------------------------------------------------------- definições
 const PROFILE_PAGES: { id: string; title: string; sub: string; ic: string; android?: boolean; href?: string }[] = [
   { id: 'sleep', title: 'Sono', sub: 'Hora de deitar e registos', ic: 'moon' },
+  { id: 'alarm', title: 'Despertador', sub: 'Só pára com flexões', ic: 'alarm', android: true },
   { id: 'block', title: 'Bloqueio de reels', sub: 'TikTok, Reels, onde e quando', ic: 'lock', android: true },
   { id: 'minutes', title: 'Minutos de reels', sub: 'Quanto vale cada rep', ic: 'phone' },
   { id: 'training', title: 'Treino', sub: 'Dias, voz, descanso, férias', ic: 'dumbbell' },
@@ -622,8 +624,12 @@ export function settingsScreen(section?: string) {
   const body: Record<string, () => string> = {
     sleep: () => `
       ${isAndroidApp() ? '<section class="group" id="sleepNative"><p class="muted small">A carregar…</p></section>' : '<p class="muted">O bloqueio à noite e o aviso antes de dormir só existem na app Android.</p>'}
+      <h3>Sonecas de hoje</h3>
+      ${napsRow()}
       ${sleepChart()}
-      <p class="muted small">De manhã, o ecrã Hoje pergunta quantas horas dormiste. Com menos de 6 h, o treino desse dia fica mais leve.</p>`,
+      <p class="muted small">De manhã, o ecrã Hoje pergunta quantas horas dormiste. As sonecas somam. Com menos de 6 h ao todo, o treino desse dia fica mais leve.</p>`,
+    alarm: () => `<section class="group" id="alarmCard"><p class="muted small">A carregar…</p></section>
+      <ul class="facts"><li>O som baixa enquanto fazes as flexões. Se parares 10 segundos, volta a tocar alto.</li><li>Pousa o telemóvel no chão, de pé e virado para ti, com luz acesa: a câmara precisa de te ver.</li><li>As flexões também dão minutos de reels.</li><li>Em emergência podes escrever uma frase comprida sem erros. Sem resposta, pára ao fim de 45 minutos.</li></ul>`,
     block: () => '<section class="group" id="blocker"><p class="muted small">A carregar…</p></section>',
     minutes: () => {
       const editor = (id: string, label: string, val: number, unit: string, step: string, iso: string | undefined) => {
@@ -639,12 +645,12 @@ export function settingsScreen(section?: string) {
       return `<section class="group">
       ${editor('minRate', 'Por cada rep bem feita', s.minPerRep || 1, 'min', '0.1', s.minPerRepAt)}
       ${editor('gymMin', 'Por cada ida ao ginásio', gymMinNow(state), 'min', '1', s.gymMinAt)}
-      <label class="field">Máximo guardado
+      <label class="field">Máximo que passa para o dia seguinte
         <select data-set="maxBank">${BANK_OPTIONS.map((v) => `<option value="${v}" ${(s.maxBank || 120) === v ? 'selected' : ''}>${v / 60} h</option>`).join('')}</select>
       </label>
       </section>
       <ul class="facts">
-        <li>Só contam reps com nota 60 ou mais. Contadas à mão valem um terço.</li>
+        <li>Todas as reps contam em todos os treinos. Com nota 60 ou mais valem tudo, abaixo disso metade, e à mão um terço.</li>
         <li>O tempo só conta enquanto o TikTok ou os Reels estão abertos. O resto fica guardado.</li>
         <li>Cada semana seguida a treinar: +10%.</li>
       </ul>`;
@@ -748,11 +754,14 @@ export function settingsScreen(section?: string) {
       .catch(() => (vp.closest('label')!.hidden = true));
   const acc = $('#account');
   if (acc) void import('./account').then((m) => m.accountCard(acc));
+  const al = $('#alarmCard');
+  if (al) void import('./alarm').then((m) => m.alarmCard(al)).catch(() => (al.innerHTML = '<p class="bad small">Não consegui abrir o despertador. Fecha a app e volta a abrir.</p>'));
   const blk = $('#blocker');
-  if (blk) void import('./blocker').then((m) => m.blockerCard(blk, 'block'));
+  if (blk) void import('./blocker').then((m) => m.blockerCard(blk, 'block')).catch(() => (blk.innerHTML = '<p class="bad small">O Android não respondeu. Fecha a app e volta a abrir.</p>'));
   const sn = $('#sleepNative');
-  if (sn) void import('./blocker').then((m) => m.blockerCard(sn, 'sleep'));
+  if (sn) void import('./blocker').then((m) => m.blockerCard(sn, 'sleep')).catch(() => (sn.innerHTML = '<p class="bad small">O Android não respondeu. Fecha a app e volta a abrir.</p>'));
   bind(app, {
+    ...coachActions(() => settingsScreen(section)),
     profile: () => (location.hash = '#/start'),
     away: (el) => {
       const why = el.dataset.why as 'ferias' | 'doente';
@@ -830,7 +839,7 @@ async function backup() {
 
 /** Entrar numa conta num telemóvel novo, antes de criar perfil. */
 export function loginScreen() {
-  app.innerHTML = `<main class="screen"><a href="#/start" class="back">← Voltar</a><h1>Recuperar progresso</h1>
+  app.innerHTML = `<main class="screen"><a href="#/start" class="back">${icon('back', 18)} Voltar</a><h1>Recuperar progresso</h1>
     <section class="card form" id="account"><p class="muted small">A carregar…</p></section></main>`;
   void import('./account').then(async (m) => {
     const sync = await import('../cloud/sync');

@@ -60,10 +60,10 @@ describe('treinador automático', () => {
 });
 
 describe('minutos de reels', () => {
-  it('só reps com boa forma contam; à mão vale um terço', () => {
+  it('fracas valem metade; à mão vale um terço', () => {
     const s = fresh();
     s.settings.minPerRep = 2;
-    expect(sessionMinutes(s, [{ ex: 'pushup', done: 10, target: 10, g: 4 }], day(2027, 3, 6))).toBe(8);
+    expect(sessionMinutes(s, [{ ex: 'pushup', done: 10, target: 10, g: 4 }], day(2027, 3, 6))).toBe(14);
     expect(sessionMinutes(s, [{ ex: 'pushup', done: 9, target: 10, manual: true }], day(2027, 3, 6))).toBe(6);
   });
   it('2 reps boas dão só um bocadinho (anti-batota)', () => {
@@ -81,7 +81,7 @@ describe('minutos de reels', () => {
   it('o saldo tem teto (2 h por defeito)', () => {
     const s = fresh();
     s.history.push({ ...done(day(2027, 3, 6)), minutes: 300 });
-    capBank(s);
+    capBank(s, day(2027, 3, 7));
     expect(screenBalance(s)).toBe(120);
     s.screenSpent += 0.5; // 30 s vistos
     expect(screenBalance(s)).toBe(119);
@@ -155,9 +155,9 @@ describe('dia sem scroll', () => {
   it('dá 15 min uma vez quando ontem não houve reels', () => {
     const s = fresh();
     logScroll(s, 5, day(2027, 1, 5));
-    const before = s.screenSpent;
+    const before = s.screenBonus ?? 0;
     expect(noScrollBonus(s, day(2027, 1, 7))).toBe(15);
-    expect(s.screenSpent).toBe(before - 15);
+    expect(s.screenBonus).toBe(before + 15);
     expect(noScrollBonus(s, day(2027, 1, 7, 18))).toBe(0);
     logScroll(s, 3, day(2027, 1, 7));
     expect(noScrollBonus(s, day(2027, 1, 8))).toBe(0);

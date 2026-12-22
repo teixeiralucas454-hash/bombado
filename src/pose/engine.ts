@@ -345,6 +345,11 @@ export class GapCounter {
     return this.spec.anchor === 'wrist' ? 'floor' : 'stand';
   }
 
+  /** Já sabe onde é a posição de cima. */
+  get calibrated() {
+    return this.top !== null;
+  }
+
   /** Recomeça a calibração (ex.: mudou de posição). */
   recalibrate() {
     this.top = null;

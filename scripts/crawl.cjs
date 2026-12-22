@@ -58,6 +58,13 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
     if (i >= (await els.count())) return null;
     const el = els.nth(i);
     const label = ((await el.textContent().catch(() => '')) || (await el.getAttribute('aria-label')) || '').trim().slice(0, 40);
+    // Desativado, ou por baixo do painel de início da série: não é suposto responder.
+    const idle = await el.evaluate((e) => {
+      if (e.disabled) return true;
+      const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!h && !e.contains(h) && !!h.closest('.panel.open');
+    });
+    if (idle) return label;
     await el.click({ timeout: 4000 }).catch((e) => problems.push(`não deu para tocar: "${label}" ${e.message.split('\n')[0]}`));
     clicks++;
     await page.waitForTimeout(350);
@@ -130,6 +137,7 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
   if (part !== 'desbloqueio') await pool(ids, 3, async (id) => {
     const page = await fresh();
     await page.goto(`${url}#/session/free/${id}`);
+    let hold = false;
     for (let set = 0; set < 3; set++) {
       if (!set) await page.click('.panel.open [data-action=ready]', { timeout: 60000 });
       else {
@@ -139,7 +147,8 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
       }
       await started(page);
       const tap = page.locator('#tap:visible');
-      if (await tap.count()) {
+      hold = !(await tap.count());
+      if (!hold) {
         await tap.click();
         await tap.click();
         const c = await page.textContent('#count');
@@ -150,7 +159,8 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
     }
     await page.waitForTimeout(700);
     const h = await page.evaluate(() => location.hash);
-    if (h !== '#/summary') problems.push(`${id}: acabou em ${h}`);
+    // Isometria sem ninguém à frente da câmara dá 0 s: não há nada para guardar e volta ao início.
+    if (h !== (hold ? '#/' : '#/summary')) problems.push(`${id}: acabou em ${h}`);
     await verify(page, `acabar ${id}`);
     await page.context().close();
   });

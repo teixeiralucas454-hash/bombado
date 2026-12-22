@@ -258,6 +258,8 @@ export interface State {
   bossClaimed: string[];
   /** Minutos de ecrã já gastos do banco. */
   screenSpent: number;
+  /** Minutos de bónus (dias sem scroll). */
+  screenBonus?: number;
   /** Minutos de reels vistos por dia (para o bónus de dia sem scroll). */
   scrollDays?: Record<string, number>;
   /** Último dia sem scroll já premiado. */
@@ -268,10 +270,12 @@ export interface State {
   updatedAt: string | null;
   /** Registo da manhã: horas dormidas e como te sentes (0 = mal, 1 = ok, 2 = bem). */
   sleep: { date: string; h: number; feel: 0 | 1 | 2 }[];
+  /** Sonecas: minutos por dia (YYYY-MM-DD). */
+  naps?: Record<string, number[]>;
   /** Dores registadas antes do treino (só valem nesse dia). */
   pain: { date: string; areas: PainArea[] }[];
   /** Proteína sem pesar: lanches marcados e quanto comeste das refeições (0 pouco, 1 normal, 2 muito). */
-  food: Record<string, { snacks: string[]; meals: (0 | 1 | 2)[] }>;
+  food: Record<string, { snacks: string[]; meals: (0 | 1 | 2 | null)[] }>;
   /** Medidas de 2 em 2 semanas (cm). */
   measures: { date: string; arm?: number; chest?: number; waist?: number }[];
   /** Férias ou doente: até esta data (YYYY-MM-DD) não há treino marcado nem streak perdida. */

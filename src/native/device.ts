@@ -11,18 +11,13 @@ export async function scheduleReminders(days: number[], hour: number) {
   await LocalNotifications.schedule({
     notifications: days.map((d) => ({
       id: 100 + d,
-      title: 'Hora de treinar 💪',
+      title: 'Hora de treinar',
       body: `${DAYS_PT[d]}: o treino de hoje está pronto. Um toque e a câmara conta por ti.`,
       // weekday do Capacitor: 1 = domingo … 7 = sábado
       schedule: { on: { weekday: d + 1, hour, minute: 0 }, allowWhileIdle: true },
     })),
   });
   return true;
-}
-
-export async function cancelReminders() {
-  const { LocalNotifications } = await import('@capacitor/local-notifications');
-  await LocalNotifications.cancel({ notifications: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ id: 100 + d })) });
 }
 
 /** Partilha um ficheiro (cópia de segurança, imagem do treino) pelo menu do Android. */

@@ -9,7 +9,6 @@ export const $$ = <T extends Element = HTMLElement>(sel: string, root: ParentNod
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
 
-/** Liga handlers por data-action: <button data-action="x"> → actions.x(el, ev). */
 /** Guarda os últimos erros no telemóvel (aparecem em Bloqueio → Diagnóstico). */
 export function report(where: string, e: unknown) {
   console.error(where, e);
@@ -28,6 +27,10 @@ export function goHome() {
   else location.replace('#/');
 }
 
+/** Espera no máximo ms: uma chamada nativa pendurada nunca pode prender o ecrã. */
+export const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]);
+
+/** Liga handlers por data-action: <button data-action="x"> → actions.x(el, ev). */
 export function bind(root: HTMLElement, actions: Record<string, (el: HTMLElement, ev: Event) => unknown>) {
   root.onclick = (ev) => {
     const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-action]');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mergeStates } from '../cloud/merge';
-import { bossState, claimBoss, habitStreak, screenBalance, spendScreen, toggleHabit } from '../game/extras';
+import { bossState, claimBoss, screenBalance, spendScreen } from '../game/extras';
 import { dayStatus, logDay, unlogDay, MANUAL_XP } from '../game/finish';
 import { forgetPhoto } from '../game/physiqueLog';
 import { nextKind } from '../data/plan';
@@ -45,15 +45,6 @@ describe('boss, hábitos e banco de ecrã', () => {
     expect(bossState(s, now).dead).toBe(true);
     expect(claimBoss(s, now)?.rarity).not.toBe('comum');
     expect(claimBoss(s, now)).toBeNull();
-  });
-  it('hábitos dão XP e fazem streak', () => {
-    const s = base();
-    const now = new Date(2026, 11, 19);
-    for (const id of ['protein', 'water', 'sleep']) toggleHabit(s, id, now);
-    expect(s.xp).toBe(30);
-    expect(habitStreak(s, now)).toBe(1);
-    toggleHabit(s, 'water', now);
-    expect(s.xp).toBe(20);
   });
   it('banco de ecrã: 1 rep = 1 min', () => {
     const s = base();

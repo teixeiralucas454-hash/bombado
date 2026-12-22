@@ -1,6 +1,6 @@
 // Recompensas extra: boss semanal, hábitos diários e banco de tempo de ecrã.
 import { EX } from '../data/exercises';
-import { dayKey } from '../data/plan';
+import { dayKey, dayOf } from '../data/plan';
 import type { SetLog, State } from '../types';
 import { levelInfo, rollChest, type Chest } from './rewards';
 
@@ -55,45 +55,11 @@ export function claimBoss(s: State, now = new Date()): Chest | null {
   return c;
 }
 
-// ---------- hábitos diários (o músculo cresce fora do treino) ----------
-export const HABITS = [
-  { id: 'protein', icon: '🥩', label: 'Proteína do dia' },
-  { id: 'water', icon: '💧', label: '2 L de água' },
-  { id: 'sleep', icon: '😴', label: 'Dormi 7 h ou mais' },
-] as const;
-export const HABIT_XP = 10;
-
-export function toggleHabit(s: State, id: string, now = new Date()) {
-  const k = dayKey(now);
-  const list = (s.habits[k] ??= []);
-  const i = list.indexOf(id);
-  if (i >= 0) {
-    list.splice(i, 1);
-    s.xp = Math.max(0, s.xp - HABIT_XP);
-    return -HABIT_XP;
-  }
-  list.push(id);
-  s.xp += HABIT_XP;
-  // Só guarda 60 dias de hábitos.
-  for (const key of Object.keys(s.habits)) if (Date.parse(key) < now.getTime() - 60 * DAY) delete s.habits[key];
-  return HABIT_XP;
-}
-
-/** Dias seguidos com os 3 hábitos feitos (hoje conta se já estiver completo). */
-export function habitStreak(s: State, now = new Date()) {
-  let n = 0;
-  for (let i = 0; i < 60; i++) {
-    const k = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i));
-    if ((s.habits[k]?.length ?? 0) >= HABITS.length) n++;
-    else if (i > 0) break;
-  }
-  return n;
-}
-
 // ---------- banco de tempo de ecrã (ganhar scroll com esforço) ----------
-/** 1 rep verificada = 1 min, 10 s de isometria = 1 min, ginásio = 30 min, treino manual = 10 min. */
-/** Nota mínima (0..1) para uma rep dar minutos. */
+/** A partir desta nota (0..1) a rep vale os minutos todos; abaixo vale metade. */
 export const GOOD_FORM = 0.6;
+export const WEAK_SHARE = 0.5;
+export const HAND_SHARE = 1 / 3;
 /** Minutos por rep: qualquer valor entre 0,1 e 10 (arredondado a 0,1). */
 export const RATE_MIN = 0.1, RATE_MAX = 60;
 export const cleanRate = (v: number) => Math.round(Math.min(RATE_MAX, Math.max(RATE_MIN, v)) * 10) / 10;
@@ -156,7 +122,7 @@ export function gymFatigue(s: State, now = new Date()) {
 const PUSH = /peito|tríceps|ombros/i;
 const dk = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-/** Minutos que um treino dá: só reps com boa forma; contadas à mão valem um terço. */
+/** Minutos que um treino dá. Toda a rep conta: inteira com boa forma, metade se foi fraca, um terço à mão. */
 export function sessionMinutes(s: State, sets: SetLog[], now = new Date()) {
   const rate = (s.settings.minPerRep || 1) * (1 + 0.1 * consistencyWeeks(s, now));
   const tired = gymFatigue(s, now);
@@ -167,18 +133,24 @@ export function sessionMinutes(s: State, sets: SetLog[], now = new Date()) {
   for (const set of sets) {
     const ex = EX[set.ex];
     if (!ex) continue;
-    if (ex.detect.kind === 'hold') m += Math.floor(set.done / 10) * rate;
+    if (ex.detect.kind === 'hold') m += (set.done / 10) * rate;
     else {
-      const good = set.manual ? set.done / 3 : (set.g ?? set.done) + (set.m ?? 0) / 3;
+      const hand = set.manual ? set.done : (set.m ?? 0);
+      const seen = set.done - hand;
+      const full = Math.min(seen, set.g ?? seen);
+      const good = full + (seen - full) * WEAK_SHARE + hand * HAND_SHARE;
       m += good * rate * (tired && sore(ex.muscles) ? 1.5 : 1);
     }
   }
-  return Math.round(m);
+  return m > 0 ? Math.max(1, Math.round(m)) : 0; // quem fez alguma coisa ganha sempre alguma coisa
 }
 
-export function screenEarned(s: State) {
-  let m = s.checkins.reduce((a, c) => a + (s.gymMinutes?.[c] ?? GYM_MIN_DEFAULT), 0);
+/** Minutos ganhos até agora (ou só os de antes de um dia, YYYY-MM-DD). */
+export function screenEarned(s: State, before?: string) {
+  const counts = (day: string) => before === undefined || day < before;
+  let m = (s.screenBonus ?? 0) + s.checkins.reduce((a, c) => a + (counts(c) ? s.gymMinutes?.[c] ?? GYM_MIN_DEFAULT : 0), 0);
   for (const h of s.history) {
+    if (!counts(dayOf(h.date))) continue;
     if (h.minutes !== undefined) m += h.minutes;
     else if (h.manual) m += 10;
     else for (const set of h.sets) m += EX[set.ex]?.detect.kind === 'hold' ? Math.floor(set.done / 10) : set.done;
@@ -187,11 +159,14 @@ export function screenEarned(s: State) {
 }
 export const screenBalance = (s: State) => Math.max(0, Math.floor(screenEarned(s) - s.screenSpent));
 
-/** Teto do saldo (por defeito 2 h): o que passa do teto perde-se, para não juntar semanas de scroll. */
+/**
+ * Teto do que passa de um dia para o outro (por defeito 2 h), para não juntar semanas de scroll.
+ * O que se ganha hoje conta sempre: cortar logo no fim do treino fazia as reps valerem 0 minutos.
+ */
 export const BANK_OPTIONS = [60, 120, 180, 240];
-export function capBank(s: State) {
+export function capBank(s: State, now = new Date()) {
   const cap = s.settings.maxBank || 120;
-  const over = screenEarned(s) - s.screenSpent - cap;
+  const over = screenEarned(s, dayKey(now)) - s.screenSpent - cap;
   if (over > 0) s.screenSpent += over;
   return over > 0;
 }
@@ -209,7 +184,7 @@ export function noScrollBonus(s: State, now = new Date()) {
   if (s.noScrollPaid && s.noScrollPaid >= y) return 0;
   if (!known.some((k) => k < y) || (s.scrollDays?.[y] ?? 0) > 0) return 0;
   s.noScrollPaid = y;
-  s.screenSpent -= NO_SCROLL_BONUS;
+  s.screenBonus = (s.screenBonus ?? 0) + NO_SCROLL_BONUS;
   return NO_SCROLL_BONUS;
 }
 

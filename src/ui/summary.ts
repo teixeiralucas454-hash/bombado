@@ -21,6 +21,7 @@ export function summaryScreen(s: Summary) {
     <h1>${s.complete ? (s.perfect ? 'Treino perfeito!' : 'Treino completo!') : 'Treino guardado'}</h1>
     <p class="muted">${WORKOUTS[s.kind].short} · ${s.reps} reps verificadas${s.streak > 1 ? ` · ${s.streak} dias seguidos` : ''}</p>
     ${s.quality !== null ? `<section class="grade-card g${gradeOf(s.quality)}"><b>${gradeOf(s.quality)}</b><div><small>Nota de técnica</small><span>${Math.round(s.quality * 100)}% de qualidade média</span></div></section>` : ''}
+    <section class="mins-card"><div><b>+${s.minutes}</b><span>min de reels</span></div><small>Saldo: ${s.balance} min</small></section>
     <section class="card xpcard">
       <div class="big-xp">+<b id="xpGain">0</b> XP</div>
       <ul class="list">

@@ -1,14 +1,17 @@
 // Fecho de um treino: grava o histórico, aplica progressão e distribui recompensas.
 import { EX } from '../data/exercises';
-import { dayKey, progress, type PlannedItem, type Unlock } from '../data/plan';
+import { dayKey, dayOf, progress, type PlannedItem, type Unlock } from '../data/plan';
 import type { Quest, SetLog, State, WorkoutKind } from '../types';
-import { sessionMinutes } from './extras';
+import { screenBalance, sessionMinutes } from './extras';
 import { updateQuests } from './quests';
 import { BONUS, checkAchievements, levelInfo, rollChest, streak, type Chest } from './rewards';
 
 export interface Summary {
   kind: WorkoutKind;
   reps: number;
+  /** Minutos de reels ganhos e o saldo com que se fica. */
+  minutes: number;
+  balance: number;
   repXp: number;
   bonuses: { label: string; xp: number }[];
   xpBefore: number;
@@ -39,7 +42,7 @@ export function finishSession(
   const setsOf = (it: PlannedItem) => logs.filter((l) => l.ex === it.ex);
   // Completo = pelo menos 75% das séries planeadas (permite saltar um exercício sem cadeira, por ex.).
   const planned = items.reduce((a, it) => a + it.sets, 0);
-  const complete = kind !== 'snack' && kind !== 'mobility' && logs.length >= planned * 0.75; // mini-série e mobilidade não contam como treino do dia
+  const complete = kind !== 'snack' && kind !== 'mobility' && logs.filter((l) => l.done > 0).length >= planned * 0.75; // mini-série e mobilidade não contam como treino do dia
   const perfect = items.every((it) => {
     const sets = setsOf(it);
     return sets.length >= it.sets && sets.every((l) => l.done >= l.target);
@@ -89,7 +92,7 @@ export function finishSession(
   const achievements = checkAchievements(s, { session, unlocked: unlocks.length > 0, chest: chest ?? undefined });
   session.xp = s.xp - xpBefore;
   return {
-    kind, reps, repXp: Math.round(repXp), bonuses, xpBefore, xpAfter: s.xp, unlocks,
+    kind, reps, minutes, balance: screenBalance(s), repXp: Math.round(repXp), bonuses, xpBefore, xpAfter: s.xp, unlocks,
     achievements: achievements.map(({ icon, name, desc, xp }) => ({ icon, name, desc, xp })),
     chest, streak: st, complete, perfect, quality, quests: qs.done, dailyChest: qs.chest,
   };
@@ -101,7 +104,7 @@ export function gymCheckIn(s: State, now = new Date()) {
   if (s.checkins.includes(k)) return null;
   const before = levelInfo(s.xp).level;
   s.checkins.push(k);
-    s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: s.settings.gymMin ?? 30 };
+  s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: s.settings.gymMin ?? 30 };
   s.xp += BONUS.gym;
   const quests = updateQuests(s, { active: true }, now);
   const achievements = checkAchievements(s);
@@ -113,7 +116,7 @@ export type DayLog = 'gym' | WorkoutKind;
 
 /** O que ficou registado num dia (para o calendário). */
 export function dayStatus(s: State, k: string) {
-  const sessions = s.history.filter((h) => h.complete && h.date.startsWith(k));
+  const sessions = s.history.filter((h) => h.complete && dayOf(h.date) === k);
   return { gym: s.checkins.includes(k), camera: sessions.some((h) => !h.manual), manual: sessions.find((h) => h.manual) ?? null };
 }
 
@@ -158,7 +161,7 @@ export function unlogDay(s: State, k: string, what: 'gym' | 'manual') {
     s.checkins.splice(i, 1);
     s.xp = Math.max(0, s.xp - BONUS.gym);
   } else {
-    const i = s.history.findIndex((h) => h.manual && h.date.startsWith(k));
+    const i = s.history.findIndex((h) => h.manual && dayOf(h.date) === k);
     if (i < 0) return false;
     s.history.splice(i, 1);
     s.xp = Math.max(0, s.xp - MANUAL_XP);

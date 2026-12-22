@@ -23,8 +23,12 @@ async function create(model: 'lite' | 'full'): Promise<PoseLandmarker> {
   }
 }
 
+/** Pose simulada, só nos testes do browser. */
+const mock = (globalThis as unknown as { __bombadoPoseMock?: PoseLandmarker }).__bombadoPoseMock;
+
 /** Carrega o modelo uma vez e reutiliza entre sessões. */
 export function getLandmarker(model: 'lite' | 'full') {
+  if (mock) return Promise.resolve(mock);
   if (cached?.model !== model) {
     void cached?.lm.then((l) => l.close());
     cached = { model, lm: create(model) };

@@ -77,6 +77,10 @@ public class BlockerService extends AccessibilityService {
     static volatile boolean running;
     private static BlockerService instance;
 
+    static android.content.Context context() {
+        return instance;
+    }
+
     static void hideOverlay() {
         BlockerService s = instance;
         if (s != null) s.tick.post(() -> {
@@ -130,9 +134,51 @@ public class BlockerService extends AccessibilityService {
         if (p == null) return;
         String pkg = p.toString();
         long now = System.currentTimeMillis();
-        // Os eventos de conteúdo chegam dezenas de vezes por segundo: basta verificar de 0,8 em 0,8 s.
-        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastCheck < 800) return;
+        // Os eventos de conteúdo chegam dezenas de vezes por segundo: basta verificar de 0,8 em 0,8 s. Os que se saltam
+        // marcam uma verificação para a seguir, senão os Reels abertos nesse intervalo só eram vistos no evento seguinte.
+        boolean content = event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
+        if (content && now - lastCheck < 800) {
+            recheck(850);
+            return;
+        }
         lastCheck = now;
+        if (!content) recheck(1200); // o ecrã ainda está a abrir
+        evaluate(pkg, now);
+    }
+
+    private static boolean watched(String pkg) {
+        if (TIKTOK_A.equals(pkg) || TIKTOK_B.equals(pkg) || INSTAGRAM.equals(pkg) || YOUTUBE.equals(pkg)) return true;
+        for (String[] a : EXTRA_APPS) if (a[0].equals(pkg)) return true;
+        return false;
+    }
+
+    /** App que está mesmo à frente, ou null com o ecrã desligado. */
+    private String frontApp() {
+        android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+        if (pm != null && !pm.isInteractive()) return null;
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        return root == null || root.getPackageName() == null ? null : root.getPackageName().toString();
+    }
+
+    private final Runnable recheckRun = () -> {
+        try {
+            String front = frontApp();
+            if (front != null && watched(front)) {
+                lastCheck = System.currentTimeMillis();
+                evaluate(front, lastCheck);
+            }
+        } catch (Throwable t) {
+            note("erro a rever: " + t.getClass().getSimpleName());
+        }
+    };
+
+    /** Volta a olhar para o ecrã daqui a pouco, mesmo que não chegue mais nenhum evento. */
+    private void recheck(long ms) {
+        tick.removeCallbacks(recheckRun);
+        tick.postDelayed(recheckRun, ms);
+    }
+
+    private void evaluate(String pkg, long now) {
 
         SharedPreferences sp = BlockerPrefs.get(this);
         if (now - lastSeenWrite > 4000) {
@@ -150,12 +196,16 @@ public class BlockerService extends AccessibilityService {
         // À noite (depois da hora de deitar) bloqueia sempre: sem minutos, sem emergência, em qualquer sítio.
         boolean night = HomeNetwork.bedtime(sp);
         if (!night) {
-            if (now < Math.max(sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0), sp.getLong(BlockerPrefs.EMERG_UNTIL, 0))) {
+            long free = Math.max(sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0), sp.getLong(BlockerPrefs.EMERG_UNTIL, 0));
+            if (now < free) {
                 note(what + ": livre (pausa ou emergência)");
+                stopMeter(sp, now);
+                recheck(free - now + 500); // quando acabar, fecha mesmo que o vídeo esteja parado
                 return;
             }
             if ("home".equals(sp.getString(BlockerPrefs.WHERE, "home")) && !HomeNetwork.homeNow(this, sp)) {
                 note(what + ": fora de casa, não bloqueia");
+                stopMeter(sp, now);
                 return;
             }
             if (left(sp, now) > 0) {
@@ -168,7 +218,11 @@ public class BlockerService extends AccessibilityService {
         if (overlay == null) overlay = new BlockOverlay(this);
         // Evento atrasado do TikTok quando já se está na Bombado a treinar: não bloquear por cima.
         if (MainActivity.inFront) return;
-        if (overlay.showing() || now - lastBlock < 1500) return;
+        if (overlay.showing()) return;
+        if (now - lastBlock < 1500) {
+            recheck(1600);
+            return;
+        }
         note(what + (night ? ": bloqueado (noite)" : ": bloqueado, sem saldo"));
         lastBlock = now;
         block(sp, pkg, what, night);
@@ -222,7 +276,11 @@ public class BlockerService extends AccessibilityService {
         if (meterAt == 0) return;
         SharedPreferences sp = BlockerPrefs.get(this);
         long now = System.currentTimeMillis();
-        if (MainActivity.inFront || now - lastTargetAt > GAP_MS) {
+        // Um vídeo longo quase não manda eventos: enquanto estiver à frente, continua a contar.
+        String front = frontApp();
+        if (front != null && front.equals(meterPkg) && meterWhat.equals(target(sp, front))) lastTargetAt = now;
+        boolean left = front != null && !front.equals(meterPkg) && !front.equals("com.android.systemui");
+        if (MainActivity.inFront || left || now - lastTargetAt > GAP_MS) {
             stopMeter(sp, now);
             return;
         }

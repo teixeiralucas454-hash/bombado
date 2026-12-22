@@ -25,6 +25,16 @@ const out = process.argv[3];
       pending: async () => ({ blocked: null }), openAccessibility: async () => {}, openAppSettings: async () => {}, openApp: () => new Promise(() => {}), requestBattery: async () => { window.__calls.push(['requestBattery', {}]); }, pinWidget: async () => ({ ok: true }),
       requestLocation: async () => ({ ...st }), addListener: async () => ({}),
     };
+    // Despertador simulado: guarda se está a tocar entre recargas da página.
+    const al = { on: false, minutes: 450, days: '', reps: 3, next: 0, test: false, notifications: true, exact: true, fullScreen: false };
+    const ring = () => sessionStorage.getItem('mock.ring') === '1';
+    window.__bombadoAlarmMock = {
+      status: async () => ({ ...al, ringing: ring() }),
+      configure: async (c) => { window.__calls.push(['alarm', c]); Object.assign(al, c, { next: Date.now() + 8 * 36e5 }); return { ...al, ringing: ring() }; },
+      quiet: async (o) => { window.__calls.push(['quiet', o]); }, stop: async () => { window.__calls.push(['stop', {}]); sessionStorage.removeItem('mock.ring'); },
+      test: async (o) => { window.__calls.push(['alarmTest', o]); }, openSettings: async () => {}, addListener: async () => ({}),
+    };
+    if (localStorage.getItem('bombado.v1')) return; // recarregar a página não apaga o que se fez
     const day = (d) => new Date(Date.now() - d * 864e5).toISOString();
     localStorage.setItem('bombado.v1', JSON.stringify({ v: 1, profile: { name: 'Lucas', maxPush: 12, maxPull: 2, days: [6, 0], gymDays: [], dumbbells: false, weightKg: 85, heightCm: 186, age: 25 },
       settings: { sound: true, voice: true, vibrate: true, model: 'lite', restSec: 90, warmup: true, remindHour: 19, minPerRep: 2 }, xp: 900, slots: {}, bests: {}, totals: {},
