@@ -111,5 +111,6 @@
         <package android:name="com.twitter.android" />
         <package android:name="com.kwai.video" />
         <package android:name="com.reddit.frontpage" />
+        <package android:name="com.spotify.music" />
     </queries>
 </manifest>

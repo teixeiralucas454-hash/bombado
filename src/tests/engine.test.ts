@@ -104,15 +104,62 @@ describe('elevações', () => {
 
 describe('prancha', () => {
   const spec = EX['plank']!.detect as HoldSpec;
-  // Antebraços: cotovelo a 90°, corpo horizontal e direito.
-  const plank = (sag = 0) =>
-    pose({ s: [0.6, 0.5], e: [0.6, 0.6], w: [0.72, 0.6], h: [0.4, 0.52 + sag], k: [0.3, 0.53], a: [0.2, 0.54] });
-  it('só conta tempo em posição correta', () => {
+  const blank = () => Array.from({ length: 33 }, (): Landmark => ({ x: 0, y: 0, visibility: 0.05 }));
+  /** De frente, nos antebraços: ombros largos, cotovelos no chão, anca atrás à mesma altura. */
+  const front = (o: { hip?: number; knee?: number; elbow?: number; up?: number } = {}) => {
+    const lm = blank(), up = o.up ?? 0;
+    const pair = (i: number, dx: number, y: number) => { lm[i] = { x: 0.5 - dx, y: y - up, visibility: 0.9 }; lm[i + 1] = { x: 0.5 + dx, y: y - up, visibility: 0.9 }; };
+    lm[0] = { x: 0.5, y: 0.45 - up, visibility: 0.99 };
+    pair(11, 0.13, 0.52);
+    if (o.elbow !== undefined) pair(13, 0.14, o.elbow);
+    if (o.hip !== undefined) pair(23, 0.08, o.hip);
+    if (o.knee !== undefined) pair(25, 0.07, o.knee);
+    return lm;
+  };
+  const secs = (gen: (i: number) => Landmark[] | null, n = 60, t = new HoldTimer(spec)) => {
+    for (let i = 0; i <= n; i++) t.update(gen(i), i * 50);
+    return t.seconds;
+  };
+  it('de frente conta com a anca à vista, tapada, ou só com os cotovelos', () => {
+    expect(secs(() => front({ hip: 0.5, elbow: 0.66 }))).toBeCloseTo(3, 1);
+    expect(secs(() => front({ knee: 0.6 }))).toBeCloseTo(3, 1);
+    expect(secs(() => front({ elbow: 0.66 }))).toBeCloseTo(3, 1);
+  });
+  it('de lado também', () => {
+    expect(secs(() => pose({ s: [0.6, 0.5], e: [0.6, 0.6], w: [0.72, 0.6], h: [0.4, 0.52], k: [0.3, 0.53], a: [0.2, 0.54] }))).toBeCloseTo(3, 1);
+  });
+  it('de pé ou de joelhos não conta', () => {
+    expect(secs(() => front({ hip: 0.85, elbow: 0.66 }))).toBe(0);
+  });
+  it('falhas curtas da deteção não param o tempo; sair da posição pára', () => {
+    expect(secs((i) => (i % 10 < 4 && i > 0 ? null : front({ hip: 0.5 })))).toBeGreaterThan(2.8);
+    expect(secs((i) => front({ hip: i < 30 ? 0.5 : 0.85 }))).toBeLessThan(2.1);
+  });
+  it('"Estou em posição": conta mesmo sem reconhecer a pose, e pára quando se levanta', () => {
     const t = new HoldTimer(spec);
-    for (let i = 0; i <= 60; i++) t.update(plank(), i * 50); // 3 s válidos
-    for (let i = 61; i <= 100; i++) t.update(plank(0.12), i * 50); // anca caída
-    expect(t.seconds).toBeGreaterThan(2.9);
-    expect(t.seconds).toBeLessThan(3.1);
+    t.force();
+    expect(secs((i) => (i % 3 ? front({ hip: 0.85 }) : null), 60, t)).toBeCloseTo(3, 1);
+    const u = new HoldTimer(spec);
+    u.force();
+    expect(secs((i) => front({ hip: 0.85, up: i > 20 ? 0.35 : 0 }), 60, u)).toBeLessThan(2.1);
+  });
+});
+
+describe('cadeira na parede, de frente', () => {
+  const spec = EX['wall-sit']!.detect as HoldSpec;
+  const sit = (hipY: number) => {
+    const lm = Array.from({ length: 33 }, (): Landmark => ({ x: 0, y: 0, visibility: 0.05 }));
+    for (const [i, dx, y] of [[11, 0.1, hipY - 0.25], [23, 0.06, hipY], [25, 0.07, 0.65], [27, 0.07, 0.9]] as const) {
+      lm[i] = { x: 0.5 - dx, y, visibility: 0.9 };
+      lm[i + 1] = { x: 0.5 + dx, y, visibility: 0.9 };
+    }
+    return lm;
+  };
+  it('conta sentado e não em pé', () => {
+    const a = new HoldTimer(spec), b = new HoldTimer(spec);
+    for (let i = 0; i <= 40; i++) (a.update(sit(0.6), i * 50), b.update(sit(0.4), i * 50));
+    expect(a.seconds).toBeCloseTo(2, 1);
+    expect(b.seconds).toBe(0);
   });
 });
 
@@ -248,5 +295,52 @@ describe('flexões de frente (telemóvel na vertical)', () => {
   });
   it('nota: mais fundo, mais lento e simétrico dá mais', () => {
     expect(gapScore(0.3, 0.5, 1600, 0, 0).quality).toBeGreaterThan(gapScore(0.48, 0.5, 700, 0.2, 0.3).quality);
+  });
+});
+
+describe('contagem por deslocamento, de frente', () => {
+  /** Ombros a 0,2 de largura. drop em larguras. Mãos mal vistas, atrás do corpo. */
+  const dip = (drop: number, o: { feet?: boolean; bump?: number } = {}) => {
+    const lm = Array.from({ length: 33 }, (): Landmark => ({ x: 0, y: 0, visibility: 0.05 }));
+    const y = 0.4 + 0.2 * drop + (o.bump ?? 0);
+    const pair = (i: number, dx: number, v: number, vis = 0.95) => { lm[i] = { x: 0.5 - dx, y: v, visibility: vis }; lm[i + 1] = { x: 0.5 + dx, y: v, visibility: vis }; };
+    pair(11, 0.1, y);
+    pair(15, 0.1, 0.8, 0.6); // pulsos "adivinhados" muito abaixo do sítio
+    if (o.feet !== false) pair(27, 0.05, 0.9 + (o.bump ?? 0));
+    lm[0] = { x: 0.5, y: y - 0.08, visibility: 0.99 };
+    return lm;
+  };
+  const spec = EX['bench-dip']!.detect as GapSpec;
+  const go = (gen: (v: number) => Landmark[], to: number, sp = spec) => {
+    const c = new GapCounter(sp, 1);
+    runGap(c, gen, hold(0, 60));
+    return runGap(c, gen, [...down(to), ...hold(0, 8), ...down(to), ...hold(0, 8)], 33, 3000).map((e) => e.split(':')[0] === 'rep' ? 'rep' : e);
+  };
+  it('dips: contam, com ou sem pés à vista', () => {
+    expect(go((v) => dip(v), 0.6)).toEqual(['rep', 'rep']);
+    expect(go((v) => dip(v, { feet: false }), 0.6)).toEqual(['rep', 'rep']);
+  });
+  it('dips: rabo no chão (descida grande) conta', () => expect(go((v) => dip(v), 1.1)).toEqual(['rep', 'rep']));
+  it('dips: descida pequena avisa', () => expect(go((v) => dip(v), 0.3)).toEqual(['reject:Desce mais', 'reject:Desce mais']));
+  it('dips: o telemóvel a mexer não conta', () => expect(go((v) => dip(0, { bump: 0.15 * v }), 1)).toEqual([]));
+  it('dips: calibrar sentado em baixo acerta-se ao subir', () => {
+    const c = new GapCounter(spec, 1);
+    runGap(c, (v) => dip(v), hold(0.7, 60));
+    runGap(c, (v) => dip(v), [...sweep(0.7, 0, 20), ...hold(0, 60)], 33, 3000);
+    expect(runGap(c, (v) => dip(v), [...down(0.6), ...hold(0, 8)], 33, 6000).map((e) => e.split(':')[0])).toEqual(['rep']);
+  });
+  const lift = (mover: number, anchor: number, from: number, up: number) => (v: number) => {
+    const lm = dip(0, { feet: false });
+    for (const [i, dx, y] of [[23, 0.05, 0.6], [anchor, 0.05, 0.6], [mover, 0.05, from - up * v]] as const) {
+      lm[i] = { x: 0.5 - dx, y, visibility: 0.9 };
+      lm[i + 1] = { x: 0.5 + dx, y, visibility: 0.9 };
+    }
+    return lm;
+  };
+  it('joelhos à barra e elevação de pernas contam a subir', () => {
+    const kr = EX['hanging-knee-raise']!.detect as GapSpec, lr = EX['leg-raise']!.detect as GapSpec;
+    expect(go(lift(25, 23, 0.82, 0.22), 1, kr)).toEqual(['rep', 'rep']);
+    expect(go(lift(25, 23, 0.82, 0.22), 0.45, kr)[0]).toBe('reject:Sobe mais os joelhos');
+    expect(go(lift(27, 23, 0.68, 0.4), 1, lr)).toEqual(['rep', 'rep']);
   });
 });

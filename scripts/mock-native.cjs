@@ -17,6 +17,7 @@ const out = process.argv[3];
       unlockUntil: 0, sched: true, freeFrom: 9, freeTo: 18, homeNow: true, connectedAt: Date.now() - 6e5, lastSeen: 'com.instagram.android', lastSeenAt: Date.now() - 6e4,
       lastBlocked: null, lastBlockedAt: 0, igIds: '', emergUntil: 0, emergUsedToday: false, bed: 1410, wake: 450, bedtimeNow: false, extra: 'com.facebook.katana', strict: false, meterMs: 150000, balanceMs: 0, testPhase: true, testUntil: 0, running: true, battery: false, log: '21/12 10:00:01 serviço ligado\n21/12 10:02:11 TikTok: bloqueado, sem saldo', awayDays: '1,2,3,4,5' };
     window.__calls = [];
+    window.__blk = st;
     window.__bombadoBlockerMock = {
       status: async () => ({ ...st }),
       configure: async (c) => { window.__calls.push(['configure', c]); Object.assign(st, c); return { ...st }; },
@@ -27,6 +28,7 @@ const out = process.argv[3];
       pending: async () => ({ blocked: null }), openAccessibility: async () => {}, openAppSettings: async () => {}, openApp: () => new Promise(() => {}), requestBattery: async () => { window.__calls.push(['requestBattery', {}]); }, pinWidget: async () => ({ ok: true }),
       requestLocation: async () => ({ ...st }), addListener: async () => ({}),
     };
+    window.__bombadoMusicMock = { status: async () => ({ installed: true }), start: async () => { window.__calls.push(['music', {}]); }, key: async (o) => { window.__calls.push(['musicKey', o]); } };
     // Despertador simulado: guarda se está a tocar entre recargas da página.
     const al = { on: false, minutes: 450, days: '', reps: 3, next: 0, test: false, notifications: true, exact: true, fullScreen: false };
     const ring = () => sessionStorage.getItem('mock.ring') === '1';

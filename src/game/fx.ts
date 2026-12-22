@@ -5,6 +5,9 @@ import { isNative } from '../native/blocker';
 let ctx: AudioContext | null = null;
 const audio = () => (ctx ??= new AudioContext());
 
+/** O som da app está ligado (o Android conta-o como música a tocar). */
+export const audioOn = () => ctx?.state === 'running';
+
 function tone(freq: number, dur: number, { type = 'sine' as OscillatorType, vol = 0.18, at = 0 } = {}) {
   if (!state.settings.sound) return;
   const ac = audio();

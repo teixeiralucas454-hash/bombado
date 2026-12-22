@@ -1,6 +1,6 @@
 // Catálogo de exercícios: instruções, deteção pela câmara e boneco de demonstração.
 // Coordenadas dos bonecos em 0..120 x 0..100 (chão em y = 92).
-import type { Exercise, Figure, Guard, Pose } from '../types';
+import type { Exercise, Figure, GapSpec, Guard, Joint, Pose } from '../types';
 
 // ---------- adereços ----------
 const FLOOR = '<line class="floor" x1="4" y1="92" x2="116" y2="92"/>';
@@ -41,9 +41,15 @@ const PUSH_BOT: Pose = { A: [18, 90], K: [36, 87], Hp: [54, 84], S: [84, 83], E:
 const SQUAT_TOP: Pose = { A: [60, 90], K: [62, 72], Hp: [58, 54], S: [60, 30], H: [61, 22], E: [70, 36], W: [82, 36] };
 const SQUAT_BOT: Pose = { A: [60, 90], K: [72, 73], Hp: [52, 74], S: [64, 50], H: [68, 42], E: [76, 50], W: [88, 50] };
 
+// Aquecimento (não são exercícios do plano).
+export const ARM_CIRCLES: Figure = front(
+  standFront({ El: [37, 34], Er: [83, 34], Wl: [23, 34], Wr: [97, 34] }),
+  standFront({ El: [45, 21], Er: [75, 21], Wl: [40, 8], Wr: [80, 8] }), FLOOR, { dur: 2 });
+export const JACKS: Figure = front(
+  standFront({ El: [47, 47], Er: [73, 47], Wl: [45, 60], Wr: [75, 60] }),
+  standFront({ El: [42, 22], Er: [78, 22], Wl: [50, 10], Wr: [70, 10], Kl: [49, 75], Kr: [71, 75], Al: [42, 90], Ar: [78, 90] }), FLOOR, { dur: 1.4 });
+
 // ---------- condições reutilizáveis ----------
-const BODY_LINE: Guard = { kind: 'angle', joints: ['shoulder', 'hip', 'ankle'], range: { gt: 145 }, msg: 'Mantém o corpo direito' };
-const LYING: Guard = { kind: 'torso', orient: 'horizontal', msg: 'Põe-te em posição de prancha' };
 const STANDING: Guard = { kind: 'torso', orient: 'vertical', msg: 'Mantém o tronco direito' };
 const ON_BAR: Guard = { kind: 'handsOverHead', msg: 'Agarra a barra' };
 const CHIN: Guard = { kind: 'chinOverHands', msg: 'Queixo acima da barra!' };
@@ -64,7 +70,11 @@ const frontSquat = (peak = 0.62) => ({
   kind: 'gap' as const, mover: 'hip' as const, anchor: 'ankle' as const, scale: 'shoulder' as const,
   rest: 0.88, peak, minTop: 1.3, setup: 'Fica de pé, de frente para o telemóvel, pés à largura dos ombros',
 });
-const CAM_SIDE_FLOOR = 'Telemóvel no chão, deitado ao comprido, a 2 m e de lado para ti.';
+const CAM_FRONT_LYING = 'Telemóvel na vertical, encostado à parede a ~1,5 m dos teus pés. Pés, ancas e ombros no ecrã.';
+/** Deslocamento de um ponto, visto de frente. up = sobe. w = quanto tem de se mexer, em larguras de ombros (ou de ancas). */
+const frontTravel = (mover: Joint, anchor: Joint, w: number, setup: string, extra: Partial<GapSpec> = {}): GapSpec => ({
+  kind: 'gap', mover, anchor, scale: 'shoulder', rest: 0.8, peak: 0.5, minTop: -Infinity, travel: w, setup, guide: 'none', ...extra,
+});
 const CAM_SIDE_STAND = 'Telemóvel encostado à parede, a 2,5 m e de lado para ti. Corpo todo no ecrã.';
 const CAM_BAR = 'Telemóvel no chão a 2 m da porta, inclinado para cima. Mãos, cabeça e anca no ecrã.';
 
@@ -140,7 +150,8 @@ export const EXERCISES: Exercise[] = [
     difficulty: 2, range: [8, 20],
     cues: ['Mãos na borda da cadeira, dedos para a frente', 'Desce até os cotovelos a 90°', 'Costas perto da cadeira'],
     camera: CAM_FRONT_STAND,
-    detect: { kind: 'gap', mover: 'shoulder', anchor: 'wrist', scale: 'shoulder', rest: 0.82, peak: 0.55, minTop: 0.5, setup: 'Mãos na cadeira atrás de ti, braços esticados, de frente para o telemóvel' },
+    // As mãos ficam escondidas atrás do corpo: conta só quanto os ombros descem. Rabo no chão passa bem do mínimo.
+    detect: frontTravel('shoulder', 'ankle', 0.42, 'Mãos na cadeira atrás de ti, braços esticados, de frente para o telemóvel'),
     figure: side(
       { W: [40, 66], E: [40, 57], S: [41, 48], H: [42, 40], Hp: [48, 68], K: [72, 72], A: [94, 90] },
       { W: [40, 66], E: [30, 64], S: [42, 62], H: [44, 54], Hp: [48, 82], K: [72, 80], A: [94, 90] },
@@ -151,11 +162,8 @@ export const EXERCISES: Exercise[] = [
     id: 'plank', name: 'Prancha', muscles: 'Abdominais, core', equipment: 'none',
     difficulty: 2, range: [20, 90],
     cues: ['Antebraços no chão, cotovelos debaixo dos ombros', 'Corpo em linha reta, não deixes a anca cair'],
-    camera: CAM_SIDE_FLOOR,
-    detect: {
-      kind: 'hold', side: 'best',
-      guards: [LYING, { ...BODY_LINE, range: { gt: 155 } }, { kind: 'angle', joints: ['shoulder', 'elbow', 'wrist'], range: { lt: 120 }, msg: 'Apoia-te nos antebraços' }],
-    },
+    camera: 'Telemóvel na vertical, no chão a ~1,5 m à tua frente, encostado a algo e apontado para ti. Basta ver a cabeça, os ombros e os cotovelos.',
+    detect: { kind: 'hold', side: 'best', guards: [{ kind: 'plank', msg: 'Põe-te em prancha, ou toca em "Estou em posição"' }] },
     figure: side(
       { A: [18, 90], K: [36, 85], Hp: [54, 80], S: [84, 74], E: [84, 90], W: [98, 90], H: [92, 70] },
       { A: [18, 90], K: [36, 85], Hp: [54, 79], S: [84, 73.5], E: [84, 90], W: [98, 90], H: [92, 69.5] },
@@ -204,16 +212,16 @@ export const EXERCISES: Exercise[] = [
     id: 'hanging-knee-raise', name: 'Elevação de joelhos na barra', muscles: 'Abdominais, flexores da anca', equipment: 'bar',
     difficulty: 3, range: [6, 15],
     cues: ['Pendurado, sobe os joelhos até à altura da anca', 'Desce controlado, sem balançar'],
-    camera: 'Telemóvel no chão, de lado para a porta, a 2 m. Corpo todo no ecrã.',
-    detect: { kind: 'reps', joints: ['shoulder', 'hip', 'knee'], side: 'best', rest: { gt: 145 }, peak: { lt: 110 }, formGuards: [ON_BAR] },
+    camera: 'Telemóvel na vertical, no chão a 2 m da porta, de frente para ti. Dos ombros aos pés no ecrã.',
+    detect: frontTravel('knee', 'hip', -0.75, 'Pendura-te de pernas esticadas, de frente para o telemóvel', { short: 'Sobe mais os joelhos' }),
     figure: front(HANG, { ...HANG, Kl: [54, 52], Kr: [66, 52], Al: [55, 66], Ar: [65, 66] }, DOOR_BAR),
   },
   {
     id: 'leg-raise', name: 'Elevação de pernas', muscles: 'Abdominais', equipment: 'none',
     difficulty: 2, range: [8, 20],
     cues: ['Deitado de costas, pernas esticadas', 'Sobe as pernas até 90°', 'Desce sem tocar no chão'],
-    camera: CAM_SIDE_FLOOR,
-    detect: { kind: 'reps', joints: ['shoulder', 'hip', 'ankle'], side: 'best', rest: { gt: 155 }, peak: { lt: 110 }, formGuards: [LYING] },
+    camera: CAM_FRONT_LYING,
+    detect: frontTravel('ankle', 'hip', -2, 'Deita-te com os pés virados para o telemóvel, pernas esticadas', { scale: 'hip', short: 'Sobe mais as pernas' }),
     figure: side(
       { H: [16, 86], S: [26, 88], Hp: [58, 88], K: [76, 88], A: [96, 88], E: [36, 90], W: [48, 90] },
       { H: [16, 86], S: [26, 88], Hp: [58, 88], K: [68, 72], A: [76, 54], E: [36, 90], W: [48, 90] },
@@ -256,8 +264,8 @@ export const EXERCISES: Exercise[] = [
     id: 'glute-bridge', name: 'Ponte de glúteos', muscles: 'Glúteos, isquiotibiais', equipment: 'none',
     difficulty: 1, range: [12, 25],
     cues: ['Deitado, joelhos dobrados', 'Sobe a anca até ombros, anca e joelhos ficarem alinhados', 'Aperta os glúteos em cima'],
-    camera: CAM_SIDE_FLOOR,
-    detect: { kind: 'reps', joints: ['shoulder', 'hip', 'knee'], side: 'best', rest: { lt: 150 }, peak: { gt: 163 } },
+    camera: CAM_FRONT_LYING,
+    detect: frontTravel('hip', 'ankle', -0.6, 'Deitado de joelhos dobrados, pés virados para o telemóvel', { scale: 'hip', short: 'Sobe mais a anca' }),
     figure: side(
       { H: [16, 86], S: [26, 88], Hp: [54, 88], K: [70, 72], A: [80, 90], E: [38, 90], W: [48, 90] },
       { H: [16, 86], S: [26, 88], Hp: [52, 74], K: [72, 70], A: [80, 90], E: [38, 90], W: [48, 90] },
@@ -267,8 +275,8 @@ export const EXERCISES: Exercise[] = [
     id: 'wall-sit', name: 'Cadeira na parede', muscles: 'Quadríceps', equipment: 'none',
     difficulty: 2, range: [30, 90],
     cues: ['Costas na parede', 'Joelhos a 90°, coxas paralelas ao chão'],
-    camera: CAM_SIDE_STAND,
-    detect: { kind: 'hold', side: 'best', guards: [STANDING, { kind: 'angle', joints: ['hip', 'knee', 'ankle'], range: { gt: 65, lt: 120 }, msg: 'Joelhos a 90°' }] },
+    camera: CAM_FRONT_STAND,
+    detect: { kind: 'hold', side: 'best', guards: [STANDING, { kind: 'seat', msg: 'Desce até os joelhos ficarem a 90°' }] },
     figure: side(
       { S: [44, 38], H: [44, 30], Hp: [44, 62], K: [66, 62], A: [66, 90], E: [52, 50], W: [60, 60] },
       { S: [44, 38.5], H: [44, 30.5], Hp: [44, 62], K: [66, 62], A: [66, 90], E: [52, 50.5], W: [60, 60] },
@@ -296,8 +304,8 @@ export const EXERCISES: Exercise[] = [
     camera: CAM_FRONT_STAND,
     detect: { kind: 'hold', side: 'best', guards: [] },
     figure: side(
-      { H: [44, 26], S: [44, 34], Hp: [44, 62], K: [66, 62], A: [66, 90], E: [46, 48], W: [50, 60] },
-      { H: [47, 26], S: [47, 34], Hp: [48, 64], K: [68, 62], A: [66, 90], E: [49, 48], W: [53, 60] },
+      { H: [44, 26], S: [44, 34], Hp: [44, 62], K: [66, 62], A: [66, 90], K2: [40, 87], A2: [20, 89], E: [46, 48], W: [50, 60] },
+      { H: [47, 26], S: [47, 34], Hp: [48, 64], K: [68, 62], A: [66, 90], K2: [40, 87], A2: [20, 89], E: [49, 48], W: [53, 60] },
       '', { dur: 4 },
     ),
   },

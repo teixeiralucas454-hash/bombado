@@ -60,7 +60,7 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
     await page.waitForFunction((n) => Number(document.querySelector('#count').textContent) >= n, n, { timeout: n * 1700 + 8000 }).catch(() => {});
   };
 
-  for (const [name, hash] of [['treino livre', '#/session/free/pushup'], ['5 minutos', '#/session/snack'], ['desbloqueio', '#/session/snack/TikTok'], ['treino empurrar', '#/session/push']]) {
+  if (!process.env.SO) for (const [name, hash] of [['treino livre', '#/session/free/pushup'], ['5 minutos', '#/session/snack'], ['desbloqueio', '#/session/snack/TikTok'], ['treino empurrar', '#/session/push']]) {
     const page = await open(hash);
     await begin(page);
     await doReps(page, 3);
@@ -74,6 +74,32 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
     ok(s.n === 2 && s.reps === 3 && s.min >= 15 && Number(hud) === s.min, `${name}: ${s.reps} reps, ${hud} min no ecrã, ${s.min} min guardados`);
     ok(Math.round(s.all - s.spent) >= 120 + s.min - 3, `${name}: saldo ${Math.round(s.all - s.spent)} min (já tinha 120)`);
     await page.screenshot({ path: `${out}/n3-${name.replace(/ /g, '-')}.png`, fullPage: true });
+    await page.context().close();
+  }
+
+  // Plano do dia, a partir do botão do ecrã Hoje, com o aquecimento pelo meio. O saldo tem de subir em Hoje e no Android,
+  // e ver reels só pode descontar o tempo visto uma vez (na 1.3 descontava a cada volta à app).
+  {
+    const page = await open('#/');
+    const home = async () => { await page.goto(url + '#/'); await page.waitForTimeout(700); return Number((await page.textContent('.row-item:has(#blkState) b')).replace(/\D/g, '')); };
+    const before = await home();
+    await page.click('[data-action=go]');
+    await page.waitForSelector('.warmup.prep');
+    await page.click('[data-action=ready]');
+    await page.waitForSelector('.warmup:not(.prep)');
+    await page.click('[data-action=skipAll]');
+    await begin(page);
+    await doReps(page, 3);
+    await page.click('[data-action=quit]');
+    await page.click('#saveQuit');
+    await page.waitForSelector('.mins-card', { timeout: 8000 });
+    const s = await st(page), after = await home();
+    ok(s.min > 0 && after === before + s.min, `plano do dia: ${s.min} min ganhos, saldo em Hoje ${before} -> ${after}`);
+    const sent = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'setUnlockUntil').at(-1)[1].balance);
+    ok(await sent() === after, `plano do dia: o Android recebeu ${await sent()} min`);
+    await page.evaluate(() => { window.__blk.meterMs = 120000; });
+    for (let i = 0; i < 6; i++) { await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await page.waitForTimeout(200); }
+    ok(await home() === after - 2, `2 min de reels e 6 voltas à app: saldo ${await home()}`);
     await page.context().close();
   }
 

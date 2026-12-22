@@ -8,6 +8,9 @@ Textos em português de Portugal, curtos e sem travessões. Sem APIs pagas. As f
 
 - **WebView do Android:** não tem `speechSynthesis` nem outras APIs do Chrome. Um erro ao fechar a sessão já prendeu a app duas versões seguidas. Os scripts de teste apagam essa API de propósito.
 - **Plugins do Capacitor:** nunca resolver uma Promise com um plugin (o Proxy responde a `then` e ela fica pendurada). Usar `plainPlugin()`, em `src/native/plugin.ts`, e `within()` à volta do que possa não responder.
+- **Números do JavaScript para o Java:** chegam como `Integer`; `call.getLong()` devolve sempre o valor por defeito (deixou o saldo de minutos preso a 0 até à 1.3). Usar `getInt` ou `getDouble`.
+- **Câmara:** o Lucas treina sempre de frente, câmara frontal, telemóvel na vertical e pouco espaço. Mãos, pés ou anca ficam muitas vezes tapados: a deteção não pode depender deles.
+- **Fase de testes:** `BlockerPrefs.TEST_PHASE` liga o desbloqueio de emergência sem limite. Só se tira quando o Lucas disser.
 - **Testes sem DOM:** o que os testes importam não pode importar `src/ui/dom.ts`. É por isso que `refreshScreen` está em `src/ui/refresh.ts`.
 - **Datas:** o histórico guarda ISO em UTC. Para saber o dia, usar `dayOf()` ou `dayKey()`, nunca cortar o texto.
 - **Assinatura do APK:** é a chave de debug deste PC (`~/.android/debug.keystore`). Gerado noutro sítio, o Android recusa instalar por cima.
@@ -16,6 +19,6 @@ Textos em português de Portugal, curtos e sem travessões. Sem APIs pagas. As f
 
 ## Verificar
 
-`npm test`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
+`npm test`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
 
 APK: `npm run android` com o JDK 21 em `JAVA_HOME`. A versão muda em `package.json`, `package-lock.json` e `android/app/build.gradle`.

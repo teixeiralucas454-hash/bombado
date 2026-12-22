@@ -7,11 +7,12 @@ import { dayStatus, gymCheckIn, logDay, MANUAL_XP, unlogDay, type DayLog } from 
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
 import { GROUPS, recovery } from '../game/recovery';
 import { confetti, fx, primeAudio, speak, voicePlugin } from '../game/fx';
-import { screenBalance, BANK_OPTIONS, canChangeAt, changeGymMin, changeRate, cleanRate, FIX_MS, gymMinNow, nextChange } from '../game/extras';
+import { screenBalance, BANK_OPTIONS, canChangeAt, changeGymMin, changeRate, cleanRate, FIX_MS, gymMinNow, stampChange } from '../game/extras';
 import { ACHIEVEMENTS, BONUS, levelInfo, rankFor, streak } from '../game/rewards';
 import { exportData, importData, resetAll, save, state } from '../store';
 import type { Profile, WorkoutKind, GymPart } from '../types';
 import { $, $$, app, bind, esc, fmtTime, modal, toast } from './dom';
+import { lockLine, watchLocks } from './lock';
 import { exFigure } from './figure';
 import { avatarSvg } from './avatar';
 import { cloudEnabled } from '../cloud/config';
@@ -339,7 +340,7 @@ async function blockerState() {
   const stalled = st.service && st.running === false;
   const off = !st.service || !st.enabled || stalled || st.battery === false;
   el.classList.toggle('bad', off);
-  el.textContent = stalled ? 'O Android parou o bloqueio: toca para corrigir' : !st.service ? 'Bloqueio desligado: falta dar acesso' : st.enabled && st.battery === false ? 'Toca para tirar a poupança de bateria: pode parar o bloqueio' : !st.enabled ? 'Bloqueio desligado' : st.bedtimeNow ? 'Hora de dormir: tudo bloqueado' : st.homeNow || st.where === 'always' ? 'Bloqueio ligado · só conta enquanto vês' : 'Fora de casa: sem bloqueio';
+  el.textContent = stalled ? 'O Android parou o bloqueio: toca para corrigir' : !st.service ? 'Bloqueio desligado: falta dar acesso' : st.enabled && st.battery === false ? 'Toca para tirar a poupança de bateria: pode parar o bloqueio' : !st.enabled ? 'Bloqueio desligado' : (st.testUntil ?? 0) > Date.now() ? `Emergência: tudo aberto até às ${new Date(st.testUntil!).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}` : st.bedtimeNow ? 'Hora de dormir: tudo bloqueado' : st.homeNow || st.where === 'always' ? 'Bloqueio ligado · só conta enquanto vês' : 'Fora de casa: sem bloqueio';
   if (off) el.closest('.row-item')?.setAttribute('data-action', 'goBlock');
   app.querySelector<HTMLElement>('[data-action=goBlock]')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -634,20 +635,20 @@ export function settingsScreen(section?: string) {
     minutes: () => {
       const editor = (id: string, label: string, val: number, unit: string, step: string, iso: string | undefined) => {
         const open = canChangeAt(iso);
-        const fixLeft = iso ? FIX_MS - (Date.now() - Date.parse(iso)) : 0;
         return `<div class="num-edit">
           <span class="ne-label">${label}</span>
           <div class="rate"><input id="${id}" type="number" inputmode="decimal" min="0" step="${step}" value="${val}" ${open ? '' : 'disabled'}><span>${unit}</span>
           ${open ? `<button class="btn secondary" data-save="${id}">Guardar</button>` : ''}</div>
-          <small class="muted">${open ? (fixLeft > 0 ? `Podes corrigir durante mais ${Math.ceil(fixLeft / 60000)} min.` : 'Muda 1 vez a cada 24 h.') : `Bloqueado até ${nextChange(iso)}.`}</small>
+          ${lockLine(iso)}
         </div>`;
       };
       return `<section class="group">
       ${editor('minRate', 'Por cada rep bem feita', s.minPerRep || 1, 'min', '0.1', s.minPerRepAt)}
       ${editor('gymMin', 'Por cada ida ao ginásio', gymMinNow(state), 'min', '1', s.gymMinAt)}
       <label class="field">Máximo que passa para o dia seguinte
-        <select data-set="maxBank">${BANK_OPTIONS.map((v) => `<option value="${v}" ${(s.maxBank || 120) === v ? 'selected' : ''}>${v / 60} h</option>`).join('')}</select>
+        <select id="maxBank" ${canChangeAt(s.maxBankAt) ? '' : 'disabled'}>${BANK_OPTIONS.map((v) => `<option value="${v}" ${(s.maxBank || 120) === v ? 'selected' : ''}>${v / 60} h</option>`).join('')}</select>
       </label>
+      ${lockLine(s.maxBankAt)}
       </section>
       <ul class="facts">
         <li>Todas as reps contam em todos os treinos. Com nota 60 ou mais valem tudo, abaixo disso metade, e à mão um terço.</li>
@@ -662,6 +663,10 @@ export function settingsScreen(section?: string) {
       ${tg('sound', 'Sons')}
       ${tg('vibrate', 'Vibração')}
       ${tg('warmup', 'Aquecimento antes do treino')}
+      <label class="field">Pausa para te preparares no aquecimento
+        <select data-set="prepSec">${[0, 5, 10, 15, 20, 30].map((v) => `<option value="${v}" ${(s.prepSec ?? 10) === v ? 'selected' : ''}>${v ? `${v} s` : 'Sem pausa'}</option>`).join('')}</select>
+      </label>
+      ${isAndroidApp() ? `<label class="toggle"><input type="checkbox" data-set="spotify" ${s.spotify === false ? '' : 'checked'}><span>Pôr o Spotify a tocar ao começar</span></label>` : ''}
       <label class="field">Descanso entre séries
         <select data-set="restSec">${[45, 60, 90, 120, 150, 180].map((v) => `<option value="${v}" ${s.restSec === v ? 'selected' : ''}>${v} s</option>`).join('')}</select>
       </label>
@@ -712,10 +717,20 @@ export function settingsScreen(section?: string) {
     el.onchange = () => {
       const k = el.dataset.set as keyof typeof s;
       const v = el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : el.value;
-      (s as unknown as Record<string, unknown>)[k] = k === 'restSec' || k === 'remindHour' || k === 'maxBank' ? Number(v) : v;
+      (s as unknown as Record<string, unknown>)[k] = k === 'restSec' || k === 'remindHour' || k === 'prepSec' ? Number(v) : v;
       save();
     };
   }
+  const bank = document.querySelector<HTMLSelectElement>('#maxBank');
+  if (bank)
+    bank.onchange = () => {
+      if (!canChangeAt(s.maxBankAt)) return settingsScreen('minutes');
+      s.maxBank = Number(bank.value);
+      s.maxBankAt = stampChange(s.maxBankAt);
+      save();
+      settingsScreen('minutes');
+    };
+  if (section === 'minutes') watchLocks(app, () => settingsScreen('minutes'));
   for (const btn of app.querySelectorAll<HTMLButtonElement>('[data-save]'))
     btn.onclick = () => {
       const id = btn.dataset.save!;

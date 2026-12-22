@@ -14,11 +14,13 @@ import { cloudEnabled, hasSession } from './cloud/config';
 import { summaryScreen } from './ui/summary';
 import { initNative, isNative } from './native/blocker';
 import { initAlarm, isRinging } from './native/alarm';
+import { initMusic } from './native/music';
 
 // Na app Android os ficheiros vêm dentro do APK: não há service worker.
 if (isNative()) {
   initNative();
   initAlarm();
+  void initMusic();
 } else initUpdates();
 // Com conta: sincroniza em segundo plano depois do primeiro ecrã aparecer.
 if (cloudEnabled() && hasSession()) setTimeout(() => void import('./cloud/sync').then((c) => c.start()).catch(() => {}), 800);

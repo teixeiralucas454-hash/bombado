@@ -40,7 +40,17 @@ export interface TorsoGuard {
   orient: 'horizontal' | 'vertical';
   msg: string;
 }
-export type Guard = AngleGuard | ChinGuard | HangGuard | TorsoGuard;
+/** Prancha, vista de frente ou de lado, só com o que se vê (de frente, os pés e a anca ficam tapados). */
+export interface PlankGuard {
+  kind: 'plank';
+  msg: string;
+}
+/** Sentado sem cadeira: de frente ou de lado, a coxa parece curta ao pé da canela. */
+export interface SeatGuard {
+  kind: 'seat';
+  msg: string;
+}
+export type Guard = AngleGuard | ChinGuard | HangGuard | TorsoGuard | PlankGuard | SeatGuard;
 
 /** Repetição = repouso → pico → repouso, medido num ângulo. */
 export interface RepSpec {
@@ -79,6 +89,15 @@ export interface GapSpec {
   minTop: number;
   /** O que dizer enquanto espera pela posição inicial. */
   setup: string;
+  /**
+   * Em vez de comparar distâncias, conta quanto o ponto se desloca, em larguras de ombros: positivo desce, negativo sobe.
+   * O apoio só serve para descontar a pessoa ou o telemóvel a mexer, por isso pode estar tapado.
+   */
+  travel?: number;
+  /** O que dizer quando a rep fica curta (por defeito "Desce mais"). */
+  short?: string;
+  /** Contorno a mostrar enquanto calibra (por defeito, conforme o apoio). */
+  guide?: 'floor' | 'stand' | 'none';
 }
 
 export type DetectSpec = RepSpec | HoldSpec | GapSpec;
@@ -181,6 +200,13 @@ export interface Settings {
   model: 'lite' | 'full';
   restSec: number;
   warmup: boolean;
+  /** Segundos para te preparares antes de cada exercício do aquecimento (0 = sem pausa). */
+  prepSec?: number;
+  /** Pôr o Spotify a tocar ao começar o treino (Android). */
+  spotify?: boolean;
+  /** Última mudança nas definições do bloqueio e no teto do saldo: ficam 24 h assim. */
+  blockAt?: string;
+  maxBankAt?: string;
   /** Lembretes de água às 11h, 15h e 18h. */
   water?: boolean;
   remindHour: number;

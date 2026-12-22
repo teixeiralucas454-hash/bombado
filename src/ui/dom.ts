@@ -27,8 +27,7 @@ export function goHome() {
   else location.replace('#/');
 }
 
-/** Espera no máximo ms: uma chamada nativa pendurada nunca pode prender o ecrã. */
-export const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<undefined>((r) => setTimeout(() => r(undefined), ms))]);
+export { within } from './within';
 
 /** Liga handlers por data-action: <button data-action="x"> → actions.x(el, ev). */
 export function bind(root: HTMLElement, actions: Record<string, (el: HTMLElement, ev: Event) => unknown>) {

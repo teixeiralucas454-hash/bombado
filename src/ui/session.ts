@@ -14,6 +14,7 @@ import { $, app, bind, fmtTime, goHome, modal, report, toast } from './dom';
 import { frameGuide } from './guide';
 import { exFigure } from './figure';
 import { isNative } from '../native/blocker';
+import { musicActions, musicBar, musicEnded, startMusic } from '../native/music';
 
 type Phase = 'loading' | 'intro' | 'countdown' | 'active' | 'rest' | 'done';
 
@@ -60,7 +61,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     <div class="hint" id="hint"></div>
     <div class="demo" id="demo"></div>
     <div class="floaters" id="floaters"></div>
-    <footer class="controls"><button class="btn big tap" id="tap" data-action="tap" hidden>+1 rep</button><button class="btn" id="endSet" data-action="endSet">Terminar série</button></footer>
+    <footer class="controls"><button class="btn big tap" id="tap" data-action="tap" hidden>+1 rep</button><button class="btn big tap" id="inPos" data-action="inPos" hidden>Estou em posição</button><button class="btn" id="endSet" data-action="endSet">Terminar série</button></footer>
     <div class="panel" id="panel"></div>
   </main>`;
 
@@ -115,7 +116,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   const guide = $('#guide');
   let guideKey = '';
   let hintUntil = 0;
-  let restCtl = { more: () => {}, skip: () => {} };
+  let restCtl = { more: () => {}, less: () => {}, skip: () => {} };
 
   function cleanup() {
     // Cada passo à parte: o WebView do Android não tem speechSynthesis e um erro aqui prendia a app.
@@ -138,6 +139,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
 
   const keepAwake = () => void navigator.wakeLock?.request('screen').then((w) => (phase === 'done' ? void w.release() : (wake = w))).catch(() => {});
 
+  startMusic();
   // ---------- arranque: modelo + câmara ----------
   showPanel(`<div class="loading"><div class="spinner"></div><p>A preparar a visão…</p><small>Na primeira vez descarrega o modelo (~6 MB).</small></div>`);
   let cam: PoseCamera | null = null;
@@ -198,6 +200,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       <ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul>
       <p class="cam">${e.camera}</p>
       <button class="btn big" data-action="ready">Começar série</button>
+      ${musicBar()}
       <button class="link" data-action="skip">Saltar exercício</button>
     </div>`);
   }
@@ -211,6 +214,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     el.demo.innerHTML = exFigure(e, 'tiny');
     el.depth.parentElement!.hidden = it.hold;
     $('#tap').hidden = it.hold;
+    $('#inPos').hidden = true;
     tapped = 0;
     guide.innerHTML = guideKey = '';
     el.endSet.classList.remove('glow');
@@ -337,9 +341,15 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         <small class="tag">${hit ? 'Alvo cumprido' : 'Série registada'}</small>
         <h2>Descanso</h2>
         <div class="rest-time">${fmtTime(left)}</div>
-        <div class="row"><button class="btn secondary" data-action="more">+15 s</button><button class="btn" data-action="skipRest">Saltar</button></div>
+        <div class="row"><button class="btn secondary" data-action="less" aria-label="Tirar 15 segundos">−15 s</button><button class="btn secondary" data-action="more" aria-label="Juntar 15 segundos">+15 s</button></div>
+        <button class="btn big" data-action="skipRest">Começar já</button>
         <div class="next">${exFigure(ne, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : `${next.it.target} reps`}</small></div></div>
+        ${musicBar()}
       </div>`);
+    const shown = () => {
+      const t = el.panel.querySelector('.rest-time');
+      if (t) t.textContent = fmtTime(left);
+    };
     render();
     // Descanso guiado por voz: o que vem a seguir, uma dica de técnica e a contagem final.
     const cues = ne.cues ?? [];
@@ -356,7 +366,12 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     restCtl = {
       more: () => {
         left += 15;
-        render();
+        shown();
+      },
+      // Nunca salta de repente para a série: ficam sempre 3 s de contagem.
+      less: () => {
+        left = Math.max(Math.min(left, 3), left - 15);
+        shown();
       },
       skip: done,
     };
@@ -370,8 +385,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       if (left === 20 && tip) speak(`Dica: ${tip}`);
       if (left === 10) speak('Dez segundos. Prepara-te.');
       if (left <= 0) return done();
-      const t = el.panel.querySelector('.rest-time');
-      if (t) t.textContent = fmtTime(left);
+      shown();
     }, 1000);
   }
 
@@ -381,6 +395,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const p = partial();
     if (p) logs.push(p);
     phase = 'done';
+    musicEnded();
     cleanup();
     // Saída sempre à vista, e ao fim de 3 s sai sozinho se o ecrã seguinte não abrir.
     showPanel('<div class="intro"><h2>A guardar…</h2><button class="btn secondary" data-action="quit">Voltar ao início</button></div>');
@@ -426,9 +441,9 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     stage.classList.toggle('seen', !!lm);
     if (phase !== 'active' || paused || !tracker) return;
     const { it } = cur();
+    if (!(tracker instanceof RepCounter) && video.videoWidth) tracker.aspect = video.videoWidth / video.videoHeight;
 
     if (countsReps(tracker)) {
-      if (tracker instanceof GapCounter && video.videoWidth) tracker.aspect = video.videoWidth / video.videoHeight;
       const f = tracker.update(lm, t);
       el.depth.style.transform = `scaleY(${f.depth.toFixed(3)})`;
       // Contorno para acertar a posição, só enquanto calibra.
@@ -444,6 +459,10 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       setText(el.count, fmtTime(f.seconds));
       checkRecord(it, Math.floor(f.seconds));
       stage.classList.toggle('holding', f.valid);
+      // Se a câmara não reconhecer a posição, um toque põe o tempo a contar.
+      $('#inPos').hidden = f.valid;
+      const want = !f.valid && f.seconds === 0 && tracker.pose ? frameGuide(tracker.pose) : '';
+      if (guideKey !== want) guide.innerHTML = guideKey = want;
       if (!f.valid && f.hint) showHint(f.hint, 400, 'soft');
       while (holdXpSecs + 1 <= f.seconds) {
         holdXpSecs++;
@@ -527,7 +546,15 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     skip: skipExercise,
     endSet,
     tap: tapRep,
+    inPos: () => {
+      if (!(tracker instanceof HoldTimer) || phase !== 'active') return;
+      tracker.force();
+      $('#inPos').hidden = true;
+      fx.go();
+    },
+    ...musicActions,
     more: () => restCtl.more(),
+    less: () => restCtl.less(),
     skipRest: () => restCtl.skip(),
     flip: async () => {
       if (!cam) return;

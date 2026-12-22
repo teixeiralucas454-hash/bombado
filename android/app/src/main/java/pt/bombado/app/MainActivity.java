@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BlockerPlugin.class);
         registerPlugin(VoicePlugin.class);
         registerPlugin(AlarmPlugin.class);
+        registerPlugin(MusicPlugin.class);
         if (Alarms.shouldRing(this)) overLock(true);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);

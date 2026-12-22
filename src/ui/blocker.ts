@@ -2,10 +2,11 @@
 import { buildWorkout } from '../data/plan';
 import { icon } from './icons';
 import { EX } from '../data/exercises';
-import { screenBalance, spendScreen } from '../game/extras';
+import { canChangeAt, screenBalance, spendScreen, stampChange } from '../game/extras';
 import { fx } from '../game/fx';
 import { blocker, syncUnlock, type BlockerConfig, type BlockerStatus } from '../native/blocker';
 import { save, state } from '../store';
+import { clock, lockLine, lockState, watchLocks } from './lock';
 import { app, esc, goHome, report, toast, within } from './dom';
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
@@ -133,10 +134,17 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
   const b = await blocker();
   let last: BlockerStatus | null = null;
   const draw = (s: BlockerStatus) => {
+    paint(s);
+    // Fechado durante 24 h: vê-se tudo, mas só dá para voltar a ligar, dar acessos ou usar a emergência.
+    if (!canChangeAt(state.settings.blockAt))
+      for (const c of el.querySelectorAll<HTMLButtonElement>('[data-c],[data-where],[data-away],[data-app],[data-b=wifi],[data-b=toggle].danger')) c.disabled = true;
+    watchLocks(el, () => void b.status().then(draw));
+  };
+  const paint = (s: BlockerStatus) => {
     last = s;
     const ready = s.service;
     if (part === 'sleep') {
-      el.innerHTML = `<label class="toggle"><input type="checkbox" data-c="night" ${s.bed >= 0 ? 'checked' : ''}> Bloquear reels à noite</label>
+      el.innerHTML = `${lockLine(state.settings.blockAt)}<label class="toggle"><input type="checkbox" data-c="night" ${s.bed >= 0 ? 'checked' : ''}> Bloquear reels à noite</label>
         ${s.bed >= 0 ? `<label class="field">Deitar<select data-c="bed">${times(21 * 60, 25 * 60 + 30, s.bed)}</select></label>
         <label class="field">Acordar<select data-c="wake">${times(5 * 60, 10 * 60, s.wake)}</select></label>
         <p class="muted small">Entre estas horas os reels ficam fechados em qualquer sítio, sem minutos nem emergência. Recebes um aviso 30 min antes de deitar.</p>` : ''}`;
@@ -148,6 +156,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
       ${testBox(s)}
       ${stalled ? '<p class="small">Está ligado nas definições mas não está a correr. Em Acessibilidade, desliga e volta a ligar "Bombado: bloqueio de reels".</p><button class="btn primary" data-b="acc">Abrir acessibilidade</button>' : ''}
       ${ready && s.battery === false ? '<div class="warnbox"><p class="small">A poupança de bateria pode parar o bloqueio. Escolhe <b>Sem restrições</b> para a Bombado.</p><button class="btn secondary" data-b="battery">Tirar da poupança de bateria</button></div>' : ''}
+      ${lockLine(state.settings.blockAt)}
       <div class="steps">
         <div class="step">${tick(ready)}<div><b>1. Acesso</b>
           ${ready ? '<p class="small muted">Dado.</p>' : `<p class="small muted">Acessibilidade → Apps transferidas → "Bombado: bloqueio de reels" → Ativar. Se aparecer "Definição restrita": Info da app → ⋮ → "Permitir definições restritas".</p>
@@ -195,7 +204,18 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
         ${s.log ? `<b class="small">O que o bloqueio fez</b><pre class="log">${esc(s.log)}</pre>` : ''}
       </details>`;
   };
-  const set = async (c: BlockerConfig) => draw(await b.configure(c));
+  const set = async (c: BlockerConfig) => {
+    const tighten = Object.keys(c).length === 1 && c.enabled === true; // voltar a ligar é sempre permitido
+    if (!tighten) {
+      if (!canChangeAt(state.settings.blockAt)) {
+        toast(`Só podes mudar daqui a ${clock(lockState(state.settings.blockAt).left)}`);
+        return draw(await b.status());
+      }
+      state.settings.blockAt = stampChange(state.settings.blockAt);
+      save();
+    }
+    draw(await b.configure(c));
+  };
   el.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
     const act = t.closest<HTMLElement>('[data-b]')?.dataset.b;

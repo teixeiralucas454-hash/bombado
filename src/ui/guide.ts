@@ -9,4 +9,5 @@ const STAND = svg(
   '<circle cx="50" cy="20" r="9"/><path d="M33 38 Q50 32 67 38 L62 74 H38 Z"/><path d="M33 38 L27 70 M67 38 L73 70"/><path d="M41 74 L39 126 M59 74 L61 126"/><path d="M32 128 H42 M58 128 H68"/>',
   'Corpo inteiro no contorno, dos ombros aos pés.',
 );
-export const frameGuide = (pose: 'floor' | 'stand') => (pose === 'floor' ? FLOOR : STAND);
+const NONE = '<p>Cabe tudo no ecrã? Fica quieto na posição de partida.</p>';
+export const frameGuide = (pose: 'floor' | 'stand' | 'none') => ({ floor: FLOOR, stand: STAND, none: NONE })[pose];

@@ -56,7 +56,7 @@ function visiblePoints(lm: Landmark[], j: Joint) {
 }
 
 /** Avalia uma condição. null = não é possível avaliar (pontos invisíveis). */
-export function checkGuard(lm: Landmark[], g: Guard, mode: SideMode): boolean | null {
+export function checkGuard(lm: Landmark[], g: Guard, mode: SideMode, aspect = 0.75): boolean | null {
   switch (g.kind) {
     case 'angle': {
       const a = jointAngle(lm, g.joints, mode);
@@ -80,6 +80,29 @@ export function checkGuard(lm: Landmark[], g: Guard, mode: SideMode): boolean | 
       const dy = Math.abs(mean(sh, 'y') - mean(hp, 'y'));
       const tilt = (Math.atan2(dy, dx) * 180) / Math.PI;
       return g.orient === 'horizontal' ? tilt < 40 : tilt > 50;
+    }
+    case 'plank': {
+      const sh = visiblePoints(lm, 'shoulder');
+      if (!sh.length) return null;
+      const y = (ps: Landmark[]) => ps.reduce((s, p) => s + p.y, 0) / ps.length / aspect;
+      // De frente a largura dos ombros é grande; de lado quase desaparece e manda a inclinação do tronco.
+      const w = sh.length === 2 ? width(lm, 'shoulder', aspect)! : 0;
+      const hip = visiblePoints(lm, 'hip'), knee = visiblePoints(lm, 'knee'), elbow = visiblePoints(lm, 'elbow');
+      if (hip.length) {
+        const dy = Math.abs(y(hip) - y(sh));
+        const dx = Math.abs(hip.reduce((s, p) => s + p.x, 0) / hip.length - sh.reduce((s, p) => s + p.x, 0) / sh.length);
+        return dy < 1.25 * w || dy < dx * 0.84;
+      }
+      if (knee.length) return Math.abs(y(knee) - y(sh)) < 1.8 * w;
+      // Só cabeça, ombros e braços à vista: chega ver os cotovelos no chão, abaixo dos ombros.
+      return elbow.length ? y(elbow) - y(sh) > 0.3 * w : null;
+    }
+    case 'seat': {
+      const [h, k, a] = (['hip', 'knee', 'ankle'] as const).map((j) => visiblePoints(lm, j));
+      if (!h!.length || !k!.length || !a!.length) return null;
+      const y = (ps: Landmark[]) => ps.reduce((s, p) => s + p.y, 0) / ps.length;
+      const shin = y(a!) - y(k!);
+      return shin > 0.03 && y(k!) - y(h!) < 0.6 * shin && y(k!) - y(h!) > -0.6 * shin;
     }
   }
 }
@@ -248,28 +271,71 @@ export interface HoldFrame {
 }
 
 const MAX_DT = 0.25;
+const GRACE_MS = 500; // a deteção falha frames soltos: só pára ao fim de meio segundo fora da posição
+const LEFT_MS = 900;
 
 /** Cronómetro de isometria: só avança com a posição correta. */
 export class HoldTimer {
   seconds = 0;
   private last: number | null = null;
+  private okAt = -Infinity;
+  /** "Estou em posição": conta sem exigir a pose, até os ombros saírem do sítio. */
+  private forced = false;
+  private ref: { x: number; y: number; w: number } | null = null;
+  private leftAt = 0;
 
-  constructor(private readonly spec: HoldSpec) {}
+  constructor(
+    private readonly spec: HoldSpec,
+    public aspect = 0.75,
+  ) {}
+
+  /** Mostrar o contorno do chão enquanto a prancha não é reconhecida. */
+  get pose(): 'floor' | null {
+    return this.spec.guards.some((g) => g.kind === 'plank') ? 'floor' : null;
+  }
+
+  force() {
+    this.forced = true;
+    this.ref = null;
+    this.leftAt = 0;
+  }
+
+  /** Com a posição confirmada à mão: ainda lá está? Sem ver ninguém, confia. */
+  private still(lm: Landmark[] | null, t: number) {
+    const sh = lm ? visiblePoints(lm, 'shoulder') : [];
+    if (!lm || sh.length < 2) return true;
+    const now = { x: (sh[0]!.x + sh[1]!.x) / 2, y: (sh[0]!.y + sh[1]!.y) / 2 / this.aspect, w: width(lm, 'shoulder', this.aspect)! };
+    this.ref ??= now;
+    const moved = Math.hypot(now.x - this.ref.x, now.y - this.ref.y) > 0.9 * Math.max(this.ref.w, 0.08);
+    this.leftAt = moved ? this.leftAt || t : 0;
+    return !moved || t - this.leftAt < LEFT_MS;
+  }
 
   update(lm: Landmark[] | null, t: number): HoldFrame {
     const dt = this.last === null ? 0 : Math.min(MAX_DT, (t - this.last) / 1000);
     this.last = t;
-    if (!lm) return { visible: false, valid: false, seconds: this.seconds, hint: 'Afasta-te: preciso de ver o corpo todo' };
+    const go = (visible: boolean): HoldFrame => {
+      this.seconds += dt;
+      return { visible, valid: true, seconds: this.seconds, hint: null };
+    };
+    if (this.forced) {
+      if (this.still(lm, t)) return go(!!lm);
+      this.forced = false;
+      this.okAt = -Infinity;
+    }
+    const lost = 'Não te vejo bem: ajusta o telemóvel ou toca em "Estou em posição"';
+    // Só dá folga a quem já estava na posição.
+    const slack = t - this.okAt < GRACE_MS;
+    if (!lm) return slack ? go(false) : { visible: false, valid: false, seconds: this.seconds, hint: lost };
     let unknown = false;
     for (const g of this.spec.guards) {
-      const ok = checkGuard(lm, g, this.spec.side);
-      if (ok === false) return { visible: true, valid: false, seconds: this.seconds, hint: g.msg };
+      const ok = checkGuard(lm, g, this.spec.side, this.aspect);
+      if (ok === false) return slack ? go(true) : { visible: true, valid: false, seconds: this.seconds, hint: g.msg };
       if (ok === null) unknown = true;
     }
-    if (unknown)
-      return { visible: false, valid: false, seconds: this.seconds, hint: 'Afasta-te: preciso de ver o corpo todo' };
-    this.seconds += dt;
-    return { visible: true, valid: true, seconds: this.seconds, hint: null };
+    if (unknown) return slack ? go(false) : { visible: false, valid: false, seconds: this.seconds, hint: lost };
+    this.okAt = t;
+    return go(true);
   }
 }
 
@@ -341,7 +407,10 @@ export class GapCounter {
   ) {}
 
   /** Posição inicial, para desenhar o contorno certo. */
-  get pose(): 'floor' | 'stand' {
+  get pose(): 'floor' | 'stand' | 'none' {
+    return this.spec.guide ?? this.base;
+  }
+  private get base(): 'floor' | 'stand' {
     return this.spec.anchor === 'wrist' ? 'floor' : 'stand';
   }
 
@@ -423,12 +492,15 @@ export class GapCounter {
     this.lastSeen = t;
     if (this.top === null) return this.calibrate(lm, me, t);
 
+    const tv = this.spec.travel;
+    // Nos exercícios por deslocamento o apoio segue-se ao vivo, para descontar o balanço (ex.: anca na barra).
+    if (tv && me.seen && !this.virtual) this.anchor = me.seen;
     const gap = this.anchor!.y - me.mover.y;
     this.smooth = this.smooth === null ? gap : this.smooth + SMOOTH * (gap - this.smooth);
     const g = this.smooth;
-    const r = g / this.top;
+    const r = this.ratio(g);
     // Só os pés (agachamentos) têm de ficar no sítio, e só com os dois à vista durante vários frames.
-    if (this.pose === 'stand' && me.seen?.both) {
+    if (!tv && this.base === 'stand' && me.seen?.both) {
       const d = Math.hypot(me.seen.x - this.anchor!.x, me.seen.y - this.anchor!.y) / this.scaleW;
       this.driftRun = d > ANCHOR_DRIFT ? this.driftRun + 1 : 0;
       if (this.moving && (d <= ANCHOR_DRIFT || this.driftRun >= DRIFT_FRAMES)) this.drift = Math.max(this.drift, d);
@@ -441,6 +513,8 @@ export class GapCounter {
       // Em cima: ajusta devagar as referências (a pessoa acomoda-se).
       // Só perto do topo (±4%), para uma descida lenta não arrastar a referência com ela.
       if (Math.abs(r - 1) < 0.04) this.settle(me, g);
+      // Calibrou já a meio do movimento: a posição de partida é a mais afastada do fim.
+      else if (tv && r > 1.1) this.top += 0.1 * (g - this.top);
       if (this.needTop) {
         hint = 'Volta à posição de cima';
         // Ficou muito tempo fora da posição (mexeu-se o telemóvel?): calibra de novo.
@@ -475,6 +549,7 @@ export class GapCounter {
 
   /** Calibração: parado em cima, com o apoio abaixo do ponto que se move. */
   private calibrate(lm: Landmark[], me: NonNullable<ReturnType<GapCounter['measure']>>, t: number): GapFrame {
+    if (this.spec.travel) return this.calibrateTravel(me, t);
     const floor = this.pose === 'floor';
     // Sem mãos no ecrã: aceita a prancha pelo tronco e pelas pernas, e estima onde está o chão.
     const virtual = floor && !me.seen;
@@ -510,10 +585,45 @@ export class GapCounter {
     return this.frame(true, 'Fica quieto em cima: a calibrar…', null, p);
   }
 
+  /** Quanto falta para o fim da rep: 1 na posição de partida, spec.peak quando já conta. */
+  private ratio(g: number) {
+    const tv = this.spec.travel;
+    if (!tv) return g / this.top!;
+    return 1 - ((1 - this.spec.peak) * (this.top! - g)) / (tv * this.scaleW);
+  }
+
+  /** Por deslocamento: basta ficar quieto na posição de partida. O apoio, se se vir, ajuda. */
+  private calibrateTravel(me: NonNullable<ReturnType<GapCounter['measure']>>, t: number): GapFrame {
+    const s = this.spec;
+    const g = (me.seen?.y ?? 0) - me.mover.y;
+    // Sem o apoio à vista não se sabe se a posição está certa: só se exige quando ela faz falta (minTop).
+    if (s.minTop > -Infinity && me.seen && g / me.w < s.minTop) {
+      this.restCalib();
+      return this.frame(true, s.setup, null, 0);
+    }
+    const seen = !!me.seen;
+    const avg = this.calibSamples.length ? this.calibSamples.reduce((a, b) => a + b, 0) / this.calibSamples.length : g;
+    if (!this.calibStart || seen === this.virtual || Math.abs(g - avg) > 0.12 * me.w) {
+      this.calibSamples = [];
+      this.calibStart = t;
+      this.virtual = !seen;
+    }
+    this.calibSamples.push(g);
+    this.anchor = me.seen ?? { x: me.mover.x, y: 0 };
+    const p = Math.min(1, (t - this.calibStart) / CALIB_MS);
+    if (p < 1) return this.frame(true, `${s.setup}. Fica quieto`, null, p);
+    this.top = this.calibSamples.reduce((a, b) => a + b, 0) / this.calibSamples.length;
+    this.smooth = g;
+    this.scaleW = me.w;
+    this.restY = { mover: me.mover.y, legs: me.legs, hands: null };
+    return this.frame(true, 'Pronto! Começa', null, null);
+  }
+
   private settle(me: NonNullable<ReturnType<GapCounter['measure']>>, g: number) {
     const k = 0.05;
     this.top! += k * (g - this.top!);
     this.scaleW += k * (me.w - this.scaleW);
+    if (this.spec.travel) return void (this.top! += 0.05 * (g - this.top!));
     const near = me.seen && Math.hypot(me.seen.x - this.anchor!.x, me.seen.y - this.anchor!.y) / this.scaleW < ANCHOR_DRIFT;
     if (me.seen?.both && near && !this.virtual) {
       this.anchor!.x += k * (me.seen.x - this.anchor!.x);
@@ -527,12 +637,13 @@ export class GapCounter {
 
   /** Quanto desceu o resto (pernas, mãos) em relação ao corpo: perto de 1 = mexeu-se tudo, não foi uma rep. */
   private together(me: NonNullable<ReturnType<GapCounter['measure']>>) {
+    if (this.spec.travel) return 0; // o apoio ao vivo já desconta o telemóvel a mexer
     const q = this.restY!;
     const drop = me.mover.y - q.mover;
     if (drop <= 0) return 0;
     const parts: number[] = [];
-    if (this.pose === 'floor' && me.seen?.both && q.hands !== null) parts.push((me.seen.y - q.hands) / drop);
-    if (this.pose === 'floor' && me.legs !== null && q.legs !== null) parts.push((me.legs - q.legs) / drop);
+    if (this.base === 'floor' && me.seen?.both && q.hands !== null) parts.push((me.seen.y - q.hands) / drop);
+    if (this.base === 'floor' && me.legs !== null && q.legs !== null) parts.push((me.legs - q.legs) / drop);
     // Basta uma parte ter ficado quieta para ser o corpo a descer.
     return parts.length ? Math.min(...parts) : 0;
   }
@@ -545,14 +656,14 @@ export class GapCounter {
     if (this.minR > s.peak) {
       // Mexidas pequenas não são tentativas.
       if (this.minR > s.rest - 0.08) return null;
-      return { type: 'reject', msg: 'Desce mais' };
+      return { type: 'reject', msg: s.short ?? 'Desce mais' };
     }
     if (ms < GAP_MIN_REP_MS) return { type: 'reject', msg: 'Demasiado rápido' };
     return { type: 'rep', count: ++this.count, ...gapScore(this.minR, s.peak, ms, this.asym / this.frames, this.drift) };
   }
 
   private frame(visible: boolean, hint: string | null, event: RepEvent, calib: number | null = null): GapFrame {
-    const r = this.top && this.smooth !== null ? this.smooth / this.top : 1;
+    const r = this.top !== null && this.smooth !== null ? this.ratio(this.smooth) : 1;
     const depth = Math.max(0, Math.min(1, (1 - r) / (1 - this.spec.peak)));
     return { visible, angle: null, depth, count: this.count, hint, event, calib: this.top === null ? (calib ?? 0) : null };
   }

@@ -75,28 +75,21 @@ export function canChangeAt(iso: string | undefined, now = new Date()) {
   const d = now.getTime() - at;
   return d >= DAY || d < FIX_MS;
 }
+/** Hora a guardar ao mudar agora: uma correção nos 15 min a seguir não reinicia as 24 h. */
+export const stampChange = (iso: string | undefined, now = new Date()) =>
+  iso && now.getTime() - Date.parse(iso) < FIX_MS ? iso : now.toISOString();
 export const GYM_MIN_DEFAULT = 30;
 export const gymMinNow = (s: State) => s.settings.gymMin ?? GYM_MIN_DEFAULT;
 export function changeGymMin(s: State, v: number, now = new Date()) {
   if (!canChangeAt(s.settings.gymMinAt, now) || !Number.isFinite(v) || v < 0) return false;
-  const fixing = s.settings.gymMinAt && now.getTime() - Date.parse(s.settings.gymMinAt) < FIX_MS;
   s.settings.gymMin = Math.min(240, Math.round(v));
-  if (!fixing) s.settings.gymMinAt = now.toISOString();
+  s.settings.gymMinAt = stampChange(s.settings.gymMinAt, now);
   return true;
-}
-/** "amanhã às 14:30": quando se pode voltar a mudar. */
-export const nextRateChange = (s: State) => nextChange(s.settings.minPerRepAt);
-export function nextChange(iso: string | undefined) {
-  const t = new Date(Date.parse(iso ?? '0') + DAY);
-  const hm = t.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
-  return t.toDateString() === new Date().toDateString() ? hm : `amanhã às ${hm}`;
 }
 export function changeRate(s: State, v: number, now = new Date()) {
   if (!canChangeRate(s, now) || !Number.isFinite(v) || v <= 0) return false;
-  // Uma correção nos 15 min a seguir não reinicia as 24 h.
-  const fixing = s.settings.minPerRepAt && now.getTime() - Date.parse(s.settings.minPerRepAt) < FIX_MS;
   s.settings.minPerRep = cleanRate(v);
-  if (!fixing) s.settings.minPerRepAt = now.toISOString();
+  s.settings.minPerRepAt = stampChange(s.settings.minPerRepAt, now);
   return true;
 }
 

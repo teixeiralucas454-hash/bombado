@@ -65,7 +65,7 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
       return !!h && !e.contains(h) && !!h.closest('.panel.open');
     });
     if (idle) return label;
-    await el.click({ timeout: 4000 }).catch((e) => problems.push(`não deu para tocar: "${label}" ${e.message.split('\n')[0]}`));
+    await el.click({ timeout: 4000 }).catch((e) => problems.push(`não deu para tocar: "${label}" em ${page.url().split('#')[1]} ${e.message.split('\n').slice(0, 12).join(' / ')}`));
     clicks++;
     await page.waitForTimeout(350);
     return label;
@@ -84,7 +84,12 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
   // Vários ecrãs ao mesmo tempo, para não demorar 10 minutos.
   const pool = async (list, n, job) => {
     const q = [...list];
-    await Promise.all(Array.from({ length: n }, async () => { while (q.length) { const x = q.shift(); await job(x).catch((e) => problems.push(`${x}: teste falhou ${e.message.split('\n')[0]}`)); } }));
+    await Promise.all(Array.from({ length: n }, async () => { while (q.length) { const x = q.shift(); const open = [];
+      const t = Date.now();
+      await job(x, open).catch((e) => problems.push(`${x}: teste falhou ${e.message.split('\n')[0]}`));
+      // Uma página esquecida continua a usar a câmara e o processador, e faz falhar as seguintes.
+      for (const p of open) await p.context().close().catch(() => {});
+      if (open.length) console.log(`${x}: ${Math.round((Date.now() - t) / 1000)} s`); } }));
   };
   if (part === 'botoes' || part === 'tudo') await pool(routes, 4, async (r) => {
     let page = await fresh();
@@ -134,8 +139,11 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
   await page0.waitForSelector('.ex-go');
   const ids = await page0.$$eval('.ex-go', (a) => a.map((x) => x.getAttribute('href').split('/').pop()));
   await page0.context().close();
-  if (part !== 'desbloqueio') await pool(ids, 3, async (id) => {
+  if (part !== 'desbloqueio') await pool(ids, 2, async (id, open) => {
     const page = await fresh();
+    open.push(page);
+    // Sem o modelo de pose: sem placa gráfica ocupa o processador todo e só se media isso. O desbloqueio, em baixo, usa o verdadeiro.
+    await page.addInitScript(() => (window.__bombadoPoseMock = { close() {}, detectForVideo: () => ({ landmarks: [] }) }));
     await page.goto(`${url}#/session/free/${id}`);
     let hold = false;
     for (let set = 0; set < 3; set++) {
