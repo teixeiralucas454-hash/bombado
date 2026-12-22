@@ -2,7 +2,7 @@
 import { EX } from '../data/exercises';
 import { dayKey, dayOf, progress, type PlannedItem, type Unlock } from '../data/plan';
 import type { Quest, SetLog, State, WorkoutKind } from '../types';
-import { screenBalance, sessionMinutes } from './extras';
+import { screenBalance, screenEarned, sessionMinutes } from './extras';
 import { updateQuests } from './quests';
 import { BONUS, checkAchievements, levelInfo, rollChest, streak, type Chest } from './rewards';
 
@@ -104,7 +104,7 @@ export function gymCheckIn(s: State, now = new Date()) {
   if (s.checkins.includes(k)) return null;
   const before = levelInfo(s.xp).level;
   s.checkins.push(k);
-  s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: s.settings.gymMin ?? 30 };
+  s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: s.gymMinutes?.[k] ?? s.settings.gymMin ?? 30 };
   s.xp += BONUS.gym;
   const quests = updateQuests(s, { active: true }, now);
   const achievements = checkAchievements(s);
@@ -132,7 +132,7 @@ export function logDay(s: State, date: Date, what: DayLog, now = new Date()) {
   let xp: number;
   if (what === 'gym') {
     s.checkins.push(k);
-    s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: s.settings.gymMin ?? 30 };
+    s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: s.gymMinutes?.[k] ?? s.settings.gymMin ?? 30 };
     xp = BONUS.gym;
   } else {
     const iso = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12).toISOString();
@@ -159,6 +159,10 @@ export function unlogDay(s: State, k: string, what: 'gym' | 'manual') {
     const i = s.checkins.indexOf(k);
     if (i < 0) return false;
     s.checkins.splice(i, 1);
+    // Minutos deste ginásio que já foram gastos não voltam se o registares outra vez.
+    const debt = Math.max(0, s.screenSpent - screenEarned(s));
+    if (debt) s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: Math.max(0, (s.gymMinutes?.[k] ?? 30) - debt) };
+    else if (s.gymMinutes) delete s.gymMinutes[k];
     s.xp = Math.max(0, s.xp - BONUS.gym);
   } else {
     const i = s.history.findIndex((h) => h.manual && dayOf(h.date) === k);

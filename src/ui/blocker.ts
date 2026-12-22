@@ -57,7 +57,18 @@ export function unlockScreen(what: string) {
     }
     ${snackBtn(opts.length > 0, what)}
     <a class="btn text" href="#/">Ir para o treino completo</a>
+    <button class="btn text" id="testOpen" hidden>Fase de testes: abrir 30 min</button>
   </main>`;
+  void blocker().then(async (b) => {
+    const t = document.getElementById('testOpen');
+    if (!t || !(await b.status()).testPhase) return;
+    t.hidden = false;
+    t.onclick = async () => {
+      await within(b.testUnlock({ minutes: 30 }), 3000).catch((e) => report('desbloqueio de teste', e));
+      await within(b.openApp({ what }), 3000).catch(() => {});
+      goHome();
+    };
+  }).catch(() => {});
   let spending = false;
   app.querySelector('.spend-grid')?.addEventListener('click', async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-spend]');
@@ -108,6 +119,15 @@ const ago = (t: number) => {
 
 const tick = (on: boolean) => (on ? '<span class="ok">✓</span>' : '<span class="todo">○</span>');
 
+/** Fase de testes: abre tudo sem gastar minutos. Fica fora das 24 h de propósito. */
+function testBox(s: BlockerStatus) {
+  if (!s.testPhase) return '';
+  const on = (s.testUntil ?? 0) > Date.now();
+  return `<div class="testbox"><b>Desbloqueio de emergência</b>
+    <p class="small muted">${on ? `Tudo aberto até às ${hhmm(s.testUntil!)}.` : 'Só na fase de testes, para um erro da app não te deixar preso. Abre tudo, mesmo à noite, sem gastar minutos.'}</p>
+    ${on ? '<button class="btn secondary" data-test="0">Voltar a bloquear</button>' : `<div class="row">${[15, 30, 60].map((m) => `<button class="btn secondary" data-test="${m}">${m} min</button>`).join('')}</div>`}</div>`;
+}
+
 /** Cartão das Definições para ligar e afinar o bloqueio. */
 export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'block') {
   const b = await blocker();
@@ -125,6 +145,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
     const stalled = ready && s.running === false;
     const away = new Set((s.awayDays ?? '1,2,3,4,5').split(',').filter(Boolean).map(Number));
     el.innerHTML = `<p class="status ${s.enabled && ready && !stalled ? 'ok' : 'bad'}">${stalled ? 'O Android parou o bloqueio' : s.enabled && ready ? 'Bloqueio ligado' : 'Bloqueio desligado'}</p>
+      ${testBox(s)}
       ${stalled ? '<p class="small">Está ligado nas definições mas não está a correr. Em Acessibilidade, desliga e volta a ligar "Bombado: bloqueio de reels".</p><button class="btn primary" data-b="acc">Abrir acessibilidade</button>' : ''}
       ${ready && s.battery === false ? '<div class="warnbox"><p class="small">A poupança de bateria pode parar o bloqueio. Escolhe <b>Sem restrições</b> para a Bombado.</p><button class="btn secondary" data-b="battery">Tirar da poupança de bateria</button></div>' : ''}
       <div class="steps">
@@ -186,6 +207,11 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
       if (cur.has(ad)) cur.delete(ad);
       else cur.add(ad);
       return set({ awayDays: [...cur].sort().join(',') });
+    }
+    const tm = t.closest<HTMLElement>('[data-test]')?.dataset.test;
+    if (tm !== undefined) {
+      draw(await b.testUnlock({ minutes: Number(tm) }));
+      return toast(tm === '0' ? 'Bloqueio de volta' : `Tudo aberto durante ${tm} min`);
     }
     if (act === 'acc') return b.openAccessibility();
     if (act === 'battery') return b.requestBattery();

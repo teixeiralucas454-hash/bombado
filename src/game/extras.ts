@@ -165,10 +165,25 @@ export const screenBalance = (s: State) => Math.max(0, Math.floor(screenEarned(s
  */
 export const BANK_OPTIONS = [60, 120, 180, 240];
 export function capBank(s: State, now = new Date()) {
+  // Nunca há dívida: um desconto a mais não pode comer os minutos do treino seguinte.
+  s.screenSpent = Math.min(s.screenSpent, screenEarned(s));
   const cap = s.settings.maxBank || 120;
   const over = screenEarned(s, dayKey(now)) - s.screenSpent - cap;
   if (over > 0) s.screenSpent += over;
   return over > 0;
+}
+
+/**
+ * Até à 1.3 o Android descontava o mesmo tempo de reels a cada acerto, e o saldo ficava com uma dívida escondida que
+ * comia todos os treinos. O gasto registado não presta: recomeça do zero, com o teto normal. Uma vez por progresso.
+ */
+export function fixLedger(s: State) {
+  if (s.ledger) return false;
+  s.ledger = 1;
+  s.screenSpent = 0;
+  s.scrollDays = {};
+  capBank(s);
+  return true;
 }
 
 export const NO_SCROLL_BONUS = 15;

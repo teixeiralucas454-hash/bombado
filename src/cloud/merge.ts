@@ -25,6 +25,8 @@ export function mergeStates(local: State, remote: State): State {
   if (empty(remote)) return local;
   const newer = (remote.updatedAt ?? '') > (local.updatedAt ?? '') ? remote : local;
   const older = newer === local ? remote : local; // no mesmo dia ganha o registo mais recente
+  // O gasto de um lado ainda por corrigir (1.3 ou antes) tem descontos repetidos: não entra.
+  const spent = [local, remote].filter((s) => (s.ledger ?? 0) === Math.max(local.ledger ?? 0, remote.ledger ?? 0));
   const photosDeleted = union(local.photosDeleted ?? [], remote.photosDeleted ?? []).slice(-200);
   const habits: Record<string, string[]> = { ...local.habits };
   for (const [k, v] of Object.entries(remote.habits ?? {})) habits[k] = union(habits[k] ?? [], v);
@@ -52,8 +54,9 @@ export function mergeStates(local: State, remote: State): State {
     food: { ...(older.food ?? {}), ...(newer.food ?? {}) },
     naps: { ...(older.naps ?? {}), ...(newer.naps ?? {}) },
     screenBonus: Math.max(local.screenBonus ?? 0, remote.screenBonus ?? 0),
-    screenSpent: Math.max(local.screenSpent ?? 0, remote.screenSpent ?? 0),
-    scrollDays: { ...(remote.scrollDays ?? {}), ...(local.scrollDays ?? {}) },
+    screenSpent: Math.max(...spent.map((s) => s.screenSpent ?? 0)),
+    ledger: spent[0]!.ledger,
+    scrollDays: Object.assign({}, ...[...spent].reverse().map((s) => s.scrollDays)),
     screenUntil: [local.screenUntil, remote.screenUntil].filter(Boolean).sort().pop() ?? null,
     backupAt: [local.backupAt, remote.backupAt].filter(Boolean).sort().pop() ?? null,
     updatedAt: newer.updatedAt,

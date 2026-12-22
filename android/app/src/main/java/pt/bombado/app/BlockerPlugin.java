@@ -27,6 +27,7 @@ public class BlockerPlugin extends Plugin {
 
     @Override
     public void load() {
+        BlockerPrefs.fixMeter(getContext());
         HomeNetwork.watch(getContext());
     }
 
@@ -83,6 +84,8 @@ public class BlockerPlugin extends Plugin {
         r.put("extra", sp.getString(BlockerPrefs.EXTRA, ""));
         r.put("strict", sp.getBoolean(BlockerPrefs.STRICT, false));
         r.put("meterMs", sp.getLong(BlockerPrefs.METER_MS, 0));
+        r.put("testPhase", BlockerPrefs.TEST_PHASE);
+        r.put("testUntil", sp.getLong(BlockerPrefs.TEST_UNTIL, 0));
         r.put("balanceMs", sp.getLong(BlockerPrefs.BALANCE_MS, 0));
         call.resolve(r);
     }
@@ -114,18 +117,27 @@ public class BlockerPlugin extends Plugin {
     public void setUnlockUntil(PluginCall call) {
         Double until = call.getDouble("until", 0d);
         SharedPreferences.Editor e = BlockerPrefs.get(getContext()).edit().putLong(BlockerPrefs.UNLOCK_UNTIL, until == null ? 0 : until.longValue());
-        SharedPreferences sp = BlockerPrefs.get(getContext());
         if (call.getData().has("balance")) {
             int bal = call.getInt("balance", 0);
             e.putInt(BlockerPrefs.BALANCE, bal).putLong(BlockerPrefs.BALANCE_MS, bal * 60_000L);
         }
-        // A app já descontou estes ms do saldo: tira-os do contador (o que entretanto se viu fica).
-        if (call.getData().has("spentMs")) {
-            long spent = call.getLong("spentMs", 0L);
-            e.putLong(BlockerPrefs.METER_MS, Math.max(0, sp.getLong(BlockerPrefs.METER_MS, 0) - spent));
-        }
         e.apply();
         call.resolve();
+    }
+
+    /** Tempo visto (ms) desde a última vez, que fica logo a zero: a app desconta-o do saldo. */
+    @PluginMethod
+    public void takeMeter(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("ms", BlockerPrefs.takeMeter(getContext()));
+        call.resolve(r);
+    }
+
+    /** Fase de testes: abre tudo durante uns minutos (0 volta a bloquear já). */
+    @PluginMethod
+    public void testUnlock(PluginCall call) {
+        if (BlockerPrefs.TEST_PHASE) BlockerPrefs.testUnlock(getContext(), call.getInt("minutes", 0));
+        status(call);
     }
 
     /** Texto do widget do ecrã inicial (treino de hoje e minutos ganhos). */

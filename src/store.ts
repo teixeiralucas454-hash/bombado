@@ -1,5 +1,5 @@
 // Persistência local (localStorage). Tudo fica no telemóvel; não há servidor.
-import { capBank } from './game/extras';
+import { capBank, fixLedger } from './game/extras';
 import type { State } from './types';
 
 const KEY = 'bombado.v1';
@@ -26,6 +26,7 @@ export const defaultState = (): State => ({
   habits: {},
   bossClaimed: [],
   screenSpent: 0,
+  ledger: 1,
   screenUntil: null,
   sleep: [],
   pain: [],
@@ -41,13 +42,14 @@ function load(): State {
     if (raw) {
       const s = JSON.parse(raw) as Partial<State>;
       const d = defaultState();
-      const st = { ...d, ...s, settings: { ...d.settings, ...s.settings } };
+      const st: State = { ...d, ledger: undefined, ...s, settings: { ...d.settings, ...s.settings } };
       // 1.1: valores de teste pedidos pelo Lucas (10 min por rep, 45 min por ginásio). Uma vez só.
       if (!localStorage.getItem('bombado.mig11')) {
         st.settings.minPerRep = 10;
         st.settings.gymMin = 45;
         localStorage.setItem('bombado.mig11', '1');
       }
+      fixLedger(st);
       return st;
     }
   } catch {
@@ -72,7 +74,8 @@ export function save(touch = true) {
 /** Substitui o estado em memória (ex.: progresso vindo da nuvem) sem recarregar a página. */
 export function replaceState(next: State) {
   const d = defaultState();
-  Object.assign(state, d, next, { settings: { ...d.settings, ...next.settings } });
+  Object.assign(state, d, { ledger: undefined }, next, { settings: { ...d.settings, ...next.settings } });
+  fixLedger(state);
   save(false);
 }
 

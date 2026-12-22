@@ -681,3 +681,5 @@ h1 + .card, h1 + .grid2, h1 + .group, h1 + .menu { margin-top: 12px; }
 .protein .meal { display: grid; grid-template-columns: 1fr repeat(3, auto); align-items: center; gap: 6px; margin: 8px 0; }
 .protein .chip-btn { min-height: 40px; }
 .modal { z-index: 45; }
+.testbox { background: var(--card2); border-radius: 14px; padding: 14px; margin: 10px 0 14px; }
+.testbox .btn { margin-top: 8px; }

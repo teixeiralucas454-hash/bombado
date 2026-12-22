@@ -103,6 +103,11 @@ final class BlockOverlay {
             box.addView(button("Sair", false, v -> exit()));
         }
 
+        if (BlockerPrefs.TEST_PHASE) box.addView(button("Fase de testes: abrir 30 min", false, v -> {
+            BlockerPrefs.testUnlock(svc, 30);
+            hide();
+        }));
+
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,

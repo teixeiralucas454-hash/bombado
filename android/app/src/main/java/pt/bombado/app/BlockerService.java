@@ -104,6 +104,7 @@ public class BlockerService extends AccessibilityService {
         instance = this;
         BlockerPrefs.get(this).edit().putLong(BlockerPrefs.CONNECTED_AT, System.currentTimeMillis()).apply();
         BlockerPrefs.log(this, "serviço ligado");
+        BlockerPrefs.fixMeter(this);
         overlay = new BlockOverlay(this);
         try {
             HomeNetwork.watch(this);
@@ -193,6 +194,14 @@ public class BlockerService extends AccessibilityService {
             if (!pkg.equals(getPackageName()) && !pkg.equals("com.android.systemui")) stopMeter(sp, now);
             return;
         }
+        long test = BlockerPrefs.TEST_PHASE ? sp.getLong(BlockerPrefs.TEST_UNTIL, 0) : 0;
+        if (now < test) {
+            note(what + ": livre (desbloqueio de teste)");
+            stopMeter(sp, now);
+            if (overlay != null) overlay.hide();
+            recheck(test - now + 500);
+            return;
+        }
         // À noite (depois da hora de deitar) bloqueia sempre: sem minutos, sem emergência, em qualquer sítio.
         boolean night = HomeNetwork.bedtime(sp);
         if (!night) {
@@ -259,7 +268,7 @@ public class BlockerService extends AccessibilityService {
         tick.removeCallbacks(tickRun);
         tick.removeCallbacks(bubbleRun);
         if (bubble != null) bubble.hide();
-        sp.edit().putLong(BlockerPrefs.METER_MS, sp.getLong(BlockerPrefs.METER_MS, 0) + seen).apply();
+        BlockerPrefs.addMeter(this, seen);
         TodayWidget.refresh(this);
     }
 
@@ -284,7 +293,7 @@ public class BlockerService extends AccessibilityService {
             stopMeter(sp, now);
             return;
         }
-        sp.edit().putLong(BlockerPrefs.METER_MS, sp.getLong(BlockerPrefs.METER_MS, 0) + (now - meterAt)).apply();
+        BlockerPrefs.addMeter(this, now - meterAt);
         meterAt = now;
         if (left(sp, now) <= 0) {
             stopMeter(sp, now);

@@ -38,6 +38,9 @@ export interface BlockerStatus {
   /** Tempo já visto no TikTok/Reels que a app ainda não descontou (ms). */
   meterMs: number;
   balanceMs: number;
+  /** Fase de testes: há um desbloqueio sem limite, e até quando está ativo (ms). */
+  testPhase?: boolean;
+  testUntil?: number;
   locationOn: boolean;
   emergUntil: number;
   emergUsedToday: boolean;
@@ -56,7 +59,10 @@ export type BlockerConfig = Partial<Pick<BlockerStatus, 'enabled' | 'where' | 'h
 interface BlockerPlugin {
   status(): Promise<BlockerStatus>;
   configure(c: BlockerConfig): Promise<BlockerStatus>;
-  setUnlockUntil(o: { until: number; balance?: number; spentMs?: number }): Promise<void>;
+  setUnlockUntil(o: { until: number; balance?: number }): Promise<void>;
+  /** Entrega o tempo visto e põe o contador a zero no mesmo passo. */
+  takeMeter(): Promise<{ ms: number }>;
+  testUnlock(o: { minutes: number }): Promise<BlockerStatus>;
   setWidget(o: { title: string; line: string }): Promise<void>;
   pinWidget(): Promise<{ ok: boolean }>;
   requestBattery(): Promise<void>;
@@ -77,7 +83,7 @@ const mock = (globalThis as unknown as { __bombadoBlockerMock?: BlockerPlugin })
 export const blocker = () =>
   (plugin ??= mock
     ? Promise.resolve(mock)
-    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'setWidget', 'pinWidget', 'requestBattery', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
+    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'takeMeter', 'testUnlock', 'setWidget', 'pinWidget', 'requestBattery', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
 
 /**
  * Acerta o saldo com o Android: o tempo visto no TikTok/Reels (contado ao segundo pelo serviço)
@@ -94,7 +100,7 @@ async function doSync() {
   {
     const b = await blocker();
     const st = await b.status();
-    const spentMs = Math.max(0, st.meterMs ?? 0);
+    const spentMs = Math.max(0, (await b.takeMeter()).ms || 0);
     // Só com o bloqueio ativo é que um dia sem reels vale alguma coisa.
     if (st.service && st.enabled) {
       const today = dayKey(new Date());
@@ -116,7 +122,7 @@ async function doSync() {
       if (location.hash === '' || location.hash === '#/') refreshScreen();
     }
     const until = state.screenUntil ? Date.parse(state.screenUntil) : 0;
-    await b.setUnlockUntil({ until: Number.isFinite(until) ? until : 0, balance: screenBalance(state), spentMs });
+    await b.setUnlockUntil({ until: Number.isFinite(until) ? until : 0, balance: screenBalance(state) });
   }
 }
 

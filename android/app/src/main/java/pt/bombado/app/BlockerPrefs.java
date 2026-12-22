@@ -48,7 +48,38 @@ final class BlockerPrefs {
         sp.edit().putString(LOG, b.toString()).apply();
     }
 
+    static final String TEST_UNTIL = "testUntil"; // desbloqueio da fase de testes: vence tudo, até a noite
+    /** Fase de testes: há um desbloqueio sem limite, para um erro da app nunca deixar o telemóvel preso. */
+    static final boolean TEST_PHASE = true;
+    private static final String METER_FIXED = "meterFixed";
+
     private BlockerPrefs() {}
+
+    /** Soma tempo visto. Sincronizado com takeMeter: a app e o serviço mexem no mesmo número. */
+    static synchronized void addMeter(Context c, long ms) {
+        SharedPreferences sp = get(c);
+        sp.edit().putLong(METER_MS, sp.getLong(METER_MS, 0) + ms).apply();
+    }
+
+    /** Entrega o tempo visto e põe o contador a zero, num só passo: nunca é descontado duas vezes. */
+    static synchronized long takeMeter(Context c) {
+        SharedPreferences sp = get(c);
+        long ms = sp.getLong(METER_MS, 0);
+        if (ms != 0) sp.edit().putLong(METER_MS, 0).apply();
+        return ms;
+    }
+
+    /** Até à 1.3 o contador nunca voltava a zero. O que lá está já foi descontado: deita-se fora uma vez. */
+    static synchronized void fixMeter(Context c) {
+        SharedPreferences sp = get(c);
+        if (!sp.getBoolean(METER_FIXED, false)) sp.edit().putLong(METER_MS, 0).putBoolean(METER_FIXED, true).apply();
+    }
+
+    static void testUnlock(Context c, int minutes) {
+        long until = minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0;
+        get(c).edit().putLong(TEST_UNTIL, until).apply();
+        log(c, minutes > 0 ? "desbloqueio de teste: " + minutes + " min" : "desbloqueio de teste terminado");
+    }
 
     static SharedPreferences get(Context c) {
         return c.getSharedPreferences(FILE, Context.MODE_PRIVATE);

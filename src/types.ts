@@ -258,6 +258,8 @@ export interface State {
   bossClaimed: string[];
   /** Minutos de ecrã já gastos do banco. */
   screenSpent: number;
+  /** 1 = saldo já corrigido do desconto repetido da 1.3 (ver fixLedger). */
+  ledger?: number;
   /** Minutos de bónus (dias sem scroll). */
   screenBonus?: number;
   /** Minutos de reels vistos por dia (para o bónus de dia sem scroll). */
