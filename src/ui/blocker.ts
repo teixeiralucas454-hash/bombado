@@ -4,6 +4,7 @@ import { icon } from './icons';
 import { EX } from '../data/exercises';
 import { canChangeAt, screenBalance, spendScreen, stampChange } from '../game/extras';
 import { fx } from '../game/fx';
+import { addHome, homeList, MAX_HOMES, removeHome } from '../game/homes';
 import { blocker, syncUnlock, type BlockerConfig, type BlockerStatus } from '../native/blocker';
 import { save, state } from '../store';
 import { clock, lockLine, lockState, watchLocks } from './lock';
@@ -58,14 +59,16 @@ export function unlockScreen(what: string) {
     }
     ${snackBtn(opts.length > 0, what)}
     <a class="btn text" href="#/">Ir para o treino completo</a>
-    <button class="btn text" id="testOpen" hidden>Fase de testes: abrir 30 min</button>
+    <button class="btn text" id="testOpen" hidden></button>
   </main>`;
   void blocker().then(async (b) => {
     const t = document.getElementById('testOpen');
-    if (!t || !(await b.status()).testPhase) return;
+    const s = await b.status();
+    if (!t || (!s.testPhase && !s.emergencyLeft)) return;
+    t.textContent = s.testPhase ? 'Fase de testes: abrir 30 min' : 'Emergência: 5 min (uma vez por dia)';
     t.hidden = false;
     t.onclick = async () => {
-      await within(b.testUnlock({ minutes: 30 }), 3000).catch((e) => report('desbloqueio de teste', e));
+      await within(s.testPhase ? b.testUnlock({ minutes: 30 }) : b.emergency(), 3000).catch((e) => report('desbloqueio de emergência', e));
       await within(b.openApp({ what }), 3000).catch(() => {});
       goHome();
     };
@@ -129,6 +132,15 @@ function testBox(s: BlockerStatus) {
     ${on ? '<button class="btn secondary" data-test="0">Voltar a bloquear</button>' : `<div class="row">${[15, 30, 60].map((m) => `<button class="btn secondary" data-test="${m}">${m} min</button>`).join('')}</div>`}</div>`;
 }
 
+/** Redes de casa: até 3, e qualquer uma delas bloqueia. */
+function homesBox(s: BlockerStatus) {
+  const l = homeList(s.homeSsid);
+  const here = s.atHome ? ' Estás em casa agora.' : '';
+  return `<p class="small muted">${s.homeSsid === '*' ? 'Casa é qualquer Wi-Fi: o Android esconde o nome da rede.' : l.length ? 'Bloqueia em qualquer um destes Wi-Fi.' : 'Ainda sem Wi-Fi de casa: por agora conta qualquer Wi-Fi.'}${here}</p>
+    ${l.map((n, i) => `<div class="home-net"><span>${esc(n)}${n === s.ssid ? ' <small>ligado agora</small>' : ''}</span><button class="btn text" data-home="${i}" aria-label="Tirar ${esc(n)}">Tirar</button></div>`).join('')}
+    ${l.length < MAX_HOMES ? `<button class="btn secondary" data-b="wifi">Adicionar o Wi-Fi atual (${l.length} de ${MAX_HOMES})</button>` : `<p class="small muted">Tens as ${MAX_HOMES} redes. Para trocar, tira uma primeiro.</p>`}`;
+}
+
 /** Cartão das Definições para ligar e afinar o bloqueio. */
 export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'block') {
   const b = await blocker();
@@ -137,7 +149,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
     paint(s);
     // Fechado durante 24 h: vê-se tudo, mas só dá para voltar a ligar, dar acessos ou usar a emergência.
     if (!canChangeAt(state.settings.blockAt))
-      for (const c of el.querySelectorAll<HTMLButtonElement>('[data-c],[data-where],[data-away],[data-app],[data-b=wifi],[data-b=toggle].danger')) c.disabled = true;
+      for (const c of el.querySelectorAll<HTMLButtonElement>('[data-c],[data-where],[data-away],[data-app],[data-b=wifi],[data-home],[data-b=toggle].danger')) c.disabled = true;
     watchLocks(el, () => void b.status().then(draw));
   };
   const paint = (s: BlockerStatus) => {
@@ -170,8 +182,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
                  ${s.sched ? `<p class="small muted">Dias em que sais de casa (toca para mudar). Nos outros e nos feriados bloqueia o dia todo.</p>
                  <div class="chips days-away">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button class="chip-btn ${away.has(d) ? 'on' : ''}" data-away="${d}">${'DSTQQSS'[d]}</button>`).join('')}</div>
                  <p class="small muted">Nesses dias, só antes das <select data-c="freeFrom" class="mini">${hours(s.freeFrom)}</select> e depois das <select data-c="freeTo" class="mini">${hours(s.freeTo)}</select>.</p>` : ''}
-                 <p class="small muted">${s.homeSsid === '*' ? 'Casa = qualquer Wi-Fi (o Android esconde o nome da rede).' : s.homeSsid ? `Casa = Wi-Fi <b>${esc(s.homeSsid)}</b>.` : 'Ainda sem Wi-Fi de casa: por agora conta qualquer Wi-Fi.'} ${s.atHome ? 'Estás em casa agora.' : ''}</p>
-                 <button class="btn secondary" data-b="wifi">Usar o Wi-Fi atual como casa</button>`
+                 ${homesBox(s)}`
               : ''
           }</div></div>
         <div class="step">${tick(s.tiktok || s.instagram !== 'off' || s.shorts)}<div><b>3. O quê</b>
@@ -185,7 +196,9 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
             ${EXTRA_APPS.map(([p, n]) => `<label class="toggle"><input type="checkbox" data-app="${p}" ${s.extra.split(',').includes(p) ? 'checked' : ''}> ${n}</label>`).join('')}
           </details></div></div>
       </div>
-      <p class="small muted">Emergência de 5 min: 1 vez por dia${s.emergUsedToday ? ' (já usada hoje)' : ''}. Se faltares a um treino marcado, no dia seguinte não há.</p>
+      <div class="testbox"><b>Emergência de 5 min</b>
+        <p class="small muted">${s.emergUntil > Date.now() ? `Tudo aberto até às ${hhmm(s.emergUntil)}.` : s.emergUsedToday ? 'Já a usaste hoje. Volta amanhã.' : s.strict ? 'Faltaste ao treino de ontem: hoje não há.' : 'Uma vez por dia, sem gastar minutos. Não há à noite nem no dia a seguir a faltares a um treino.'}</p>
+        ${s.emergencyLeft && s.emergUntil < Date.now() ? '<button class="btn secondary" data-b="emergency">Abrir 5 min</button>' : ''}</div>
       <button class="btn ${s.enabled ? 'danger' : 'primary'}" data-b="toggle" ${ready ? '' : 'disabled'}>${s.enabled ? 'Desligar bloqueio' : 'Ligar bloqueio'}</button>
       <details class="diag"><summary>Diagnóstico</summary>
         <ul class="small">
@@ -233,6 +246,9 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
       draw(await b.testUnlock({ minutes: Number(tm) }));
       return toast(tm === '0' ? 'Bloqueio de volta' : `Tudo aberto durante ${tm} min`);
     }
+    const net = t.closest<HTMLElement>('[data-home]')?.dataset.home;
+    if (net !== undefined) return set({ homeSsid: removeHome(last?.homeSsid, Number(net)) });
+    if (act === 'emergency') return draw(await b.emergency());
     if (act === 'acc') return b.openAccessibility();
     if (act === 'battery') return b.requestBattery();
     if (act === 'info') return b.openAppSettings();
@@ -248,12 +264,16 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
       if (!s.onWifi) return toast('Não estás ligado a nenhum Wi-Fi agora. Liga-te ao de casa e tenta outra vez.', 4000);
       if (!s.location) return toast('Falta a permissão de localização: o Android só diz o nome do Wi-Fi com ela. Info da app → Permissões.', 5000);
       if (!s.ssid && !s.locationOn) return toast('Liga a Localização do telemóvel (barra rápida) e tenta outra vez: sem ela o Android esconde o nome do Wi-Fi.', 5500);
+      if (!s.ssid && homeList(s.homeSsid).length) return toast('O Android não está a mostrar o nome desta rede. Tenta outra vez daqui a uns segundos.', 4500);
       if (!s.ssid) {
         await set({ homeSsid: '*' });
         return toast('O Android não mostra o nome desta rede, por isso qualquer Wi-Fi conta como casa. O horário de casa continua ativo.', 5500);
       }
-      await set({ homeSsid: s.ssid });
-      toast(`Casa = ${esc(s.ssid)}`);
+      const next = addHome(s.homeSsid, s.ssid);
+      if (next === null) return toast(homeList(s.homeSsid).includes(s.ssid) ? `${esc(s.ssid)} já está na lista. Liga-te a outra rede de casa para a juntar.` : `Já tens ${MAX_HOMES} redes`, 4000);
+      const was = canChangeAt(state.settings.blockAt);
+      await set({ homeSsid: next });
+      if (was) toast(`${esc(s.ssid)} adicionado. Nesta rede os reels ficam bloqueados.`, 3500);
     }
   });
   el.addEventListener('change', (e) => {

@@ -23,6 +23,7 @@ final class HomeNetwork {
     static final String ANY = "*";
 
     private static volatile String lastSsid;
+    private static volatile Network lastNetwork;
     private static boolean watching;
 
     private HomeNetwork() {}
@@ -62,13 +63,17 @@ final class HomeNetwork {
                     TransportInfo ti = caps.getTransportInfo();
                     if (ti instanceof WifiInfo) {
                         String s = clean(((WifiInfo) ti).getSSID());
-                        if (s != null) lastSsid = s;
+                        if (s != null) {
+                            lastSsid = s;
+                            lastNetwork = network;
+                        }
                     }
                 }
 
                 @Override
                 public void onLost(Network network) {
-                    lastSsid = null;
+                    // Ao saltar entre redes de casa, a antiga só cai depois de a nova estar ligada.
+                    if (network.equals(lastNetwork)) lastSsid = null;
                 }
             });
             watching = true;
@@ -90,14 +95,16 @@ final class HomeNetwork {
     }
 
     /**
-     * Em casa = ligado ao Wi-Fi com o nome guardado. Se o nome não puder ser lido (ou se foi escolhido
+     * Em casa = ligado a um dos Wi-Fi guardados. Se o nome não puder ser lido (ou se foi escolhido
      * "qualquer Wi-Fi"), qualquer Wi-Fi conta como casa: fora de casa costuma ser dados móveis.
      */
     static boolean atHome(Context c, String homeSsid) {
         if (!onWifi(c)) return false;
         if (homeSsid == null || homeSsid.isEmpty() || ANY.equals(homeSsid)) return true;
         String now = ssid(c);
-        return now == null || now.equals(homeSsid);
+        if (now == null) return true;
+        for (String s : homeSsid.split("\n")) if (now.equals(s)) return true;
+        return false;
     }
 
     /** Minutos desde a meia-noite. */

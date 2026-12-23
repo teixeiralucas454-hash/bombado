@@ -13,11 +13,14 @@ export interface BlockerStatus {
   log?: string;
   /** A app está fora da poupança de bateria. */
   battery?: boolean;
+  /** O Android tem a app em "Restrita": pára o bloqueio e os alarmes. */
+  restricted?: boolean;
   location: boolean;
   onWifi: boolean;
   ssid: string | null;
   enabled: boolean;
   where: 'home' | 'always';
+  /** Até 3 redes, uma por linha (ver game/homes.ts). */
   homeSsid: string | null;
   tiktok: boolean;
   instagram: 'off' | 'reels' | 'all';
@@ -44,6 +47,8 @@ export interface BlockerStatus {
   locationOn: boolean;
   emergUntil: number;
   emergUsedToday: boolean;
+  /** Ainda há emergência de 5 min hoje. */
+  emergencyLeft?: boolean;
   /** Hora de deitar/acordar em minutos desde a meia-noite (-1 = sem bloqueio à noite). */
   bed: number;
   wake: number;
@@ -63,6 +68,7 @@ interface BlockerPlugin {
   /** Entrega o tempo visto e põe o contador a zero no mesmo passo. */
   takeMeter(): Promise<{ ms: number }>;
   testUnlock(o: { minutes: number }): Promise<BlockerStatus>;
+  emergency(): Promise<BlockerStatus>;
   setWidget(o: { title: string; line: string }): Promise<void>;
   pinWidget(): Promise<{ ok: boolean }>;
   requestBattery(): Promise<void>;
@@ -83,7 +89,7 @@ const mock = (globalThis as unknown as { __bombadoBlockerMock?: BlockerPlugin })
 export const blocker = () =>
   (plugin ??= mock
     ? Promise.resolve(mock)
-    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'takeMeter', 'testUnlock', 'setWidget', 'pinWidget', 'requestBattery', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
+    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'takeMeter', 'testUnlock', 'emergency', 'setWidget', 'pinWidget', 'requestBattery', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
 
 /**
  * Acerta o saldo com o Android: o tempo visto no TikTok/Reels (contado ao segundo pelo serviço)

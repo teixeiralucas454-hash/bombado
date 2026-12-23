@@ -31,7 +31,8 @@ export interface ChinGuard {
 }
 /** Mãos acima da cabeça: confirma que está pendurado na barra. */
 export interface HangGuard {
-  kind: 'handsOverHead';
+  /** handsUp = mãos acima dos ombros: continua certo com a cabeça já por cima da barra. */
+  kind: 'handsOverHead' | 'handsUp';
   msg: string;
 }
 /** Orientação do tronco (ombro→anca): distingue deitado de pé. */
@@ -59,6 +60,8 @@ export interface RepSpec {
   side: SideMode;
   rest: Range;
   peak: Range;
+  /** A rep pode começar já no pico (negativas: sobe-se para uma cadeira e só se desce). */
+  fromPeak?: boolean;
   /** Condições extra que têm de se verificar no pico. */
   peakGuards?: Guard[];
   /** Condições que têm de se manter durante toda a repetição. */

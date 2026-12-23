@@ -687,3 +687,15 @@ h1 + .card, h1 + .grid2, h1 + .group, h1 + .menu { margin-top: 12px; }
 .warmup.prep .wu-ring b { color: var(--gold); }
 .warmup .eyebrow { margin: 0; }
 .controls #inPos { flex: 1.5; background: var(--acc); color: #0b0d10; font-size: 16px; }
+
+/* 1.5: acessos em falta, redes de casa e saldo cheio */
+.health { margin: 0 0 16px; padding: 14px; border-radius: var(--r); background: color-mix(in srgb, var(--gold) 14%, transparent); }
+.health > b { display: block; font-size: 17px; }
+.health p { margin: 10px 0 8px; font-size: 14px; }
+.home-net { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--line); }
+.home-net span { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.home-net small { color: var(--acc); font-weight: 400; margin-left: 6px; }
+.home-net .btn { width: auto; margin: 0; flex: none; }
+.step [data-b=wifi] { margin-top: 10px; }
+.xp-total em { font-style: normal; color: var(--gold); }
+.bankfull { margin: -6px 0 14px; }

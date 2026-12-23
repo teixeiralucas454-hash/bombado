@@ -15,7 +15,7 @@ const out = process.argv[3];
     Object.defineProperty(window, 'Capacitor', { get: () => cap, set: () => {}, configurable: false });
     const st = { service: true, location: true, onWifi: true, ssid: null, locationOn: false, enabled: true, where: 'home', homeSsid: null, tiktok: true, instagram: 'reels', shorts: false,
       unlockUntil: 0, sched: true, freeFrom: 9, freeTo: 18, homeNow: true, connectedAt: Date.now() - 6e5, lastSeen: 'com.instagram.android', lastSeenAt: Date.now() - 6e4,
-      lastBlocked: null, lastBlockedAt: 0, igIds: '', emergUntil: 0, emergUsedToday: false, bed: 1410, wake: 450, bedtimeNow: false, extra: 'com.facebook.katana', strict: false, meterMs: 150000, balanceMs: 0, testPhase: true, testUntil: 0, running: true, battery: false, log: '21/12 10:00:01 serviço ligado\n21/12 10:02:11 TikTok: bloqueado, sem saldo', awayDays: '1,2,3,4,5' };
+      lastBlocked: null, lastBlockedAt: 0, igIds: '', emergUntil: 0, emergUsedToday: false, emergencyLeft: true, restricted: false, bed: 1410, wake: 450, bedtimeNow: false, extra: 'com.facebook.katana', strict: false, meterMs: 150000, balanceMs: 0, testPhase: true, testUntil: 0, running: true, battery: false, log: '21/12 10:00:01 serviço ligado\n21/12 10:02:11 TikTok: bloqueado, sem saldo', awayDays: '1,2,3,4,5' };
     window.__calls = [];
     window.__blk = st;
     window.__bombadoBlockerMock = {
@@ -23,6 +23,7 @@ const out = process.argv[3];
       configure: async (c) => { window.__calls.push(['configure', c]); Object.assign(st, c); return { ...st }; },
       setUnlockUntil: async (o) => { window.__calls.push(['setUnlockUntil', o]); if (o.balance !== undefined) st.balanceMs = o.balance * 60000; },
       takeMeter: async () => { const ms = st.meterMs; st.meterMs = 0; return { ms }; },
+      emergency: async () => { if (st.emergencyLeft) { st.emergUntil = Date.now() + 3e5; st.emergencyLeft = false; st.emergUsedToday = true; } return { ...st }; },
       testUnlock: async ({ minutes }) => { st.testUntil = minutes ? Date.now() + minutes * 60000 : 0; return { ...st }; },
       setWidget: async (o) => { window.__calls.push(['setWidget', o]); },
       pending: async () => ({ blocked: null }), openAccessibility: async () => {}, openAppSettings: async () => {}, openApp: () => new Promise(() => {}), requestBattery: async () => { window.__calls.push(['requestBattery', {}]); }, pinWidget: async () => ({ ok: true }),
@@ -62,6 +63,30 @@ const out = process.argv[3];
   await page.goto(url + '#/profile/block'); await page.waitForTimeout(1200);
   await page.reload(); await page.waitForSelector('[data-b=wifi]', { timeout: 8000 }).catch(() => console.log('no wifi btn')); const wifi = await page.$('[data-b=wifi]');
   if (wifi) { await wifi.scrollIntoViewIfNeeded(); await wifi.click(); await page.waitForTimeout(1200); console.log('toast:', await page.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' / '))); }
+  // Três redes de casa: junta-as uma a uma, a quarta já não tem botão, e tirar uma volta a dar lugar.
+  for (const n of ['Casa Sala', 'Casa Quarto', 'Casa <5G>']) {
+    await page.evaluate((n) => { Object.assign(window.__blk, { ssid: n, locationOn: true }); }, n);
+    await page.click('[data-b=wifi]'); await page.waitForTimeout(350);
+  }
+  const nets = () => page.evaluate(() => [document.querySelectorAll('.home-net').length, !!document.querySelector('[data-b=wifi]'), window.__blk.homeSsid]);
+  const three = await nets();
+  if (three[0] !== 3 || three[1] || three[2] !== 'Casa Sala\nCasa Quarto\nCasa <5G>') console.log('FALHA 3 redes', JSON.stringify(three));
+  await page.screenshot({ path: `${out}/m4b-redes.png`, fullPage: true });
+  await page.click('[data-home="1"]'); await page.waitForTimeout(350);
+  const two = await nets();
+  if (two[0] !== 2 || !two[1]) console.log('FALHA tirar rede', JSON.stringify(two));
+  // Emergência de 5 min: uma vez por dia, fora da fase de testes.
+  await page.click('[data-b=emergency]'); await page.waitForTimeout(350);
+  if (await page.$('[data-b=emergency]')) console.log('FALHA a emergência repete-se');
+  // Acessos em falta: aparecem no topo do Hoje e somem quando se resolvem.
+  await page.goto(url + '#/'); await page.waitForSelector('.home'); await page.evaluate(() => { Object.assign(window.__blk, { service: false }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForTimeout(500);
+  console.log('avisos no Hoje:', await page.evaluate(() => [...document.querySelectorAll('.health p')].map((p) => p.textContent).join(' | ')));
+  await page.screenshot({ path: `${out}/m1b-avisos.png`, fullPage: true });
+  await page.evaluate(() => { Object.assign(window.__blk, { service: true, battery: true }); document.dispatchEvent(new Event('visibilitychange')); }); await page.waitForTimeout(500);
+  if (await page.$('.health')) console.log('FALHA o aviso não desaparece', await page.textContent('.health'));
+  await page.evaluate(() => { Object.assign(window.__blk, { battery: false }); });
+  await page.goto(url + '#/profile/block'); await page.waitForSelector('[data-away="6"]');
   // Dias fora de casa: tocar no sábado liga-o.
   const sat = await page.$('[data-away="6"]');
   if (sat) { await sat.click(); await page.waitForTimeout(400); console.log('awayDays', await page.evaluate(() => JSON.stringify(window.__calls.filter((c) => c[1] && c[1].awayDays).map((c) => c[1].awayDays)))); }

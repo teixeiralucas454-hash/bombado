@@ -10,6 +10,7 @@ import type { State, WorkoutKind } from '../types';
 
 const lucas = (): State => ({
   ...defaultState(),
+  settings: { ...defaultState().settings, maxBank: 1e6 }, // sem teto: aqui só interessa se os minutos entram
   profile: { name: 'L', maxPush: 12, maxPull: 2, days: [6, 0], gymDays: [], dumbbells: false, weightKg: 85, heightCm: 186, age: 25 } as State['profile'],
 });
 const train = (s: State, kind: WorkoutKind) => {

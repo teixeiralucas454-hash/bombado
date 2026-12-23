@@ -16,7 +16,7 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const problems = [];
   let clicks = 0;
-  const fresh = async () => {
+  const fresh0 = async () => {
     const ctx = await browser.newContext({ ...devices['Pixel 7'], ignoreHTTPSErrors: true, permissions: ['camera'], serviceWorkers: 'block' });
     const page = await ctx.newPage();
     page.errs = [];
@@ -33,6 +33,7 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
     });
     return page;
   };
+  const fresh = fresh0;
   const started = async (page) => {
     await page.waitForFunction(() => window.__go > (window.__seen ?? 0), null, { timeout: 30000, polling: 100 });
     await page.evaluate(() => (window.__seen = window.__go));
@@ -80,7 +81,7 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
     }
   };
 
-  const routes = ['#/', '#/train', '#/progress', '#/pt', '#/profile', '#/profile/sleep', '#/profile/block', '#/profile/minutes', '#/profile/training', '#/profile/data', '#/workout/full', '#/unlock/TikTok', '#/session/full'];
+  const routes = ['#/', '#/train', '#/progress', '#/pt', '#/profile', '#/profile/sleep', '#/profile/block', '#/profile/alarm', '#/profile/minutes', '#/profile/training', '#/profile/data', '#/workout/full', '#/unlock/TikTok', '#/session/full'];
   // Vários ecrãs ao mesmo tempo, para não demorar 10 minutos.
   const pool = async (list, n, job) => {
     const q = [...list];
@@ -91,7 +92,9 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
       for (const p of open) await p.context().close().catch(() => {});
       if (open.length) console.log(`${x}: ${Math.round((Date.now() - t) / 1000)} s`); } }));
   };
-  if (part === 'botoes' || part === 'tudo') await pool(routes, 4, async (r) => {
+  if (part === 'botoes' || part === 'tudo') await pool(routes, 8, async (r) => {
+    // Pose simulada: aqui testam-se botões, e o modelo verdadeiro sem placa gráfica ocupava o processador todo.
+    const fresh = async () => { const p = await fresh0(); await p.addInitScript(() => (window.__bombadoPoseMock = { close() {}, detectForVideo: () => ({ landmarks: [] }) })); return p; };
     let page = await fresh();
     await page.goto(url + r);
     await page.waitForTimeout(r.includes('session') ? 4000 : 900);

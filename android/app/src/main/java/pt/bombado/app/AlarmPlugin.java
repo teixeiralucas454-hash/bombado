@@ -20,7 +20,12 @@ public class AlarmPlugin extends Plugin {
 
     @Override
     public void load() {
-        Alarms.schedule(getContext());
+        try {
+            Alarms.schedule(getContext());
+        } catch (SecurityException e) {
+            // Sem permissão de alarmes à hora certa: a app abre na mesma e avisa.
+            android.util.Log.w("Bombado", "marcar alarme: " + e);
+        }
     }
 
     @PluginMethod

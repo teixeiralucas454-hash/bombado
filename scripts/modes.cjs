@@ -13,19 +13,19 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   let bad = 0;
   const ok = (c, m) => { console.log(`${c ? 'OK   ' : 'FALHA'} ${m}`); if (!c) bad++; };
-  const open = async (hash, ring) => {
+  const open = async (hash, ring, full) => {
     const ctx = await browser.newContext({ ...devices['Pixel 7'], ignoreHTTPSErrors: true, permissions: ['camera'], serviceWorkers: 'block' });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => page.url() !== 'about:blank' && ok(false, `erro na página: ${e.message}`));
     await page.addInitScript(init);
-    await page.addInitScript((ring) => {
+    await page.addInitScript(([ring, full]) => {
       if (ring && !sessionStorage.getItem('mock.rang')) { sessionStorage.setItem('mock.ring', '1'); sessionStorage.setItem('mock.rang', '1'); }
       const s = JSON.parse(localStorage.getItem('bombado.v1'));
       if (!localStorage.getItem('teste')) {
         localStorage.setItem('teste', '1');
         localStorage.setItem('bombado.mig11', '1');
         s.settings.minPerRep = 10; // valor que o Lucas usa: 12 reps enchem as 2 h
-        s.history[0].minutes = 500;
+        s.history[0].minutes = full ? 500 : 60;
         s.history[0].sets = [{ ex: 'squat', done: 30, target: 10, g: 30 }]; // assim a série curta escolhe flexões
         localStorage.setItem('bombado.v1', JSON.stringify(s));
       }
@@ -41,7 +41,7 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
         set(13, 0.33, (y + 0.6) / 2); set(14, 0.67, (y + 0.6) / 2); set(0, 0.5, y - 0.08);
         return { landmarks: [lm] };
       } };
-    }, ring);
+    }, [ring, full]);
     await page.goto(url + hash);
     return page;
   };
@@ -72,7 +72,7 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
     await page.waitForTimeout(1600);
     const s = await st(page);
     ok(s.n === 2 && s.reps === 3 && s.min >= 15 && Number(hud) === s.min, `${name}: ${s.reps} reps, ${hud} min no ecrã, ${s.min} min guardados`);
-    ok(Math.round(s.all - s.spent) >= 120 + s.min - 3, `${name}: saldo ${Math.round(s.all - s.spent)} min (já tinha 120)`);
+    ok(Math.round(s.all - s.spent) >= 60 + s.min - 3, `${name}: saldo ${Math.round(s.all - s.spent)} min (já tinha 60)`);
     await page.screenshot({ path: `${out}/n3-${name.replace(/ /g, '-')}.png`, fullPage: true });
     await page.context().close();
   }
@@ -100,6 +100,23 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
     await page.evaluate(() => { window.__blk.meterMs = 120000; });
     for (let i = 0; i < 6; i++) { await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await page.waitForTimeout(200); }
     ok(await home() === after - 2, `2 min de reels e 6 voltas à app: saldo ${await home()}`);
+    await page.context().close();
+  }
+
+  // Saldo cheio: não passa das 2 h, e o treino e o resumo dizem porquê.
+  {
+    const page = await open('#/session/free/pushup', false, true);
+    await begin(page);
+    await doReps(page, 2);
+    ok(await page.isVisible('#full'), 'saldo cheio: avisa durante a série');
+    await page.screenshot({ path: `${out}/n8-cheio-serie.png` });
+    await page.click('[data-action=quit]');
+    await page.click('#saveQuit');
+    await page.waitForSelector('.bankfull', { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(1600);
+    const s = await st(page);
+    ok(Math.round(s.all - s.spent) === 120 && !!(await page.$('.bankfull')), `saldo cheio: fica em ${Math.round(s.all - s.spent)} min e o resumo explica`);
+    await page.screenshot({ path: `${out}/n8-cheio-resumo.png` });
     await page.context().close();
   }
 

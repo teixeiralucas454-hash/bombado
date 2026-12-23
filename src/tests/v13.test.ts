@@ -30,7 +30,7 @@ describe('cada rep dá minutos em todos os modos', () => {
   const full = (s: State) => {
     const y = new Date(2027, 2, 5, 10);
     s.history.push({ date: y.toISOString(), kind: 'snack', xp: 0, reps: 30, sets: [], perfect: false, complete: false, bestCombo: 0, minutes: 300 });
-    capBank(s, now);
+    capBank(s);
   };
   for (const kind of ['snack', 'quick', 'full', 'push', 'legs'] as WorkoutKind[])
     for (const bank of ['vazio', 'cheio'])
@@ -41,33 +41,34 @@ describe('cada rep dá minutos em todos os modos', () => {
         expect(before).toBe(bank === 'cheio' ? 120 : 0);
         const items = buildWorkout(kind, s, now).filter((i) => !i.hold).slice(0, 1);
         const r = finishSession(s, kind, items, [{ ex: items[0]!.ex, done: 5, target: 8, a: 5, g: 5, q: 0.9 }], 0, 5, now);
-        capBank(s, now);
+        capBank(s);
         expect(r.minutes).toBe(50);
-        expect(screenBalance(s)).toBe(before + 50);
+        // Vazio soma tudo. Cheio fica nas 2 h, e o resumo diz quanto não coube.
+        expect(screenBalance(s)).toBe(Math.min(120, before + 50));
+        expect(r.lost).toBe(bank === 'cheio' ? 50 : 0);
       });
-  it('treino livre com o saldo cheio também soma', () => {
+  it('com meia hora de folga, entra o que cabe', () => {
     const s = fresh();
     full(s);
-    finishSession(s, 'snack', [{ slot: 'free', ex: 'pushup', sets: 3, target: 8, hold: false, noProgress: true }], [{ ex: 'pushup', done: 3, target: 8, g: 0, q: 0.5 }], 0, 3, now);
-    capBank(s, now);
-    expect(screenBalance(s)).toBe(120 + 15); // fracas valem metade, nunca zero
+    s.screenSpent += 30;
+    const r = finishSession(s, 'snack', [{ slot: 'free', ex: 'pushup', sets: 3, target: 8, hold: false, noProgress: true }], [{ ex: 'pushup', done: 5, target: 8, g: 5, q: 0.9 }], 0, 5, now);
+    expect([r.minutes, r.lost, r.balance]).toEqual([50, 20, 120]);
   });
-  it('ginásio soma com o saldo cheio', () => {
+  it('nunca há mais do que o máximo, nem com um dia de muitos treinos (as 13 h de 22/12)', () => {
     const s = fresh();
-    full(s);
+    for (let i = 0; i < 8; i++) {
+      finishSession(s, 'snack', [{ slot: 'free', ex: 'pushup', sets: 1, target: 10, hold: false, noProgress: true }], [{ ex: 'pushup', done: 10, target: 10, g: 10, q: 0.9 }], 0, 5, now);
+      expect(screenBalance(s)).toBeLessThanOrEqual(120);
+    }
     s.settings.gymMin = 45;
     gymCheckIn(s, now);
-    capBank(s, now);
-    expect(screenBalance(s)).toBe(165);
-  });
-  it('o teto corta no dia seguinte e gravar muitas vezes não corta mais', () => {
-    const s = fresh();
-    full(s);
-    gymCheckIn(s, now);
-    for (let i = 0; i < 5; i++) capBank(s, now);
-    expect(screenBalance(s)).toBe(150);
-    for (let i = 0; i < 5; i++) capBank(s, new Date(2027, 2, 7, 9));
+    capBank(s);
     expect(screenBalance(s)).toBe(120);
+    s.settings.maxBank = 240;
+    expect(capBank(s)).toBe(0);
+    s.screenSpent += 20;
+    finishSession(s, 'snack', [{ slot: 'free', ex: 'squat', sets: 1, target: 10, hold: false, noProgress: true }], [{ ex: 'squat', done: 10, target: 10, g: 10, q: 0.9 }], 0, 5, now);
+    expect(screenBalance(s)).toBe(200); // depois de gastar volta a somar, até ao máximo novo
   });
   it('qualquer rep vale pelo menos 1 min; nada feito vale 0', () => {
     const s = fresh();

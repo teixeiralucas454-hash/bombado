@@ -11,7 +11,7 @@ final class BlockerPrefs {
     static final String SHORTS = "shorts";
     static final String ENABLED = "enabled";
     static final String WHERE = "where"; // "home" | "always"
-    static final String HOME_SSID = "homeSsid";
+    static final String HOME_SSID = "homeSsid"; // até 3 redes, uma por linha ("*" = qualquer Wi-Fi)
     static final String UNLOCK_UNTIL = "unlockUntil";
     static final String SCHED = "sched"; // bloquear também por horário
     static final String FREE_FROM = "freeFrom"; // hora em que sais de casa nos dias úteis (9)
@@ -73,6 +73,19 @@ final class BlockerPrefs {
     static synchronized void fixMeter(Context c) {
         SharedPreferences sp = get(c);
         if (!sp.getBoolean(METER_FIXED, false)) sp.edit().putLong(METER_MS, 0).putBoolean(METER_FIXED, true).apply();
+    }
+
+    /** Emergência de 5 min: uma por dia, nunca à noite nem no dia a seguir a faltar a um treino. Não depende da fase de testes. */
+    static boolean emergencyLeft(SharedPreferences sp) {
+        return !HomeNetwork.bedtime(sp) && !sp.getBoolean(STRICT, false) && !HomeNetwork.today().equals(sp.getString(EMERG_DAY, ""));
+    }
+
+    static synchronized boolean emergency(Context c) {
+        SharedPreferences sp = get(c);
+        if (!emergencyLeft(sp)) return false;
+        sp.edit().putLong(EMERG_UNTIL, System.currentTimeMillis() + 5 * 60_000L).putString(EMERG_DAY, HomeNetwork.today()).apply();
+        log(c, "emergência: 5 min");
+        return true;
     }
 
     static void testUnlock(Context c, int minutes) {

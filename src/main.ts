@@ -57,7 +57,7 @@ function draw(): unknown {
       const r = recoverDraft(state);
       if (r) {
         save();
-        toast(`Guardei o treino que ficou a meio: +${r.minutes} min`, 4000);
+        toast(`Guardei o treino que ficou a meio: +${r.minutes - r.lost} min`, 4000);
       }
     } catch (e) {
       report('recuperar treino', e);

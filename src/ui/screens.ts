@@ -7,9 +7,9 @@ import { dayStatus, gymCheckIn, logDay, MANUAL_XP, unlogDay, type DayLog } from 
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
 import { GROUPS, recovery } from '../game/recovery';
 import { confetti, fx, primeAudio, speak, voicePlugin } from '../game/fx';
-import { screenBalance, BANK_OPTIONS, canChangeAt, changeGymMin, changeRate, cleanRate, FIX_MS, gymMinNow, stampChange } from '../game/extras';
+import { bankCap, screenBalance, BANK_OPTIONS, canChangeAt, changeGymMin, changeRate, cleanRate, FIX_MS, gymMinNow, stampChange } from '../game/extras';
 import { ACHIEVEMENTS, BONUS, levelInfo, rankFor, streak } from '../game/rewards';
-import { exportData, importData, resetAll, save, state } from '../store';
+import { exportData, importData, resetAll, save, snapshot, state } from '../store';
 import type { Profile, WorkoutKind, GymPart } from '../types';
 import { $, $$, app, bind, esc, fmtTime, modal, toast } from './dom';
 import { lockLine, watchLocks } from './lock';
@@ -237,13 +237,14 @@ export function home() {
       <div><p class="eyebrow">${today.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>Olá, ${esc(p.name)}</h1></div>
       <a class="streak-pill ${st ? 'lit' : ''}" href="#/progress" aria-label="${st} dias seguidos">${icon('flame', 18)}<b>${st}</b></a>
     </header>
+    <div id="health"></div>
     <nav class="week" aria-label="Esta semana">${week}</nav>
     ${hero}
 
     <h3>Minutos de reels</h3>
     <button class="row-item" data-action="screen">
       <span class="ri-icon">${icon('phone')}</span>
-      <span class="ri-text"><b>${bal} min</b><small id="blkState">${isAndroidApp() ? 'A verificar o bloqueio…' : `Cada rep bem feita vale ${state.settings.minPerRep || 1} min`}</small></span>
+      <span class="ri-text"><b>${bal} min${bal >= bankCap(state) ? ' · cheio' : ''}</b><small id="blkState">${isAndroidApp() ? 'A verificar o bloqueio…' : `Cada rep bem feita vale ${state.settings.minPerRep || 1} min`}</small></span>
       ${icon('chevron')}
     </button>
 
@@ -293,7 +294,10 @@ export function home() {
     day: (el) => dayModal(el.dataset.k!),
     ...coachActions(home),
   });
-  if (isAndroidApp()) void blockerState();
+  if (isAndroidApp()) {
+    void blockerState();
+    void healthCard();
+  }
 }
 
 const GYM_PARTS: GymPart[] = ['peito', 'costas', 'ombros', 'bíceps', 'tríceps', 'antebraços', 'abdómen', 'pernas'];
@@ -329,6 +333,24 @@ const MOTTO = [
   'Ninguém se arrepende de ter treinado.',
   'Os reels esperam. O treino não.',
 ];
+
+/** No topo do Hoje: cada acesso que falta, com o botão que o resolve. Volta a ver quando se regressa das definições. */
+async function healthCard() {
+  const { problems } = await import('../native/health');
+  const el = document.getElementById('health');
+  const draw = async () => {
+    const list = await problems().catch(() => []);
+    if (!el?.isConnected) return document.removeEventListener('visibilitychange', back);
+    el.innerHTML = list.length ? `<section class="health"><b>${list.length === 1 ? 'Falta uma coisa' : `Faltam ${list.length} coisas`}</b>${list.map((p, i) => `<p>${p.text}</p><button class="btn secondary" data-fix="${i}">${p.button}</button>`).join('')}</section>` : '';
+    for (const b of el.querySelectorAll<HTMLElement>('[data-fix]'))
+      b.onclick = () => void list[Number(b.dataset.fix)]!.fix().then(draw).catch(() => toast('Não consegui abrir. Vai às definições do Android.'));
+  };
+  const back = () => {
+    if (document.visibilityState === 'visible') void draw();
+  };
+  document.addEventListener('visibilitychange', back);
+  await draw();
+}
 
 /** Linha de estado do bloqueio no ecrã Hoje (só na app Android). */
 async function blockerState() {
@@ -615,6 +637,11 @@ const PROFILE_PAGES: { id: string; title: string; sub: string; ic: string; andro
   { id: 'widget', title: 'Widget no ecrã inicial', sub: 'Treino de hoje e minutos', ic: 'phone', android: true, href: '#widget' },
 ];
 
+const autoBackupText = () => {
+  const t = Number(localStorage.getItem('bombado.autobak') ?? 0);
+  return t ? ` (última: ${new Date(t).toLocaleDateString('pt-PT')})` : '';
+};
+
 // ---------------------------------------------------------------- perfil (menu + uma página por tema)
 export function settingsScreen(section?: string) {
   const s = state.settings;
@@ -622,6 +649,7 @@ export function settingsScreen(section?: string) {
   const tg = (k: 'sound' | 'voice' | 'vibrate' | 'warmup' | 'water', label: string) =>
     `<label class="toggle"><input type="checkbox" data-set="${k}" ${s[k] ? 'checked' : ''}><span>${label}</span></label>`;
   const awayOn = state.away && state.away.until >= dayKey(new Date());
+  const snap = snapshot();
   const body: Record<string, () => string> = {
     sleep: () => `
       ${isAndroidApp() ? '<section class="group" id="sleepNative"><p class="muted small">A carregar…</p></section>' : '<p class="muted">O bloqueio à noite e o aviso antes de dormir só existem na app Android.</p>'}
@@ -645,7 +673,7 @@ export function settingsScreen(section?: string) {
       return `<section class="group">
       ${editor('minRate', 'Por cada rep bem feita', s.minPerRep || 1, 'min', '0.1', s.minPerRepAt)}
       ${editor('gymMin', 'Por cada ida ao ginásio', gymMinNow(state), 'min', '1', s.gymMinAt)}
-      <label class="field">Máximo que passa para o dia seguinte
+      <label class="field">Máximo de minutos no saldo
         <select id="maxBank" ${canChangeAt(s.maxBankAt) ? '' : 'disabled'}>${BANK_OPTIONS.map((v) => `<option value="${v}" ${(s.maxBank || 120) === v ? 'selected' : ''}>${v / 60} h</option>`).join('')}</select>
       </label>
       ${lockLine(s.maxBankAt)}
@@ -653,6 +681,7 @@ export function settingsScreen(section?: string) {
       <ul class="facts">
         <li>Todas as reps contam em todos os treinos. Com nota 60 ou mais valem tudo, abaixo disso metade, e à mão um terço.</li>
         <li>O tempo só conta enquanto o TikTok ou os Reels estão abertos. O resto fica guardado.</li>
+        <li>Com o saldo no máximo, treinar dá XP mas não junta mais minutos.</li>
         <li>Cada semana seguida a treinar: +10%.</li>
       </ul>`;
     },
@@ -696,9 +725,10 @@ export function settingsScreen(section?: string) {
       ${cloudEnabled() ? '<section class="group" id="account"><p class="muted small">A carregar…</p></section>' : ''}
       <h3>Cópia de segurança</h3>
       <section class="group">
-      <p class="muted small">${isAndroidApp() ? 'Todas as semanas a app guarda sozinha uma cópia em Documentos/Bombado. ' : ''}${state.backupAt ? `Última cópia enviada: ${state.backupAt.slice(8, 10)}/${state.backupAt.slice(5, 7)}.` : ''}</p>
+      <p class="muted small">${isAndroidApp() ? `Todos os dias, ao abrires, a app guarda uma cópia em Documentos/Bombado${autoBackupText()}. ` : ''}${state.backupAt ? `Última cópia enviada: ${state.backupAt.slice(8, 10)}/${state.backupAt.slice(5, 7)}.` : ''}</p>
       <button class="btn secondary" data-action="export">Guardar cópia</button>
       <button class="btn text" data-action="import">Importar cópia</button>
+      ${snap ? `<p class="muted small">A app guardou os teus dados antes da última atualização (versão ${esc(snap.v)}, ${new Date(snap.at).toLocaleDateString('pt-PT')}).</p><button class="btn text" data-action="restore">Voltar a esses dados</button>` : ''}
       </section>
       ${isInstalled() || isNative() ? '' : `<h3>Instalar</h3><section class="group">${canPromptInstall() ? '<button class="btn secondary" data-action="install">Instalar no ecrã principal</button>' : `<p class="muted small">${isIOS() ? 'No Safari: Partilhar e "Adicionar ao ecrã principal".' : 'No Chrome: menu ⋮ e "Instalar app".'}</p>`}</section>`}
       <section class="group"><button class="btn danger" data-action="reset">Apagar tudo</button></section>
@@ -822,6 +852,10 @@ export function settingsScreen(section?: string) {
     },
     install: async () => {
       if (await promptInstall()) settingsScreen('data');
+    },
+    restore: () => {
+      const old = snapshot();
+      if (old && confirm(`Voltar aos dados de ${new Date(old.at).toLocaleString('pt-PT')}? O que fizeste depois disso perde-se.`)) importData(old.data);
     },
     import: () => {
       const inp = document.createElement('input');

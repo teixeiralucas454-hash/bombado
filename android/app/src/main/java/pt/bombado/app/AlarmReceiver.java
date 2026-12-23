@@ -29,7 +29,11 @@ public class AlarmReceiver extends BroadcastReceiver {
                 if (Alarms.shouldRing(c)) Alarms.revive(c, 3000);
                 break;
         }
-        Alarms.schedule(c);
+        try {
+            Alarms.schedule(c);
+        } catch (SecurityException e) {
+            android.util.Log.w("Bombado", "marcar alarme: " + e);
+        }
     }
 
     private static void start(Context c) {

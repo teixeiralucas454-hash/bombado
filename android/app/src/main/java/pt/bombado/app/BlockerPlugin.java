@@ -53,6 +53,8 @@ public class BlockerPlugin extends Plugin {
         r.put("log", sp.getString(BlockerPrefs.LOG, ""));
         android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(android.content.Context.POWER_SERVICE);
         r.put("battery", pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
+        android.app.ActivityManager am = (android.app.ActivityManager) getContext().getSystemService(android.content.Context.ACTIVITY_SERVICE);
+        r.put("restricted", android.os.Build.VERSION.SDK_INT >= 28 && am != null && am.isBackgroundRestricted());
         r.put("location", getPermissionState("location") == PermissionState.GRANTED);
         r.put("onWifi", HomeNetwork.onWifi(getContext()));
         r.put("ssid", HomeNetwork.ssid(getContext()));
@@ -78,6 +80,7 @@ public class BlockerPlugin extends Plugin {
         r.put("locationOn", HomeNetwork.locationOn(getContext()));
         r.put("emergUntil", sp.getLong(BlockerPrefs.EMERG_UNTIL, 0));
         r.put("emergUsedToday", HomeNetwork.today().equals(sp.getString(BlockerPrefs.EMERG_DAY, "")));
+        r.put("emergencyLeft", BlockerPrefs.emergencyLeft(sp));
         r.put("bed", sp.getInt(BlockerPrefs.BED, -1));
         r.put("wake", sp.getInt(BlockerPrefs.WAKE, 7 * 60));
         r.put("bedtimeNow", HomeNetwork.bedtime(sp));
@@ -137,6 +140,13 @@ public class BlockerPlugin extends Plugin {
     @PluginMethod
     public void testUnlock(PluginCall call) {
         if (BlockerPrefs.TEST_PHASE) BlockerPrefs.testUnlock(getContext(), call.getInt("minutes", 0));
+        status(call);
+    }
+
+    /** Emergência de 5 min, uma por dia. */
+    @PluginMethod
+    public void emergency(PluginCall call) {
+        BlockerPrefs.emergency(getContext());
         status(call);
     }
 

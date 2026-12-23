@@ -5,7 +5,7 @@ import { finishSession, type Summary } from '../game/finish';
 import { confetti, fx, speak } from '../game/fx';
 import { comboMult, holdXpPerSec, repXp } from '../game/rewards';
 import { clearDraft, saveDraft } from '../game/draft';
-import { GOOD_FORM, sessionMinutes } from '../game/extras';
+import { bankCap, bankRoom, GOOD_FORM, sessionMinutes } from '../game/extras';
 import { countsReps, GapCounter, HoldTimer, RepCounter, type Grade, type Landmark, type Tracker } from '../pose/engine';
 import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
 import { save, state } from '../store';
@@ -19,6 +19,7 @@ import { musicActions, musicBar, musicEnded, startMusic } from '../native/music'
 type Phase = 'loading' | 'intro' | 'countdown' | 'active' | 'rest' | 'done';
 
 const PR_XP = 25;
+const fmtBank = (m: number) => `${m / 60} h`;
 const AUTO_END_MS = 4000; // fim automático depois de atingir o alvo e parar
 const GRADE_TEXT: Record<Grade, string> = { A: 'A · Perfeita', B: 'B · Boa', C: 'C · No limite' };
 const GRADE_MULT: Record<Grade, number> = { A: 1.25, B: 1, C: 0.75 };
@@ -56,7 +57,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     <div class="combo" id="combo"></div>
     <div class="lastrun" id="ghost"></div>
     <div class="grade" id="grade"></div>
-    <div class="xp-total"><b id="mins">0</b> min <span><b id="xp">0</b> XP</span></div>
+    <div class="xp-total"><b id="mins">0</b> min<em id="full" hidden> · saldo cheio</em> <span><b id="xp">0</b> XP</span></div>
     <div class="guide" id="guide"></div>
     <div class="hint" id="hint"></div>
     <div class="demo" id="demo"></div>
@@ -110,7 +111,11 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   /** A cada rep: minutos no ecrã e rascunho gravado, para nada se perder se a app fechar. */
   function progressSaved() {
     const sets = allSets();
-    setText(el.mins, String(sessionMinutes(state, sets)));
+    const min = sessionMinutes(state, sets), full = min >= bankRoom(state);
+    setText(el.mins, String(min));
+    const tag = $('#full');
+    if (full && tag.hidden) showHint(`Saldo cheio: ${fmtBank(bankCap(state))}. A partir daqui ganhas só XP`, 2600, 'gold');
+    tag.hidden = !full;
     if (sets.length) saveDraft({ kind, items, logs: sets, xp, bestCombo });
   }
   const guide = $('#guide');
@@ -441,7 +446,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     stage.classList.toggle('seen', !!lm);
     if (phase !== 'active' || paused || !tracker) return;
     const { it } = cur();
-    if (!(tracker instanceof RepCounter) && video.videoWidth) tracker.aspect = video.videoWidth / video.videoHeight;
+    if (video.videoWidth) tracker.aspect = video.videoWidth / video.videoHeight;
 
     if (countsReps(tracker)) {
       const f = tracker.update(lm, t);
@@ -574,7 +579,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       paused = true;
       pausedAt = performance.now();
       const m = modal(`<h2>Sair do treino?</h2>
-        <p>${sets.length ? `Tens <b>${sessionMinutes(state, sets)} min</b> ganhos neste treino. Guardar mantém-nos${freeEx ? '' : ', mas só conta como treino completo com 75% das séries'}.` : 'Ainda não fizeste nenhuma rep.'}</p>
+        <p>${sets.length ? `Tens <b>${sessionMinutes(state, sets)} min</b> ganhos neste treino${sessionMinutes(state, sets) > bankRoom(state) ? `, mas no saldo só cabem ${bankRoom(state)}` : ''}. Guardar mantém-nos${freeEx ? '' : ', mas só conta como treino completo com 75% das séries'}.` : 'Ainda não fizeste nenhuma rep.'}</p>
         <div class="col">
           <button class="btn" data-close>Continuar a treinar</button>
           ${stepIdx < steps.length ? '<button class="btn secondary" id="skipEx">Saltar este exercício</button>' : ''}

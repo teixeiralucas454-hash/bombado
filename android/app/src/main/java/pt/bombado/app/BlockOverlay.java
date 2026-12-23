@@ -78,8 +78,7 @@ final class BlockOverlay {
         if (view != null) return;
         SharedPreferences sp = BlockerPrefs.get(svc);
         int balance = (int) Math.max(0, (sp.getLong(BlockerPrefs.BALANCE_MS, 0) - sp.getLong(BlockerPrefs.METER_MS, 0)) / 60_000);
-        boolean emergencyLeft = !night && !HomeNetwork.today().equals(sp.getString(BlockerPrefs.EMERG_DAY, ""))
-            && !sp.getBoolean(BlockerPrefs.STRICT, false);
+        boolean emergencyLeft = !night && BlockerPrefs.emergencyLeft(sp);
 
         LinearLayout box = new LinearLayout(svc);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -99,7 +98,10 @@ final class BlockOverlay {
         } else {
             box.addView(button(balance > 0 ? "Usar minutos" : "Fazer uma série agora", true, v -> openApp(what)));
             if (balance > 0) box.addView(button("Treinar para ganhar mais", false, v -> openApp(what)));
-            if (emergencyLeft) box.addView(button("Emergência: 5 min (1× por dia)", false, v -> emergency(sp)));
+            if (emergencyLeft) box.addView(button("Emergência: 5 min (1× por dia)", false, v -> {
+                BlockerPrefs.emergency(svc);
+                hide();
+            }));
             box.addView(button("Sair", false, v -> exit()));
         }
 
@@ -136,14 +138,6 @@ final class BlockOverlay {
     private void exit() {
         hide();
         svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
-    }
-
-    private void emergency(SharedPreferences sp) {
-        sp.edit()
-            .putLong(BlockerPrefs.EMERG_UNTIL, System.currentTimeMillis() + 5 * 60_000L)
-            .putString(BlockerPrefs.EMERG_DAY, HomeNetwork.today())
-            .apply();
-        hide();
     }
 
     /** Abre a Bombado no ecrã de desbloqueio. Um toque do utilizador numa janela visível pode abrir apps. */

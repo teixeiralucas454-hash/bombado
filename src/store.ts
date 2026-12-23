@@ -36,11 +36,34 @@ export const defaultState = (): State => ({
   updatedAt: null,
 });
 
-function load(): State {
+const SNAP = 'bombado.snap', VER = 'bombado.ver';
+export interface Snapshot { v: string; at: string; data: string }
+/** Cópia dos dados tal como estavam antes da última atualização da app. */
+export function snapshot(): Snapshot | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    return JSON.parse(localStorage.getItem(SNAP) ?? 'null') as Snapshot | null;
+  } catch {
+    return null;
+  }
+}
+/** Primeira abertura de uma versão nova: guarda os dados antes de lhes mexer. */
+function keepBefore(raw: string) {
+  const was = localStorage.getItem(VER);
+  if (was === __APP_VERSION__) return;
+  try {
+    localStorage.setItem(SNAP, JSON.stringify({ v: was ?? 'anterior', at: new Date().toISOString(), data: raw } satisfies Snapshot));
+  } catch {
+    /* sem espaço: a cópia em Documentos continua */
+  }
+}
+
+function load(): State {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as Partial<State>;
+      keepBefore(raw);
       const d = defaultState();
       const st: State = { ...d, ledger: undefined, ...s, settings: { ...d.settings, ...s.settings } };
       // 1.1: valores de teste pedidos pelo Lucas (10 min por rep, 45 min por ginásio). Uma vez só.
@@ -50,10 +73,20 @@ function load(): State {
         localStorage.setItem('bombado.mig11', '1');
       }
       fixLedger(st);
+      capBank(st);
+      localStorage.setItem(VER, __APP_VERSION__);
       return st;
     }
+    localStorage.setItem(VER, __APP_VERSION__);
   } catch {
-    /* dados corrompidos: começa do zero */
+    // Dados corrompidos: guarda-os à parte, em vez de os escrever por cima, e volta à cópia de antes da atualização.
+    try {
+      if (raw) localStorage.setItem('bombado.bad', raw);
+      const d = defaultState(), s = JSON.parse(snapshot()?.data ?? 'null') as Partial<State> | null;
+      if (s) return { ...d, ...s, settings: { ...d.settings, ...s.settings } };
+    } catch {
+      /* sem cópia: começa do zero */
+    }
   }
   return defaultState();
 }

@@ -81,7 +81,7 @@ describe('minutos de reels', () => {
   it('o saldo tem teto (2 h por defeito)', () => {
     const s = fresh();
     s.history.push({ ...done(day(2027, 3, 6)), minutes: 300 });
-    capBank(s, day(2027, 3, 7));
+    capBank(s);
     expect(screenBalance(s)).toBe(120);
     s.screenSpent += 0.5; // 30 s vistos
     expect(screenBalance(s)).toBe(119);

@@ -2,7 +2,7 @@
 import { EX } from '../data/exercises';
 import { dayKey, dayOf, progress, type PlannedItem, type Unlock } from '../data/plan';
 import type { Quest, SetLog, State, WorkoutKind } from '../types';
-import { screenBalance, screenEarned, sessionMinutes } from './extras';
+import { capBank, screenBalance, screenEarned, sessionMinutes } from './extras';
 import { updateQuests } from './quests';
 import { BONUS, checkAchievements, levelInfo, rollChest, streak, type Chest } from './rewards';
 
@@ -12,6 +12,8 @@ export interface Summary {
   /** Minutos de reels ganhos e o saldo com que se fica. */
   minutes: number;
   balance: number;
+  /** Dos minutos ganhos, os que não couberam no saldo (estava cheio). */
+  lost: number;
   repXp: number;
   bonuses: { label: string; xp: number }[];
   xpBefore: number;
@@ -58,6 +60,7 @@ export function finishSession(
   const minutes = sessionMinutes(s, logs, now);
   const session = { date: now.toISOString(), kind, xp: 0, reps, sets: logs, perfect, complete, bestCombo, minutes };
   s.history.push(session);
+  const lost = Math.round(capBank(s));
 
   const bonuses: Summary['bonuses'] = [];
   const st = streak(s, now);
@@ -92,7 +95,7 @@ export function finishSession(
   const achievements = checkAchievements(s, { session, unlocked: unlocks.length > 0, chest: chest ?? undefined });
   session.xp = s.xp - xpBefore;
   return {
-    kind, reps, minutes, balance: screenBalance(s), repXp: Math.round(repXp), bonuses, xpBefore, xpAfter: s.xp, unlocks,
+    kind, reps, minutes, balance: screenBalance(s), lost, repXp: Math.round(repXp), bonuses, xpBefore, xpAfter: s.xp, unlocks,
     achievements: achievements.map(({ icon, name, desc, xp }) => ({ icon, name, desc, xp })),
     chest, streak: st, complete, perfect, quality, quests: qs.done, dailyChest: qs.chest,
   };

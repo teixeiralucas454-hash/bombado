@@ -9,8 +9,9 @@ Textos em português de Portugal, curtos e sem travessões. Sem APIs pagas. As f
 - **WebView do Android:** não tem `speechSynthesis` nem outras APIs do Chrome. Um erro ao fechar a sessão já prendeu a app duas versões seguidas. Os scripts de teste apagam essa API de propósito.
 - **Plugins do Capacitor:** nunca resolver uma Promise com um plugin (o Proxy responde a `then` e ela fica pendurada). Usar `plainPlugin()`, em `src/native/plugin.ts`, e `within()` à volta do que possa não responder.
 - **Números do JavaScript para o Java:** chegam como `Integer`; `call.getLong()` devolve sempre o valor por defeito (deixou o saldo de minutos preso a 0 até à 1.3). Usar `getInt` ou `getDouble`.
-- **Câmara:** o Lucas treina sempre de frente, câmara frontal, telemóvel na vertical e pouco espaço. Mãos, pés ou anca ficam muitas vezes tapados: a deteção não pode depender deles.
+- **Câmara:** o Lucas treina sempre de frente, câmara frontal, telemóvel na vertical e pouco espaço. Mãos, pés ou anca ficam muitas vezes tapados: a deteção não pode depender deles. `src/tests/camera.test.ts` projeta um corpo em 3D para cada exercício: um exercício novo tem de entrar lá.
 - **Fase de testes:** `BlockerPrefs.TEST_PHASE` liga o desbloqueio de emergência sem limite. Só se tira quando o Lucas disser.
+- **Saldo de minutos:** `maxBank` é um máximo a sério (`capBank`), aplicado ao abrir e no fim de cada treino. O que não coube vai em `Summary.lost` e tem de se ver, senão parece que o treino deu 0.
 - **Testes sem DOM:** o que os testes importam não pode importar `src/ui/dom.ts`. É por isso que `refreshScreen` está em `src/ui/refresh.ts`.
 - **Datas:** o histórico guarda ISO em UTC. Para saber o dia, usar `dayOf()` ou `dayKey()`, nunca cortar o texto.
 - **Assinatura do APK:** é a chave de debug deste PC (`~/.android/debug.keystore`). Gerado noutro sítio, o Android recusa instalar por cima.

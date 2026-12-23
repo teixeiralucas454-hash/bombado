@@ -295,6 +295,12 @@ public class BlockerService extends AccessibilityService {
         }
         BlockerPrefs.addMeter(this, now - meterAt);
         meterAt = now;
+        if (HomeNetwork.bedtime(sp)) {
+            // Chegou a hora de dormir a meio de um vídeo: fecha já, sem esperar por outro evento.
+            stopMeter(sp, now);
+            evaluate(front == null ? meterPkg : front, now);
+            return;
+        }
         if (left(sp, now) <= 0) {
             stopMeter(sp, now);
             if (overlay == null) overlay = new BlockOverlay(this);

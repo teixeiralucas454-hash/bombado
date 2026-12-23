@@ -51,7 +51,7 @@ export const JACKS: Figure = front(
 
 // ---------- condições reutilizáveis ----------
 const STANDING: Guard = { kind: 'torso', orient: 'vertical', msg: 'Mantém o tronco direito' };
-const ON_BAR: Guard = { kind: 'handsOverHead', msg: 'Agarra a barra' };
+const ON_BAR: Guard = { kind: 'handsUp', msg: 'Agarra a barra' };
 const CHIN: Guard = { kind: 'chinOverHands', msg: 'Queixo acima da barra!' };
 
 const pullSpec = {
@@ -66,25 +66,25 @@ const frontPush = (setup = 'Põe-te em prancha, de frente para o telemóvel') =>
   kind: 'gap' as const, mover: 'shoulder' as const, anchor: 'wrist' as const, scale: 'shoulder' as const,
   rest: 0.82, peak: 0.5, minTop: 0.45, setup,
 });
-const frontSquat = (peak = 0.62) => ({
+const frontSquat = (peak = 0.62, rest = 0.88) => ({
   kind: 'gap' as const, mover: 'hip' as const, anchor: 'ankle' as const, scale: 'shoulder' as const,
-  rest: 0.88, peak, minTop: 1.3, setup: 'Fica de pé, de frente para o telemóvel, pés à largura dos ombros',
+  rest, peak, minTop: 1.3, setup: 'Fica de pé, de frente para o telemóvel, pés à largura dos ombros',
 });
 const CAM_FRONT_LYING = 'Telemóvel na vertical, encostado à parede a ~1,5 m dos teus pés. Pés, ancas e ombros no ecrã.';
 /** Deslocamento de um ponto, visto de frente. up = sobe. w = quanto tem de se mexer, em larguras de ombros (ou de ancas). */
 const frontTravel = (mover: Joint, anchor: Joint, w: number, setup: string, extra: Partial<GapSpec> = {}): GapSpec => ({
   kind: 'gap', mover, anchor, scale: 'shoulder', rest: 0.8, peak: 0.5, minTop: -Infinity, travel: w, setup, guide: 'none', ...extra,
 });
-const CAM_SIDE_STAND = 'Telemóvel encostado à parede, a 2,5 m e de lado para ti. Corpo todo no ecrã.';
-const CAM_BAR = 'Telemóvel no chão a 2 m da porta, inclinado para cima. Mãos, cabeça e anca no ecrã.';
+const CAM_FRONT_WEIGHTS = 'Telemóvel na vertical, encostado à parede a ~2 m, de frente para ti. Da cabeça aos joelhos no ecrã.';
+const CAM_BAR = 'Telemóvel na vertical, no chão a 2 m da porta, de frente para ti e inclinado para cima. Mãos, cabeça e anca no ecrã.';
 
 export const EXERCISES: Exercise[] = [
   // ===== EMPURRAR =====
   {
     id: 'incline-pushup', name: 'Flexões inclinadas', muscles: 'Peito, tríceps, ombros', equipment: 'chair',
     difficulty: 1, range: [8, 20],
-    cues: ['Mãos na borda de uma cadeira encostada à parede', 'Corpo em linha reta', 'Peito até à cadeira'],
-    camera: CAM_FRONT_FLOOR,
+    cues: ['Mãos numa cadeira encostada de lado à parede', 'Corpo em linha reta', 'Peito até à cadeira'],
+    camera: 'Telemóvel na vertical, do outro lado da cadeira, a ~1,5 m e um pouco acima do assento, de frente para ti. Cabeça, ombros e mãos no ecrã.',
     detect: frontPush(),
     figure: side(
       { A: [14, 90], K: [30, 82], Hp: [45, 73], S: [76, 56], E: [79, 61], W: [82, 66], H: [84, 52] },
@@ -177,7 +177,7 @@ export const EXERCISES: Exercise[] = [
     difficulty: 2, range: [3, 8],
     cues: ['Salta ou usa uma cadeira para ficar com o queixo acima da barra', 'Desce o mais devagar possível (3 a 5 s)'],
     camera: CAM_BAR,
-    detect: pullSpec,
+    detect: { ...pullSpec, fromPeak: true },
     figure: front(HANG, CHIN_UP, DOOR_BAR, { dur: 4 }),
   },
   {
@@ -252,9 +252,9 @@ export const EXERCISES: Exercise[] = [
   {
     id: 'lunge', name: 'Lunges alternados', muscles: 'Quadríceps, glúteos', equipment: 'none',
     difficulty: 2, range: [10, 24],
-    cues: ['Passo largo à frente', 'Os dois joelhos a 90°', 'Alterna as pernas (conta o total)'],
+    cues: ['Passo largo atrás, para não sair do ecrã', 'Os dois joelhos a 90°', 'Alterna as pernas (conta o total)'],
     camera: CAM_FRONT_STAND,
-    detect: frontSquat(0.72),
+    detect: frontSquat(0.76, 0.9),
     figure: side(
       { A: [76, 90], K: [74, 72], Hp: [62, 54], A2: [46, 90], K2: [52, 72], S: [62, 30], H: [62, 22], E: [63, 42], W: [64, 54] },
       { A: [78, 90], K: [80, 70], Hp: [60, 70], A2: [38, 90], K2: [52, 88], S: [60, 46], H: [60, 38], E: [60, 58], W: [61, 70] },
@@ -335,11 +335,9 @@ export const EXERCISES: Exercise[] = [
     id: 'db-row', name: 'Remada com halteres', muscles: 'Costas, bíceps', equipment: 'dumbbells',
     difficulty: 2, range: [8, 15],
     cues: ['Tronco inclinado à frente, costas direitas', 'Puxa os halteres até à anca', 'Cotovelos junto ao corpo'],
-    camera: CAM_SIDE_STAND,
-    detect: {
-      kind: 'reps', joints: ['shoulder', 'elbow', 'wrist'], side: 'best', rest: { gt: 140 }, peak: { lt: 100 },
-      formGuards: [{ kind: 'angle', joints: ['shoulder', 'hip', 'knee'], range: { lt: 150 }, msg: 'Inclina o tronco' }],
-    },
+    camera: CAM_FRONT_WEIGHTS,
+    // De frente os cotovelos vão para trás e não se veem dobrar: conta quanto as mãos sobem em relação aos ombros.
+    detect: frontTravel('wrist', 'shoulder', -0.5, 'Tronco inclinado, braços esticados para baixo, de frente para o telemóvel', { short: 'Puxa até à anca' }),
     figure: side(
       { A: [54, 90], K: [58, 74], Hp: [50, 58], S: [76, 46], H: [84, 42], E: [77, 58], W: [78, 70] },
       { A: [54, 90], K: [58, 74], Hp: [50, 58], S: [76, 46], H: [84, 42], E: [63, 46], W: [68, 56] },
@@ -349,9 +347,9 @@ export const EXERCISES: Exercise[] = [
   {
     id: 'db-curl', name: 'Curl de bíceps', muscles: 'Bíceps', equipment: 'dumbbells',
     difficulty: 1, range: [8, 15],
-    cues: ['Cotovelos colados ao corpo', 'Sobe até ao ombro', 'Desce até esticar'],
-    camera: CAM_SIDE_STAND,
-    detect: { kind: 'reps', joints: ['shoulder', 'elbow', 'wrist'], side: 'best', rest: { gt: 140 }, peak: { lt: 65 }, formGuards: [STANDING] },
+    cues: ['Os dois braços ao mesmo tempo, cotovelos colados ao corpo', 'Sobe até ao ombro', 'Desce até esticar'],
+    camera: CAM_FRONT_WEIGHTS,
+    detect: frontTravel('wrist', 'shoulder', -0.85, 'De pé, braços esticados ao lado do corpo, de frente para o telemóvel', { short: 'Sobe até ao ombro' }),
     figure: side(
       { S: [60, 30], Hp: [60, 56], K: [60, 73], A: [60, 90], H: [61, 22], E: [60, 44], W: [61, 58] },
       { S: [60, 30], Hp: [60, 56], K: [60, 73], A: [60, 90], H: [61, 22], E: [60, 44], W: [63, 31] },
@@ -362,8 +360,8 @@ export const EXERCISES: Exercise[] = [
     id: 'db-press', name: 'Press de ombros', muscles: 'Ombros, tríceps', equipment: 'dumbbells',
     difficulty: 2, range: [8, 15],
     cues: ['Halteres à altura dos ombros', 'Empurra até esticar os braços', 'Não arquear as costas'],
-    camera: 'Telemóvel encostado à parede, a 2,5 m, de frente para ti.',
-    detect: { kind: 'reps', joints: ['shoulder', 'elbow', 'wrist'], side: 'avg', rest: { lt: 100 }, peak: { gt: 155 }, peakGuards: [{ kind: 'handsOverHead', msg: 'Braços bem esticados' }] },
+    camera: 'Telemóvel na vertical, encostado à parede a ~2 m, de frente para ti. Da anca até às mãos lá em cima, tudo no ecrã.',
+    detect: { kind: 'reps', joints: ['shoulder', 'elbow', 'wrist'], side: 'avg', rest: { lt: 105 }, peak: { gt: 145 }, peakGuards: [{ kind: 'handsOverHead', msg: 'Braços bem esticados' }] },
     figure: front(
       standFront({ Wl: [44, 24], Wr: [76, 24], El: [42, 36], Er: [78, 36] }),
       standFront({ Wl: [48, 6], Wr: [72, 6], El: [46, 20], Er: [74, 20] }),
@@ -373,9 +371,10 @@ export const EXERCISES: Exercise[] = [
   {
     id: 'rdl', name: 'Peso morto romeno', muscles: 'Isquiotibiais, glúteos, lombar', equipment: 'dumbbells',
     difficulty: 2, range: [8, 15],
-    cues: ['Joelhos ligeiramente fletidos', 'Anca para trás, costas direitas', 'Sente o alongamento atrás da coxa'],
-    camera: CAM_SIDE_STAND,
-    detect: { kind: 'reps', joints: ['shoulder', 'hip', 'knee'], side: 'best', rest: { gt: 160 }, peak: { lt: 120 } },
+    cues: ['Joelhos ligeiramente fletidos, halteres junto às pernas', 'Anca para trás, costas direitas, até passares os joelhos', 'Sente o alongamento atrás da coxa'],
+    camera: CAM_FRONT_STAND,
+    // De frente, com o telemóvel em baixo, o ombro que desce também se aproxima e quase não muda no ecrã. As mãos sim.
+    detect: frontTravel('wrist', 'ankle', 0.45, 'De pé, direito, braços esticados, de frente para o telemóvel', { short: 'Leva os halteres abaixo dos joelhos' }),
     figure: side(
       { A: [58, 90], K: [59, 72], Hp: [58, 54], S: [60, 30], H: [61, 22], E: [61, 42], W: [62, 54] },
       { A: [58, 90], K: [61, 73], Hp: [52, 56], S: [76, 44], H: [84, 42], E: [76, 56], W: [76, 68] },

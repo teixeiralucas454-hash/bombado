@@ -22,25 +22,25 @@ const MIN_VIS = 0.5;
 
 const vis = (l: Landmark | undefined) => (l ? l.visibility ?? 1 : 0);
 
-/** Ângulo ABC em graus, no plano da imagem. */
-export function angle(a: Landmark, b: Landmark, c: Landmark): number {
-  const v1x = a.x - b.x, v1y = a.y - b.y;
-  const v2x = c.x - b.x, v2y = c.y - b.y;
+/** Ângulo ABC em graus, no plano da imagem. aspect = largura/altura: na vertical, sem ele, os ângulos saem deformados. */
+export function angle(a: Landmark, b: Landmark, c: Landmark, aspect = 1): number {
+  const v1x = a.x - b.x, v1y = (a.y - b.y) / aspect;
+  const v2x = c.x - b.x, v2y = (c.y - b.y) / aspect;
   const cos = (v1x * v2x + v1y * v2y) / (Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y) || 1);
   return (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
 }
 
 /** Ângulo de uma articulação num lado (0 = esquerdo, 1 = direito) e visibilidade mínima dos 3 pontos. */
-function sideAngle(lm: Landmark[], t: Triple, s: 0 | 1): { a: number; v: number } {
+function sideAngle(lm: Landmark[], t: Triple, s: 0 | 1, aspect: number): { a: number; v: number } {
   const p = t.map((j) => lm[IDX[j][s]]);
   const v = Math.min(vis(p[0]), vis(p[1]), vis(p[2]));
-  return { a: v > 0 ? angle(p[0]!, p[1]!, p[2]!) : NaN, v };
+  return { a: v > 0 ? angle(p[0]!, p[1]!, p[2]!, aspect) : NaN, v };
 }
 
 /** Combina os dois lados conforme o modo. Devolve null se não houver visibilidade suficiente. */
-export function jointAngle(lm: Landmark[], t: Triple, mode: SideMode): number | null {
-  const l = sideAngle(lm, t, 0);
-  const r = sideAngle(lm, t, 1);
+export function jointAngle(lm: Landmark[], t: Triple, mode: SideMode, aspect = 1): number | null {
+  const l = sideAngle(lm, t, 0, aspect);
+  const r = sideAngle(lm, t, 1, aspect);
   const lOk = l.v >= MIN_VIS, rOk = r.v >= MIN_VIS;
   if (!lOk && !rOk) return null;
   if (mode === 'best' || !lOk || !rOk) return (lOk && (!rOk || l.v >= r.v) ? l : r).a;
@@ -59,7 +59,7 @@ function visiblePoints(lm: Landmark[], j: Joint) {
 export function checkGuard(lm: Landmark[], g: Guard, mode: SideMode, aspect = 0.75): boolean | null {
   switch (g.kind) {
     case 'angle': {
-      const a = jointAngle(lm, g.joints, mode);
+      const a = jointAngle(lm, g.joints, mode, aspect);
       return a === null ? null : inRange(a, g.range);
     }
     case 'chinOverHands':
@@ -71,13 +71,17 @@ export function checkGuard(lm: Landmark[], g: Guard, mode: SideMode, aspect = 0.
       // y cresce para baixo; pequena margem para o queixo estar abaixo do nariz.
       return g.kind === 'chinOverHands' ? nose!.y < handY + 0.03 : handY < nose!.y;
     }
+    case 'handsUp': {
+      const sh = visiblePoints(lm, 'shoulder'), wr = visiblePoints(lm, 'wrist');
+      return sh.length && wr.length ? Math.min(...wr.map((p) => p.y)) < Math.max(...sh.map((p) => p.y)) : null;
+    }
     case 'torso': {
       const sh = visiblePoints(lm, 'shoulder');
       const hp = visiblePoints(lm, 'hip');
       if (!sh.length || !hp.length) return null;
       const mean = (ps: Landmark[], k: 'x' | 'y') => ps.reduce((s, p) => s + p[k], 0) / ps.length;
       const dx = Math.abs(mean(sh, 'x') - mean(hp, 'x'));
-      const dy = Math.abs(mean(sh, 'y') - mean(hp, 'y'));
+      const dy = Math.abs(mean(sh, 'y') - mean(hp, 'y')) / aspect;
       const tilt = (Math.atan2(dy, dx) * 180) / Math.PI;
       return g.orient === 'horizontal' ? tilt < 40 : tilt > 50;
     }
@@ -91,7 +95,7 @@ export function checkGuard(lm: Landmark[], g: Guard, mode: SideMode, aspect = 0.
       if (hip.length) {
         const dy = Math.abs(y(hip) - y(sh));
         const dx = Math.abs(hip.reduce((s, p) => s + p.x, 0) / hip.length - sh.reduce((s, p) => s + p.x, 0) / sh.length);
-        return dy < 1.25 * w || dy < dx * 0.84;
+        return dy < 0.9 * w || dy < dx * 0.84;
       }
       if (knee.length) return Math.abs(y(knee) - y(sh)) < 1.8 * w;
       // Só cabeça, ombros e braços à vista: chega ver os cotovelos no chão, abaixo dos ombros.
@@ -108,8 +112,8 @@ export function checkGuard(lm: Landmark[], g: Guard, mode: SideMode, aspect = 0.
 }
 
 /** Primeira condição que falha (ignora as que não se conseguem avaliar). */
-function failing(lm: Landmark[], guards: Guard[] | undefined, mode: SideMode): Guard | null {
-  if (guards) for (const g of guards) if (checkGuard(lm, g, mode) === false) return g;
+function failing(lm: Landmark[], guards: Guard[] | undefined, mode: SideMode, aspect: number): Guard | null {
+  if (guards) for (const g of guards) if (checkGuard(lm, g, mode, aspect) === false) return g;
   return null;
 }
 
@@ -158,7 +162,10 @@ export class RepCounter {
   private readonly restEdge: number;
   private readonly peakEdge: number;
 
-  constructor(private readonly spec: RepSpec) {
+  constructor(
+    private readonly spec: RepSpec,
+    public aspect = 1,
+  ) {
     // Pontos de referência para a barra de amplitude.
     this.restEdge = spec.rest.gt ?? spec.rest.lt ?? 180;
     this.peakEdge = spec.peak.lt ?? spec.peak.gt ?? 90;
@@ -166,7 +173,7 @@ export class RepCounter {
 
   update(lm: Landmark[] | null, t: number): RepFrame {
     const s = this.spec;
-    const raw = lm ? jointAngle(lm, s.joints, s.side) : null;
+    const raw = lm ? jointAngle(lm, s.joints, s.side, this.aspect) : null;
     if (raw === null || !lm) {
       if (this.phase === 'moving' && t - this.lastSeen > LOST_MS) this.phase = 'idle';
       return this.frame(false, 'Afasta-te: preciso de ver o corpo todo', null);
@@ -181,7 +188,10 @@ export class RepCounter {
     switch (this.phase) {
       case 'idle':
         if (atRest) this.phase = 'rest';
-        else hint = 'Vai para a posição inicial';
+        else if (s.fromPeak && inRange(a, s.peak) && !failing(lm, [...(s.formGuards ?? []), ...(s.peakGuards ?? [])], s.side, this.aspect)) {
+          this.startRep(t);
+          this.peaked = true;
+        } else hint = 'Vai para a posição inicial';
         break;
       case 'rest':
         if (!atRest) this.startRep(t);
@@ -190,14 +200,14 @@ export class RepCounter {
         this.frames++;
         this.maxDepth = Math.max(this.maxDepth, this.depthOf(a));
         this.rawMax = Math.max(this.rawMax, this.rawDepth(a));
-        const bad = failing(lm, s.formGuards, s.side);
+        const bad = failing(lm, s.formGuards, s.side, this.aspect);
         if (bad) {
           this.formFails++;
           this.formMsg = bad.msg;
           hint = bad.msg;
         }
         if (inRange(a, s.peak)) {
-          const pg = failing(lm, s.peakGuards, s.side);
+          const pg = failing(lm, s.peakGuards, s.side, this.aspect);
           if (pg) this.peakFail = pg.msg;
           else this.peaked = true;
         }
@@ -475,7 +485,7 @@ export class GapCounter {
   /** Em prancha de frente, a anca e os joelhos aparecem perto da altura dos ombros; em pé ficam muito abaixo. */
   private plank(lm: Landmark[], shoulderY: number, w: number) {
     const hip = this.centre(lm, 'hip');
-    if (hip) return Math.abs(hip.y - shoulderY) / w < 1.1;
+    if (hip) return Math.abs(hip.y - shoulderY) / w < 0.9;
     const knee = this.centre(lm, 'knee');
     return knee ? Math.abs(knee.y - shoulderY) / w < 1.6 : false;
   }

@@ -3,6 +3,7 @@ import { EX } from '../data/exercises';
 import { buildWorkout, dayKey, dayOf, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
 import { screenBalance } from '../game/extras';
 import { streak } from '../game/rewards';
+import { snapshot } from '../store';
 import type { State } from '../types';
 
 const GROUPS: [RegExp, string][] = [
@@ -48,16 +49,25 @@ export function widgetText(s: State, now = new Date()) {
 }
 
 const AUTO_KEY = 'bombado.autobak';
-/** Cópia automática semanal em Documentos/Bombado (fica no telemóvel mesmo que apagues a app). */
+export const lastAutoBackup = () => Number(localStorage.getItem(AUTO_KEY) ?? 0);
+const SNAP_KEY = 'bombado.snapfile';
+/** Cópia automática diária em Documentos/Bombado (fica no telemóvel mesmo que apagues a app), e a de antes de cada atualização. */
 async function autoBackup() {
-  const last = Number(localStorage.getItem(AUTO_KEY) ?? 0);
-  if (Date.now() - last < 7 * 864e5) return;
+  const snap = snapshot();
+  const newSnap = snap && localStorage.getItem(SNAP_KEY) !== snap.at;
+  if (Date.now() - lastAutoBackup() < 864e5 && !newSnap) return;
   const [{ Filesystem, Directory, Encoding }, { exportData }] = await Promise.all([import('@capacitor/filesystem'), import('../store')]);
+  const write = (name: string, data: string) => Filesystem.writeFile({ path: `Bombado/${name}.json`, data, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
   try {
-    await Filesystem.writeFile({ path: 'Bombado/bombado-copia.json', data: exportData(), directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
+    // Depois de reinstalar, o Android não deixa escrever por cima do ficheiro antigo: usa outro nome.
+    await write('bombado-copia', exportData()).catch(() => write(`bombado-copia-${dayKey(new Date())}`, exportData()));
     localStorage.setItem(AUTO_KEY, String(Date.now()));
+    if (newSnap) {
+      await write(`antes-da-${__APP_VERSION__}-${dayKey(new Date(snap.at))}`, snap.data);
+      localStorage.setItem(SNAP_KEY, snap.at);
+    }
   } catch {
-    /* sem acesso à pasta: fica a cópia manual e a conta */
+    /* sem acesso à pasta: fica a cópia dentro da app, a manual e a conta */
   }
 }
 

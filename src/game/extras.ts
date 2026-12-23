@@ -1,6 +1,6 @@
 // Recompensas extra: boss semanal, hábitos diários e banco de tempo de ecrã.
 import { EX } from '../data/exercises';
-import { dayKey, dayOf } from '../data/plan';
+import { dayKey } from '../data/plan';
 import type { SetLog, State } from '../types';
 import { levelInfo, rollChest, type Chest } from './rewards';
 
@@ -138,12 +138,10 @@ export function sessionMinutes(s: State, sets: SetLog[], now = new Date()) {
   return m > 0 ? Math.max(1, Math.round(m)) : 0; // quem fez alguma coisa ganha sempre alguma coisa
 }
 
-/** Minutos ganhos até agora (ou só os de antes de um dia, YYYY-MM-DD). */
-export function screenEarned(s: State, before?: string) {
-  const counts = (day: string) => before === undefined || day < before;
-  let m = (s.screenBonus ?? 0) + s.checkins.reduce((a, c) => a + (counts(c) ? s.gymMinutes?.[c] ?? GYM_MIN_DEFAULT : 0), 0);
+/** Minutos ganhos até agora. */
+export function screenEarned(s: State) {
+  let m = (s.screenBonus ?? 0) + s.checkins.reduce((a, c) => a + (s.gymMinutes?.[c] ?? GYM_MIN_DEFAULT), 0);
   for (const h of s.history) {
-    if (!counts(dayOf(h.date))) continue;
     if (h.minutes !== undefined) m += h.minutes;
     else if (h.manual) m += 10;
     else for (const set of h.sets) m += EX[set.ex]?.detect.kind === 'hold' ? Math.floor(set.done / 10) : set.done;
@@ -153,17 +151,20 @@ export function screenEarned(s: State, before?: string) {
 export const screenBalance = (s: State) => Math.max(0, Math.floor(screenEarned(s) - s.screenSpent));
 
 /**
- * Teto do que passa de um dia para o outro (por defeito 2 h), para não juntar semanas de scroll.
- * O que se ganha hoje conta sempre: cortar logo no fim do treino fazia as reps valerem 0 minutos.
+ * Teto do saldo (por defeito 2 h): nunca há mais do que isto, venha de hoje ou de trás.
+ * Quem treina com o saldo cheio tem de ver no ecrã que está cheio, senão parece que as reps valem 0.
  */
 export const BANK_OPTIONS = [60, 120, 180, 240];
-export function capBank(s: State, now = new Date()) {
+export const bankCap = (s: State) => s.settings.maxBank || 120;
+/** Minutos que ainda cabem no saldo. */
+export const bankRoom = (s: State) => Math.max(0, bankCap(s) - screenBalance(s));
+/** Corta o que passa do teto. Devolve os minutos que não couberam. */
+export function capBank(s: State) {
   // Nunca há dívida: um desconto a mais não pode comer os minutos do treino seguinte.
   s.screenSpent = Math.min(s.screenSpent, screenEarned(s));
-  const cap = s.settings.maxBank || 120;
-  const over = screenEarned(s, dayKey(now)) - s.screenSpent - cap;
-  if (over > 0) s.screenSpent += over;
-  return over > 0;
+  const over = Math.max(0, screenEarned(s) - s.screenSpent - bankCap(s));
+  s.screenSpent += over;
+  return over;
 }
 
 /**

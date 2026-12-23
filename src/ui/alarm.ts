@@ -105,13 +105,14 @@ export async function alarmScreen() {
     await silence();
     let min = 0;
     try {
-      min = finishSession(state, 'snack', items, [log()], 0, count).minutes;
+      const r = finishSession(state, 'snack', items, [log()], 0, count);
+      min = r.minutes - r.lost;
       save();
       clearDraft();
     } catch (e) {
       report('flexões do alarme', e);
     }
-    toast(`Bom dia! +${min} min pelas flexões`, 4000);
+    toast(min ? `Bom dia! +${min} min pelas flexões` : 'Bom dia! O saldo de reels já está cheio', 4000);
     goHome();
   }
 
