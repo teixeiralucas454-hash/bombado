@@ -22,7 +22,7 @@ export function summaryScreen(s: Summary) {
     <p class="muted">${WORKOUTS[s.kind].short} · ${s.reps} reps verificadas${s.streak > 1 ? ` · ${s.streak} dias seguidos` : ''}</p>
     ${s.quality !== null ? `<section class="grade-card g${gradeOf(s.quality)}"><b>${gradeOf(s.quality)}</b><div><small>Nota de técnica</small><span>${Math.round(s.quality * 100)}% de qualidade média</span></div></section>` : ''}
     <section class="mins-card"><div><b>+${s.minutes - s.lost}</b><span>min de reels</span></div><small>Saldo: ${s.balance} min</small></section>
-    ${s.lost ? `<p class="small muted bankfull">Ganhaste ${s.minutes} min, mas o saldo está cheio. O máximo muda-se em Perfil, Minutos.</p>` : ''}
+    ${s.lost ? `<p class="small muted bankfull">Ganhaste ${s.minutes} min, mas o saldo está cheio. O máximo muda-se em Reels, Quanto vale.</p>` : ''}
     <section class="card xpcard">
       <div class="big-xp">+<b id="xpGain">0</b> XP</div>
       <ul class="list">

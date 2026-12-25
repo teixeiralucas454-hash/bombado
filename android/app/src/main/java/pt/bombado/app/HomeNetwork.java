@@ -141,7 +141,9 @@ final class HomeNetwork {
     /** Depois da hora de deitar e antes de acordar (a janela pode passar da meia-noite). */
     static boolean bedtime(SharedPreferences sp) {
         int bed = sp.getInt(BlockerPrefs.BED, -1);
-        if (bed < 0 || today().compareTo(sp.getString(BlockerPrefs.VACATION, "")) <= 0) return false; // de férias não há hora de deitar
+        String t = today();
+        boolean trip = t.compareTo(sp.getString(BlockerPrefs.VACATION, "")) <= 0 && t.compareTo(sp.getString(BlockerPrefs.VACATION_FROM, "")) >= 0;
+        if (bed < 0 || trip) return false; // de férias não há hora de deitar
         int wake = sp.getInt(BlockerPrefs.WAKE, 7 * 60);
         int m = minuteOfDay();
         return bed > wake ? (m >= bed || m < wake) : (m >= bed && m < wake);

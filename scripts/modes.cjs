@@ -242,7 +242,7 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   await page.context().close();
 
   // Página do despertador e sonecas.
-  page = await open('#/profile/alarm');
+  page = await open('#/sleep/alarm');
   await page.click('[data-new]');
   await page.click('.modal [data-day="1"]'); // novo vem com dias úteis: tira a segunda
   await page.click('.modal [data-step="1"]');
@@ -257,7 +257,7 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   const al = JSON.parse(cfg.alarms).find((x) => x.minutes === 405);
   ok(al && al.days === '2,3,4,5' && al.reps === 4 && al.on && cfg.sound === 'sino' && cfg.check === true, `definições do alarme: ${JSON.stringify(cfg)}`);
   await page.screenshot({ path: `${out}/a4-definicoes.png`, fullPage: true });
-  await page.goto(url + '#/profile/sleep');
+  await page.goto(url + '#/sleep');
   await page.click('[data-action=nap]');
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${out}/s1-soneca.png` });
@@ -273,32 +273,33 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   await page.context().close();
 
   // 1.6: comida, fita, férias com duração à escolha, treino opcional e esforço.
-  page = await open('#/pt');
-  await page.click('[data-action=foodList]');
+  page = await open('#/food');
+  await page.click('[data-action=list]');
   await page.fill('#fq', 'bacalhau');
   await page.click('[data-n="2"]');
   await page.click('[data-f=bacalhau]');
   await page.screenshot({ path: `${out}/c1-comida.png` });
   await page.click('.modal .btn[data-close]');
   ok((await page.textContent('.protein .big')).trim() === '68 g', `comida: 2 postas de bacalhau = ${await page.textContent('.protein .big')}`);
-  await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.open = true; });
-  for (const [k, v] of [['shoulders', 118], ['chest', 100], ['arm', 33], ['waist', 86], ['thigh', 57]]) await page.fill(`#meas [name=${k}]`, String(v));
-  await page.click('#meas button');
+  await page.goto(url + '#/body/tape');
+  await page.click('[data-action=measure]');
+  for (const [k, v] of [['shoulders', 118], ['chest', 100], ['arm', 33], ['waist', 86], ['thigh', 57]]) await page.fill(`.edit [name=${k}]`, String(v));
+  await page.click('.edit .btn.primary');
   await page.waitForTimeout(300);
   ok(await page.evaluate(() => { const m = JSON.parse(localStorage.getItem('bombado.v1')).measures.at(-1); return m.shoulders === 118 && m.thigh === 57; }), 'medidas com ombros e coxa guardadas');
   await page.screenshot({ path: `${out}/c2-corpo.png`, fullPage: true });
-  await page.goto(url + '#/profile/training');
-  await page.click('[data-action=away][data-why=ferias]');
-  await page.fill('#awayN', '9');
+  await page.goto(url + '#/train/pause');
+  const span = await page.evaluate(() => [0, 8].map((n) => { const d = new Date(); d.setDate(d.getDate() + n); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }));
+  for (const k of span) { if (!(await page.$(`[data-k="${k}"]`))) await page.click('[data-month="1"]'); await page.click(`[data-k="${k}"]`); }
   await page.screenshot({ path: `${out}/f1-ferias.png` });
-  await page.click('#awayOk');
+  await page.click('[data-action=save]');
   await page.waitForTimeout(400);
-  ok(await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('bombado.v1')).away; return a.why === 'ferias' && Math.round((Date.parse(a.until) - Date.now()) / 864e5) >= 7; }), 'férias de 9 dias');
+  ok(await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('bombado.v1')).away; return a.why === 'ferias' && Math.round((Date.parse(a.until) - Date.parse(a.from)) / 864e5) === 8; }), 'férias com datas do calendário');
   await page.goto(url + '#/');
   await page.reload();
   await page.waitForSelector('.hero');
   await page.waitForTimeout(2500);
-  ok(await page.evaluate(() => window.__calls.some((c) => c[1] && c[1].vacation)), 'férias chegam ao Android (sem bloqueio à noite)');
+  ok(await page.evaluate(() => window.__calls.some((c) => c[1] && c[1].vacation && c[1].vacationFrom)), 'férias chegam ao Android (sem bloqueio à noite)');
   await page.screenshot({ path: `${out}/f2-hoje.png`, fullPage: true });
   await page.click('.hero [data-action=go]');
   await page.waitForSelector('.warmup', { timeout: 5000 });

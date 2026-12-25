@@ -1,4 +1,5 @@
 // Tipos partilhados por toda a app.
+import type { BodyReview } from './ai/gemini';
 
 /** Articulação sem lado; o motor escolhe esquerda/direita conforme a visibilidade. */
 export type Joint = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle';
@@ -256,6 +257,8 @@ export interface PhysiqueLog {
   hipTilt: number;
   focus: string[];
   photoId: string;
+  /** Avaliação da IA (só o texto e as notas; a foto fica no telemóvel). */
+  ai?: BodyReview;
 }
 
 export interface State {
@@ -310,11 +313,13 @@ export interface State {
   /** Dores registadas antes do treino (só valem nesse dia). */
   pain: { date: string; areas: PainArea[] }[];
   /** Proteína sem pesar: lanches marcados e quanto comeste das refeições (0 pouco, 1 normal, 2 muito). */
-  food: Record<string, { snacks: string[]; meals: (0 | 1 | 2 | null)[]; items?: { id: string; n: number }[] }>;
+  food: Record<string, { snacks: string[]; meals: (0 | 1 | 2 | null)[]; items?: { id: string; n: number }[]; /** Fora da lista: escritos à mão ou vistos numa foto. */ custom?: { name: string; g: number; kcal: number }[] }>;
   /** Medidas de 2 em 2 semanas (cm). */
   measures: { date: string; arm?: number; chest?: number; waist?: number; thigh?: number; shoulders?: number }[];
-  /** Férias ou doente: até esta data (YYYY-MM-DD) não há treino marcado nem streak perdida. */
-  away: { until: string; why: 'ferias' | 'doente' } | null;
+  /** Férias ou doente: entre estas datas (YYYY-MM-DD) não há treino marcado nem streak perdida. */
+  away: { from?: string; until: string; why: 'ferias' | 'doente' } | null;
+  /** Registos apagados ("w:2026-12-24" → quando), para a nuvem não os trazer de volta. */
+  deleted?: Record<string, number>;
 }
 
 export type PainArea = 'ombros' | 'pulsos' | 'costas' | 'joelhos';

@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1100, height: 900 }, ignoreHTTPSErrors: true });
   await p.addInitScript(() => localStorage.getItem('bombado.v1') || localStorage.setItem('bombado.v1', JSON.stringify({ v: 1, profile: { name: 'L', maxPush: 12, maxPull: 2, days: [6, 0], gymDays: [] }, settings: {}, history: [] })));
-  await p.goto(url + '#/train');
+  await p.goto(url + '#/train/exercises');
   await p.waitForSelector('details.ex');
   await p.evaluate(() => {
     const cells = [...document.querySelectorAll('details.ex')].map((d) => {

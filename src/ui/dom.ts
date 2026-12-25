@@ -48,11 +48,24 @@ export function bind(root: HTMLElement, actions: Record<string, (el: HTMLElement
   };
 }
 
+/** Os avisos empilham-se por cima da barra de baixo, ou no topo onde não há barra. */
+export function toasts() {
+  let box = document.getElementById('toasts');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'toasts';
+    box.setAttribute('role', 'status');
+    document.body.append(box);
+  }
+  return box;
+}
 export function toast(html: string, ms = 2600) {
   const t = document.createElement('div');
   t.className = 'toast';
   t.innerHTML = html;
-  document.body.append(t);
+  const box = toasts();
+  while (box.children.length > 1) box.firstElementChild!.remove(); // no máximo dois à vista
+  box.append(t);
   requestAnimationFrame(() => t.classList.add('show'));
   setTimeout(() => {
     t.classList.remove('show');

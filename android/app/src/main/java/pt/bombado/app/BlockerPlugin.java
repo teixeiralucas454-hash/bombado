@@ -111,6 +111,7 @@ public class BlockerPlugin extends Plugin {
         if (call.getData().has("wake")) e.putInt(BlockerPrefs.WAKE, call.getInt("wake", 7 * 60));
         if (call.getData().has("extra")) e.putString(BlockerPrefs.EXTRA, call.getString("extra"));
         if (call.getData().has("vacation")) e.putString(BlockerPrefs.VACATION, call.getString("vacation", ""));
+        if (call.getData().has("vacationFrom")) e.putString(BlockerPrefs.VACATION_FROM, call.getString("vacationFrom", ""));
         if (call.getData().has("strict")) e.putBoolean(BlockerPrefs.STRICT, Boolean.TRUE.equals(call.getBoolean("strict")));
         e.apply();
         status(call);

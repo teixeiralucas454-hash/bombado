@@ -8,7 +8,14 @@ import { save, state } from './store';
 import type { WorkoutKind } from './types';
 import { app, goHome, report, toast } from './ui/dom';
 import { recoverDraft } from './game/draft';
-import { exercisesScreen, home, loginScreen, onboarding, progressScreen, settingsScreen, workoutPreview } from './ui/screens';
+import { foodScreen } from './ui/food';
+import { home } from './ui/home';
+import { progressScreen } from './ui/progress';
+import { reelsScreen } from './ui/reels';
+import { settingsScreen } from './ui/settings';
+import { sleepScreen } from './ui/sleep';
+import { loginScreen, onboarding } from './ui/start';
+import { resetTrip, trainScreen, workoutPreview } from './ui/train';
 import { initUpdates } from './ui/pwa';
 import { cloudEnabled, hasSession } from './cloud/config';
 import { summaryScreen } from './ui/summary';
@@ -46,7 +53,12 @@ function route() {
   }
 }
 
+/** Endereços de antes da 2.0 (widget, avisos e atalhos já criados). */
+const OLD: Record<string, string> = { pt: 'body', exercises: 'train/exercises', profile: 'settings', 'profile/sleep': 'sleep', 'profile/alarm': 'sleep/alarm', 'profile/block': 'reels/block', 'profile/minutes': 'reels/rules', 'profile/training': 'train', 'profile/data': 'settings/data' };
+
 function draw(): unknown {
+  const old = OLD[location.hash.slice(2)];
+  if (old) return void location.replace(`#/${old}`);
   const [, page = '', arg, extra] = location.hash.split('/');
   if (!state.profile && page !== 'start' && page !== 'login') return void (location.hash = '#/start');
   window.scrollTo(0, 0);
@@ -69,19 +81,24 @@ function draw(): unknown {
       return onboarding();
     case 'login':
       return loginScreen();
-    case 'progress':
-      return progressScreen();
-    case 'pt':
-      return void import('./ui/pt').then(({ ptScreen }) => ptScreen());
     case 'train':
-    case 'exercises':
-      return exercisesScreen();
-    case 'profile':
+      if (arg !== 'pause') resetTrip();
+      return trainScreen(arg);
+    case 'food':
+      return foodScreen(arg);
+    case 'body':
+      return import('./ui/body').then(({ bodyScreen }) => bodyScreen(arg));
+    case 'progress':
+      return progressScreen(arg);
+    case 'reels':
+      return reelsScreen(arg);
+    case 'sleep':
+      return sleepScreen(arg);
     case 'settings':
       return settingsScreen(arg);
     case 'workout': {
       const kind = KINDS.includes(arg as WorkoutKind) ? (arg as WorkoutKind) : 'push';
-      return workoutPreview(kind, () => (location.hash = `#/session/${kind}`));
+      return workoutPreview(kind);
     }
     case 'session': {
       const free = arg === 'free' && extra ? decodeURIComponent(extra) : undefined;
@@ -141,10 +158,8 @@ if (isNative())
       if (quit) return void quit.click();
       const h = location.hash;
       if (!h || h === '#/' || h === '#') return void App.minimizeApp();
-      const [, page = '', arg] = h.split('/');
-      if ((page === 'profile' || page === 'settings') && arg) location.hash = '#/profile';
-      else if (page === 'summary' || page === 'unlock') location.replace('#/');
-      else if (history.length > 1) history.back();
-      else location.hash = '#/';
+      // Um nível acima, sempre o mesmo caminho: página, área, Hoje, sair.
+      const up = document.querySelector<HTMLAnchorElement>('a[data-back]');
+      location.replace(up?.getAttribute('href') ?? '#/');
     }),
   );

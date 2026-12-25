@@ -10,18 +10,16 @@ export function sleepHours(s: State, k: string) {
   return night ? night.h + napMin(s, k) / 60 : null;
 }
 
-export function addNap(s: State, min: number, now = new Date()) {
+export function addNap(s: State, min: number, k = dayKey(new Date())) {
   const m = Math.round(min);
   if (!Number.isFinite(m) || m < 1 || m > 300) return false;
-  const k = dayKey(now);
   s.naps = { ...(s.naps ?? {}), [k]: [...(s.naps?.[k] ?? []), m] };
   for (const old of Object.keys(s.naps).sort().slice(0, -90)) delete s.naps[old];
   return true;
 }
 
 /** Tirar um engano deixa a lista do dia (mesmo vazia), para a cópia na nuvem não a trazer de volta. */
-export function removeNap(s: State, i: number, now = new Date()) {
-  const k = dayKey(now);
+export function removeNap(s: State, i: number, k = dayKey(new Date())) {
   s.naps = { ...(s.naps ?? {}), [k]: (s.naps?.[k] ?? []).filter((_, j) => j !== i) };
 }
 

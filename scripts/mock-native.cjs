@@ -49,7 +49,7 @@ const out = process.argv[3];
       bossClaimed: [], screenSpent: 0, ledger: 1, screenUntil: null, updatedAt: null, sleep: [], pain: [], food: {}, measures: [], away: null }));
   });
   const url = process.argv[2];
-  for (const [h, n] of [['#/', 'm1-home'], ['#/profile', 'm2-profile'], ['#/pt', 'm3-pt'], ['#/profile/block', 'm4-block'], ['#/profile/sleep', 'm5-sleep']]) {
+  for (const [h, n] of [['#/', 'm1-home'], ['#/settings', 'm2-settings'], ['#/body', 'm3-body'], ['#/reels/block', 'm4-block'], ['#/sleep/bed', 'm5-bed']]) {
     await page.goto(url + h);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: `${out}/${n}.png`, fullPage: true });
@@ -58,10 +58,10 @@ const out = process.argv[3];
   console.log('screenSpent', s.screenSpent.toFixed(2), 'calls', JSON.stringify(await page.evaluate(() => window.__calls.map((c) => c[0] + ':' + JSON.stringify(c[1]).slice(0, 80)))));
   // Os 2,5 min vistos descontam-se uma vez só, por muito que se mexa na app.
   if (Math.abs(s.screenSpent - 2.5) > 0.01) console.log('FALHA desconto repetido', s.screenSpent);
-  await page.goto(url + '#/profile/block'); await page.waitForSelector('[data-test="30"]'); await page.click('[data-test="30"]');
+  await page.goto(url + '#/reels/block'); await page.waitForSelector('[data-test="30"]'); await page.click('[data-test="30"]');
   await page.waitForSelector('[data-test="0"]', { timeout: 3000 }).catch(() => console.log('FALHA desbloqueio de teste'));
   // botão Wi-Fi
-  await page.goto(url + '#/profile/block'); await page.waitForTimeout(1200);
+  await page.goto(url + '#/reels/block'); await page.waitForTimeout(1200);
   await page.reload(); await page.waitForSelector('[data-b=wifi]', { timeout: 8000 }).catch(() => console.log('no wifi btn')); const wifi = await page.$('[data-b=wifi]');
   if (wifi) { await wifi.scrollIntoViewIfNeeded(); await wifi.click(); await page.waitForTimeout(1200); console.log('toast:', await page.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' / '))); }
   // Três redes de casa: junta-as uma a uma, a quarta já não tem botão, e tirar uma volta a dar lugar.
@@ -77,7 +77,7 @@ const out = process.argv[3];
   const two = await nets();
   if (two[0] !== 2 || !two[1]) console.log('FALHA tirar rede', JSON.stringify(two));
   // Emergência de 5 min: uma vez por dia, fora da fase de testes.
-  await page.click('[data-b=emergency]'); await page.waitForTimeout(350);
+  await page.evaluate(() => { Object.assign(window.__blk, { testPhase: false }); }); await page.goto(url + '#/'); await page.waitForSelector('.home'); await page.goto(url + '#/reels/block'); await page.waitForSelector('[data-b=emergency]').catch(() => console.log('FALHA sem emergência diária')); await page.click('[data-b=emergency]'); await page.waitForTimeout(350);
   if (await page.$('[data-b=emergency]')) console.log('FALHA a emergência repete-se');
   // Acessos em falta: aparecem no topo do Hoje e somem quando se resolvem.
   await page.goto(url + '#/'); await page.waitForSelector('.home'); await page.evaluate(() => { Object.assign(window.__blk, { service: false }); document.dispatchEvent(new Event('visibilitychange')); });
@@ -87,7 +87,7 @@ const out = process.argv[3];
   await page.evaluate(() => { Object.assign(window.__blk, { service: true, battery: true }); document.dispatchEvent(new Event('visibilitychange')); }); await page.waitForTimeout(500);
   if (await page.$('.health')) console.log('FALHA o aviso não desaparece', await page.textContent('.health'));
   await page.evaluate(() => { Object.assign(window.__blk, { battery: false }); });
-  await page.goto(url + '#/profile/block'); await page.waitForSelector('[data-away="6"]');
+  await page.goto(url + '#/reels/block'); await page.waitForSelector('[data-away="6"]');
   // Dias fora de casa: tocar no sábado liga-o.
   const sat = await page.$('[data-away="6"]');
   if (sat) { await sat.click(); await page.waitForTimeout(400); console.log('awayDays', await page.evaluate(() => JSON.stringify(window.__calls.filter((c) => c[1] && c[1].awayDays).map((c) => c[1].awayDays)))); }

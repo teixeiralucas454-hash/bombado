@@ -8,6 +8,7 @@ import { addHome, homeList, MAX_HOMES, removeHome } from '../game/homes';
 import { blocker, syncUnlock, type BlockerConfig, type BlockerStatus } from '../native/blocker';
 import { save, state } from '../store';
 import { clock, lockLine, lockState, watchLocks } from './lock';
+import { sure } from './shell';
 import { app, esc, goHome, report, toast, within } from './dom';
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
@@ -139,7 +140,7 @@ function homesBox(s: BlockerStatus) {
     ${l.length < MAX_HOMES ? `<button class="btn secondary" data-b="wifi">Adicionar o Wi-Fi atual (${l.length} de ${MAX_HOMES})</button>` : `<p class="small muted">Tens as ${MAX_HOMES} redes. Para trocar, tira uma primeiro.</p>`}`;
 }
 
-/** Cartão das Definições para ligar e afinar o bloqueio. */
+/** Página para ligar e afinar o bloqueio. */
 export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'block') {
   const b = await blocker();
   let last: BlockerStatus | null = null;
@@ -194,9 +195,9 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
             ${EXTRA_APPS.map(([p, n]) => `<label class="toggle"><input type="checkbox" data-app="${p}" ${s.extra.split(',').includes(p) ? 'checked' : ''}> ${n}</label>`).join('')}
           </details></div></div>
       </div>
-      <div class="testbox"><b>Emergência de 5 min</b>
+      ${s.testPhase ? '' : `<div class="testbox"><b>Emergência de 5 min</b>
         <p class="small muted">${s.emergUntil > Date.now() ? `Tudo aberto até às ${hhmm(s.emergUntil)}.` : s.emergUsedToday ? 'Já a usaste hoje. Volta amanhã.' : s.strict ? 'Faltaste ao treino de ontem: hoje não há.' : 'Uma vez por dia, sem gastar minutos. Não há à noite nem no dia a seguir a faltares a um treino.'}</p>
-        ${s.emergencyLeft && s.emergUntil < Date.now() ? '<button class="btn secondary" data-b="emergency">Abrir 5 min</button>' : ''}</div>
+        ${s.emergencyLeft && s.emergUntil < Date.now() ? '<button class="btn secondary" data-b="emergency">Abrir 5 min</button>' : ''}</div>`}
       <button class="btn ${s.enabled ? 'danger' : 'primary'}" data-b="toggle" ${ready ? '' : 'disabled'}>${s.enabled ? 'Desligar bloqueio' : 'Ligar bloqueio'}</button>
       <details class="diag"><summary>Diagnóstico</summary>
         <ul class="small">
@@ -252,7 +253,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
     if (act === 'info') return b.openAppSettings();
     if (act === 'toggle') {
       const s = await b.status();
-      if (s.enabled && !confirm('Desligar o bloqueio? Os reels voltam a ser grátis. O teu eu de amanhã agradece se treinares antes.')) return;
+      if (s.enabled && !(await sure('Desligar o bloqueio?', 'Os reels voltam a ser grátis. O teu eu de amanhã agradece se treinares antes.', 'Desligar'))) return;
       await set({ enabled: !s.enabled });
       if (!s.enabled) toast('Bloqueio ligado');
       return;

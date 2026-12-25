@@ -2,9 +2,17 @@
 
 App pessoal do Lucas para ganhar músculo a treinar em casa: a câmara conta as reps, as reps dão minutos de TikTok e Reels, e o Android bloqueia essas apps quando o saldo acaba. TypeScript sem framework (Vite) + Capacitor para o APK. Só ele a usa, num Android; a versão web é a mesma app sem bloqueio nem despertador.
 
-Textos em português de Portugal, curtos e sem travessões. Sem APIs pagas. As fotos do físico nunca saem do telemóvel.
+Textos em português de Portugal, curtos e sem travessões. Sem APIs pagas. As fotos do físico ficam no telemóvel; só saem quando o Lucas as manda avaliar pela IA, depois do aviso.
+
+## Onde está cada coisa
+
+Cinco áreas (Treino, Comida, Hoje, Corpo, Progresso), mais Reels, Sono e Definições a partir do Hoje. Cada função vive num só sítio; os outros ecrãs só apontam para lá. Uma área por ficheiro em `src/ui/`, e as peças comuns (cabeçalho, folha de edição, anular, calendário) em `shell.ts`. Tudo o que se regista tem de se poder corrigir, apagar e anular.
 
 ## O que não se vê no código
+
+- **Apagar registos:** passa por `src/game/records.ts`, que deixa uma marca em `state.deleted`. Sem ela, a cópia na nuvem traz o registo de volta.
+- **IA (Gemini):** a chave é do Lucas e vive só em `localStorage['bombado.gemini']`: nunca no estado, na nuvem, nas cópias, nos registos de erros ou no repo. A foto do corpo pede confirmação a cada envio. Sem chave, tudo tem alternativa. Os nomes dos modelos estão em `src/ai/gemini.ts` e a Google muda-os.
+- **Férias:** `state.away` tem `from` e `until`, e pode começar no futuro: usar `awayNow()`. O Android recebe as duas datas.
 
 - **WebView do Android:** não tem `speechSynthesis` nem outras APIs do Chrome. Um erro ao fechar a sessão já prendeu a app duas versões seguidas. Os scripts de teste apagam essa API de propósito.
 - **Plugins do Capacitor:** nunca resolver uma Promise com um plugin (o Proxy responde a `then` e ela fica pendurada). Usar `plainPlugin()`, em `src/native/plugin.ts`, e `within()` à volta do que possa não responder.
@@ -23,6 +31,6 @@ Textos em português de Portugal, curtos e sem travessões. Sem APIs pagas. As f
 
 ## Verificar
 
-`npm test`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
+`npm test`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
 
 APK: `npm run android` com o JDK 21 em `JAVA_HOME`. A versão muda em `package.json`, `package-lock.json` e `android/app/build.gradle`.

@@ -3,6 +3,7 @@ import { EX } from '../data/exercises';
 import { dayKey, dayOf, progress, type PlannedItem, type Unlock } from '../data/plan';
 import type { Quest, SetLog, State, WorkoutKind } from '../types';
 import { capBank, screenBalance, screenEarned, sessionMinutes } from './extras';
+import { buryGym, burySession, reviveGym, reviveSession } from './records';
 import { updateQuests } from './quests';
 import { BONUS, checkAchievements, levelInfo, rollChest, streak, type Chest } from './rewards';
 
@@ -107,6 +108,7 @@ export function gymCheckIn(s: State, now = new Date()) {
   if (s.checkins.includes(k)) return null;
   const before = levelInfo(s.xp).level;
   s.checkins.push(k);
+  reviveGym(s, k);
   s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: s.gymMinutes?.[k] ?? s.settings.gymMin ?? 30 };
   s.xp += BONUS.gym;
   const quests = updateQuests(s, { active: true }, now);
@@ -135,6 +137,7 @@ export function logDay(s: State, date: Date, what: DayLog, now = new Date()) {
   let xp: number;
   if (what === 'gym') {
     s.checkins.push(k);
+    reviveGym(s, k);
     s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: s.gymMinutes?.[k] ?? s.settings.gymMin ?? 30 };
     xp = BONUS.gym;
   } else {
@@ -143,6 +146,7 @@ export function logDay(s: State, date: Date, what: DayLog, now = new Date()) {
     // Mantém o histórico por ordem cronológica: a rotação de treinos usa o último.
     const i = s.history.findIndex((h) => h.date > iso);
     s.history.splice(i < 0 ? s.history.length : i, 0, log);
+    reviveSession(s, log);
     xp = MANUAL_XP;
   }
   s.xp += xp;
@@ -162,6 +166,7 @@ export function unlogDay(s: State, k: string, what: 'gym' | 'manual') {
     const i = s.checkins.indexOf(k);
     if (i < 0) return false;
     s.checkins.splice(i, 1);
+    buryGym(s, k);
     // Minutos deste ginásio que já foram gastos não voltam se o registares outra vez.
     const debt = Math.max(0, s.screenSpent - screenEarned(s));
     if (debt) s.gymMinutes = { ...(s.gymMinutes ?? {}), [k]: Math.max(0, (s.gymMinutes?.[k] ?? 30) - debt) };
@@ -170,7 +175,7 @@ export function unlogDay(s: State, k: string, what: 'gym' | 'manual') {
   } else {
     const i = s.history.findIndex((h) => h.manual && dayOf(h.date) === k);
     if (i < 0) return false;
-    s.history.splice(i, 1);
+    burySession(s, s.history.splice(i, 1)[0]!);
     s.xp = Math.max(0, s.xp - MANUAL_XP);
   }
   return true;

@@ -148,7 +148,7 @@ export async function alarmScreen() {
       close();
       clearDraft();
       toast('O alarme funciona');
-      location.replace('#/profile/alarm');
+      location.replace('#/sleep/alarm');
     },
     snooze: async () => {
       const r = await within(a.snooze(), 3000).catch(() => undefined);

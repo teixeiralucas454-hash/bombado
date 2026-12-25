@@ -76,7 +76,7 @@ const { chromium, devices } = require('playwright');
   await page.waitForTimeout(500);
 
   // 4. Treino livre a partir da lista de exercícios.
-  await page.goto(url + '#/train');
+  await page.goto(url + '#/train/exercises');
   await page.waitForSelector('.ex-go');
   await page.click('.ex-go >> nth=2');
   await page.waitForSelector('.panel.open [data-action=ready]', { timeout: 60000 });

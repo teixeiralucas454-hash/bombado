@@ -123,13 +123,13 @@ describe('sonecas', () => {
     const s = fresh();
     s.sleep.push({ date: dayKey(now), h: 5, feel: 1 });
     expect(coach(s, now).notes.join()).toMatch(/Dormiste pouco/);
-    addNap(s, 90, now);
+    addNap(s, 90, dayKey(now));
     expect(sleepHours(s, dayKey(now))).toBe(6.5);
     expect(fmtHours(6.5)).toBe('6 h 30');
     expect(coach(s, now).notes.join()).not.toMatch(/Dormiste pouco/);
-    removeNap(s, 0, now);
+    removeNap(s, 0, dayKey(now));
     expect(sleepHours(s, dayKey(now))).toBe(5);
-    expect(addNap(s, 0, now)).toBe(false);
+    expect(addNap(s, 0, dayKey(now))).toBe(false);
   });
   it('abatem na dívida de sono da semana', async () => {
     const { addNap } = await import('../game/sleep');
@@ -137,7 +137,7 @@ describe('sonecas', () => {
     const s = fresh();
     for (let i = 1; i <= 6; i++) s.sleep.push({ date: dayKey(new Date(2027, 2, 6 - i)), h: 6.5, feel: 1 });
     expect(coach(s, now).notes.join()).toMatch(/Dívida de sono/);
-    for (let i = 1; i <= 6; i++) addNap(s, 60, new Date(2027, 2, 6 - i, 15));
+    for (let i = 1; i <= 6; i++) addNap(s, 60, dayKey(new Date(2027, 2, 6 - i, 15)));
     expect(coach(s, now).notes.join()).not.toMatch(/Dívida de sono/);
   });
 });

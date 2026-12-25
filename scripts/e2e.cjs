@@ -35,7 +35,7 @@ const { chromium, devices } = require('playwright');
   await shot('02-home');
 
   if (await page.$('[data-action=swap]')) await page.click('[data-action=swap]'); // dia de ginásio: treinar em casa
-  await page.click('.hero [data-action=start]');
+  await page.click('.hero a[href^="#/workout"]');
   await page.waitForSelector('.sticky [data-action=go]');
   await shot('03-preview');
   await page.click('.sticky [data-action=go]');
@@ -57,7 +57,7 @@ const { chromium, devices } = require('playwright');
   await shot('07-summary');
 
   // Corpo: foto sem pessoa abre a marcação com linhas por defeito; arrasta uma ponta e guarda.
-  await page.goto(url + '#/pt');
+  await page.goto(url + '#/body/photos');
   await page.waitForSelector('input[data-part=upper]', { state: 'attached' });
   await page.setInputFiles('input[data-part=upper]', require('path').join(__dirname, '../public/icon-512.png'));
   await page.waitForSelector('.marker circle', { timeout: 60000 });
@@ -70,7 +70,7 @@ const { chromium, devices } = require('playwright');
   await shot('11a-marker');
   console.log('leitura', await page.textContent('#mkRead'));
   await page.click('[data-mk=ok]');
-  await page.waitForSelector('#result .mrow', { timeout: 20000 });
+  await page.waitForSelector('#result .saved', { timeout: 20000 });
   await page.waitForTimeout(500);
   console.log('photo logs', await page.evaluate(() => JSON.parse(localStorage.getItem('bombado.v1')).physique.length));
   await shot('11-pt');
@@ -97,7 +97,7 @@ const { chromium, devices } = require('playwright');
   });
   await page.reload();
   console.log('history', await page.evaluate(() => JSON.parse(localStorage.getItem('bombado.v1')).history.length));
-  for (const [h, n] of [['#/', '02b-home-after'], ['#/progress', '08-progress'], ['#/train', '09-train'], ['#/profile', '10-profile'], ['#/pt', '11-pt'], ['#/profile/minutes', '13-minutes'], ['#/profile/training', '14-training'], ['#/profile/sleep', '15-sleep'], ['#/profile/data', '16-data'], ['#/workout/mobility', '12-mobility']]) {
+  for (const [h, n] of [['#/', '02b-home-after'], ['#/progress', '08-progress'], ['#/train', '09-train'], ['#/settings', '10-settings'], ['#/body', '11-body'], ['#/reels/rules', '13-rules'], ['#/train/plan', '14-plan'], ['#/sleep', '15-sleep'], ['#/settings/data', '16-data'], ['#/workout/mobility', '12-mobility']]) {
     await page.goto(url + h);
     await page.waitForTimeout(400);
     await shot(n);

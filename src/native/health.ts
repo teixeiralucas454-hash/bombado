@@ -39,7 +39,7 @@ export async function problems(): Promise<Problem[]> {
       if (id === 'acc') return bp.openAccessibility();
       if (id === 'battery') return bp.requestBattery();
       if (id === 'info') return bp.openAppSettings();
-      if (id === 'wifi') return b!.location ? void (location.hash = '#/profile/block') : bp.requestLocation();
+      if (id === 'wifi') return b!.location ? void (location.hash = '#/reels/block') : bp.requestLocation();
       return ap.openSettings({ what: id });
     },
   }));

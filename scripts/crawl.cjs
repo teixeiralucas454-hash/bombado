@@ -81,7 +81,7 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
     }
   };
 
-  const routes = ['#/', '#/train', '#/progress', '#/pt', '#/profile', '#/profile/sleep', '#/profile/block', '#/profile/alarm', '#/profile/minutes', '#/profile/training', '#/profile/data', '#/workout/full', '#/unlock/TikTok', '#/session/full'];
+  const routes = ['#/', '#/train', '#/train/exercises', '#/train/levels', '#/train/plan', '#/train/pause', '#/food', '#/body', '#/body/tape', '#/body/photos', '#/progress', '#/progress/history', '#/progress/awards', '#/reels', '#/reels/block', '#/reels/rules', '#/sleep', '#/sleep/alarm', '#/sleep/bed', '#/settings', '#/settings/session', '#/settings/reminders', '#/settings/ai', '#/settings/data', '#/settings/help', '#/workout/full', '#/unlock/TikTok', '#/session/full'];
   // Vários ecrãs ao mesmo tempo, para não demorar 10 minutos.
   const pool = async (list, n, job) => {
     const q = [...list];
@@ -138,7 +138,7 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
 
   // Uma sessão completa de cada exercício, com a câmara ligada e "+1 rep".
   const page0 = await fresh();
-  await page0.goto(url + '#/train');
+  await page0.goto(url + '#/train/exercises');
   await page0.waitForSelector('.ex-go');
   const ids = await page0.$$eval('.ex-go', (a) => a.map((x) => x.getAttribute('href').split('/').pop()));
   await page0.context().close();

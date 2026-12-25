@@ -2,6 +2,7 @@
 import { EX } from '../data/exercises';
 import { buildWorkout, dayKey, dayOf, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
 import { screenBalance } from '../game/extras';
+import { awayNow } from '../game/records';
 import { streak } from '../game/rewards';
 import { snapshot } from '../store';
 import type { State } from '../types';
@@ -93,10 +94,10 @@ async function run(s: State) {
   const [{ blocker }, { notifyAt, notifyDaily }] = await Promise.all([import('./blocker'), import('./device')]);
   const b = await blocker();
   await b.setWidget(widgetText(s));
-  const today0 = dayKey(new Date());
-  const vacation = s.away?.why === 'ferias' && s.away.until >= today0 ? s.away.until : '';
-  const st = await b.configure({ strict: missedYesterday(s), vacation });
-  await bedReminder(st.bed, !!vacation);
+  // As férias podem ser marcadas com antecedência: o Android recebe as duas datas e decide no próprio dia.
+  const trip = s.away?.why === 'ferias' && s.away.until >= dayKey(new Date()) ? s.away : null;
+  const st = await b.configure({ strict: missedYesterday(s), vacation: trip?.until ?? '', vacationFrom: trip?.from ?? '' });
+  await bedReminder(st.bed, awayNow(s)?.why === 'ferias');
   // Resumo às 21h com o que se fez hoje (só se houve treino).
   const m = musclesToday(s);
   const today = s.history.filter((h) => dayOf(h.date) === dayKey(new Date()));

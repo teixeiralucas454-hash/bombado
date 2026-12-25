@@ -13,7 +13,7 @@ export function barChart(values: number[], labels: string[], unit = '') {
       const y = H - 16 - h;
       const cls = i === n - 1 ? 'bar now' : 'bar';
       return `<rect class="${cls}" x="${x.toFixed(1)}" y="${y}" width="${(bw * 0.7).toFixed(1)}" height="${Math.max(h, 2)}" rx="4"/>
-        ${v ? `<text class="val" x="${(x + bw * 0.35).toFixed(1)}" y="${y - 4}">${v}</text>` : ''}
+        ${v ? `<text class="val" x="${(x + bw * 0.35).toFixed(1)}" y="${y - 4}">${String(v).replace('.', ',')}</text>` : ''}
         <text class="lab" x="${(x + bw * 0.35).toFixed(1)}" y="${H - 3}">${esc(labels[i] ?? '')}</text>`;
     })
     .join('');
@@ -33,6 +33,6 @@ export function lineChart(values: number[], unit = '') {
     <path class="area" d="${d}L${lx.toFixed(1)} ${H - p}L${p} ${H - p}Z"/>
     <path class="line" d="${d}"/>
     <circle class="dot" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4.5"/>
-    <text class="val" x="${Math.min(lx, W - 20).toFixed(1)}" y="${(ly - 9).toFixed(1)}">${values[values.length - 1]}${unit}</text>
+    <text class="val" x="${Math.min(lx, W - 20).toFixed(1)}" y="${(ly - 9).toFixed(1)}">${String(values[values.length - 1]).replace('.', ',')}${unit}</text>
   </svg>`;
 }

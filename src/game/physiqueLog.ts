@@ -10,7 +10,7 @@ export function scrubPhotos(logs: PhysiqueLog[], deleted: string[]): PhysiqueLog
       const up = !!l.photoId && gone.has(l.photoId), low = !!l.photoIdLower && gone.has(l.photoIdLower);
       if (!up && !low) return l;
       const n = { ...l };
-      if (up) Object.assign(n, { photoId: '', vtaper: null, arm: null, shoulderTilt: 0 });
+      if (up) Object.assign(n, { photoId: '', vtaper: null, arm: null, shoulderTilt: 0, ai: undefined, focus: [] });
       if (low) Object.assign(n, { photoIdLower: undefined, thigh: null, hipTilt: 0 });
       return n;
     })

@@ -12,7 +12,7 @@ export const TAPE: [Tape, string, string][] = [
 ];
 /** Proporções de um físico em V, em relação à cintura. São referências estéticas comuns, não regras de saúde. */
 export const GOLD: Record<Part, number> = { shoulders: 1.6, chest: 1.3, arm: 0.46, thigh: 0.7 };
-const SLOTS: Record<Part, { label: string; slots: string[] }> = {
+export const SLOTS: Record<Part, { label: string; slots: string[] }> = {
   shoulders: { label: 'ombros e costas', slots: ['push-vert', 'pull-main'] },
   chest: { label: 'peito', slots: ['push-main', 'db-press'] },
   arm: { label: 'braços', slots: ['dips', 'db-curl'] },
