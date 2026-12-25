@@ -7,10 +7,17 @@ const PHRASES = [
 
 export const pickPhrase = (now = new Date()) => PHRASES[now.getDate() % PHRASES.length]!;
 
-/** Quantas letras estão certas desde o início (a escrita pára de contar no primeiro erro). */
-export function matched(phrase: string, typed: string) {
-  let i = 0;
-  while (i < typed.length && typed[i] === phrase[i]) i++;
-  return i;
+// O teclado do telemóvel mete maiúsculas, espaços a dobrar e aspas à sua maneira: só contam as letras e a ordem delas.
+const simple = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** Quantas letras da frase estão certas desde o início, e se já há um erro. */
+export function check(phrase: string, typed: string) {
+  const p = simple(phrase), t = simple(typed);
+  let n = 0;
+  while (n < t.length && t[n] === p[n]) n++;
+  // Até onde vai isso na frase original, para a pintar.
+  let at = 0;
+  for (let k = 0; at < phrase.length && k < n; at++) if (simple(phrase[at]!)) k++;
+  while (n > 0 && at < phrase.length && !simple(phrase[at]!)) at++; // vírgulas e espaços vão com a palavra
+  return { at, wrong: n < t.length, done: t === p };
 }
-export const phraseDone = (phrase: string, typed: string) => typed.trimEnd() === phrase;

@@ -237,6 +237,12 @@ public class BlockerService extends AccessibilityService {
         block(sp, pkg, what, night);
     }
 
+    /** O tempo só conta (e o cronómetro só aparece) quando o bloqueio está ligado e ele está em casa. */
+    private boolean counting(SharedPreferences sp) {
+        return sp.getBoolean(BlockerPrefs.ENABLED, true)
+            && (!"home".equals(sp.getString(BlockerPrefs.WHERE, "home")) || HomeNetwork.homeNow(this, sp));
+    }
+
     /** Saldo que ainda sobra (ms), contando o que se está a ver agora. */
     private long left(SharedPreferences sp, long now) {
         long live = meterAt > 0 ? Math.min(now, lastTargetAt + GAP_MS) - meterAt : 0;
@@ -289,6 +295,12 @@ public class BlockerService extends AccessibilityService {
         String front = frontApp();
         if (front != null && front.equals(meterPkg) && meterWhat.equals(target(sp, front))) lastTargetAt = now;
         boolean left = front != null && !front.equals(meterPkg) && !front.equals("com.android.systemui");
+        // Saiu dos Reels mas continua no Instagram: pára sem esperar pelos 8 s.
+        if (front != null && front.equals(meterPkg) && now - lastTargetAt > 3500) left = true;
+        if (!HomeNetwork.bedtime(sp) && !counting(sp)) {
+            note(meterWhat + ": deixou de contar (fora de casa ou do horário)");
+            left = true;
+        }
         if (MainActivity.inFront || left || now - lastTargetAt > GAP_MS) {
             stopMeter(sp, now);
             return;

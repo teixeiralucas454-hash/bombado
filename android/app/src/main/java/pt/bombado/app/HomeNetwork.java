@@ -94,17 +94,37 @@ final class HomeNetwork {
         return info == null ? null : clean(info.getSSID());
     }
 
+    static final int NO = 0, YES = 1, UNKNOWN = 2;
+    /** Uma falha curta do Wi-Fi em casa não é sair de casa. */
+    private static final long GRACE_MS = 10 * 60_000L;
+    private static volatile long lastHomeAt;
+
     /**
-     * Em casa = ligado a um dos Wi-Fi guardados. Se o nome não puder ser lido (ou se foi escolhido
-     * "qualquer Wi-Fi"), qualquer Wi-Fi conta como casa: fora de casa costuma ser dados móveis.
+     * O que o Wi-Fi diz: em casa, fora, ou não se sabe.
+     * Com redes de casa guardadas: ligado a uma delas = casa; ligado a outra = fora; Wi-Fi ligado mas sem rede = fora
+     * (em casa o telemóvel ligava-se sozinho). Com o Wi-Fi desligado ou o nome escondido não dá para saber.
      */
+    @SuppressWarnings("deprecation")
+    static int wifiSays(Context c, String homeSsid) {
+        long now = System.currentTimeMillis();
+        boolean on = onWifi(c);
+        if (homeSsid == null || homeSsid.isEmpty() || ANY.equals(homeSsid)) return on ? YES : UNKNOWN;
+        if (on) {
+            String s = ssid(c);
+            if (s == null) return UNKNOWN;
+            for (String h : homeSsid.split("\n")) if (s.equals(h)) {
+                lastHomeAt = now;
+                return YES;
+            }
+            return NO;
+        }
+        if (now - lastHomeAt < GRACE_MS) return YES;
+        WifiManager wm = c.getApplicationContext().getSystemService(WifiManager.class);
+        return wm != null && wm.isWifiEnabled() ? NO : UNKNOWN;
+    }
+
     static boolean atHome(Context c, String homeSsid) {
-        if (!onWifi(c)) return false;
-        if (homeSsid == null || homeSsid.isEmpty() || ANY.equals(homeSsid)) return true;
-        String now = ssid(c);
-        if (now == null) return true;
-        for (String s : homeSsid.split("\n")) if (now.equals(s)) return true;
-        return false;
+        return wifiSays(c, homeSsid) == YES;
     }
 
     /** Minutos desde a meia-noite. */
@@ -121,18 +141,19 @@ final class HomeNetwork {
     /** Depois da hora de deitar e antes de acordar (a janela pode passar da meia-noite). */
     static boolean bedtime(SharedPreferences sp) {
         int bed = sp.getInt(BlockerPrefs.BED, -1);
-        if (bed < 0) return false;
+        if (bed < 0 || today().compareTo(sp.getString(BlockerPrefs.VACATION, "")) <= 0) return false; // de férias não há hora de deitar
         int wake = sp.getInt(BlockerPrefs.WAKE, 7 * 60);
         int m = minuteOfDay();
         return bed > wake ? (m >= bed || m < wake) : (m >= bed && m < wake);
     }
 
     /**
-     * "Em casa" = Wi-Fi de casa OU horário de casa (fins de semana, feriados e fora do horário de trabalho).
-     * Assim desligar o Wi-Fi não chega para escapar ao bloqueio.
+     * O Wi-Fi manda. O horário de casa (fins de semana, feriados e fora do horário de trabalho) só decide quando o
+     * Wi-Fi não diz nada, por exemplo desligado: assim desligá-lo não chega para escapar, e sair num feriado não bloqueia.
      */
     static boolean homeNow(Context c, SharedPreferences sp) {
-        if (atHome(c, sp.getString(BlockerPrefs.HOME_SSID, null))) return true;
+        int wifi = wifiSays(c, sp.getString(BlockerPrefs.HOME_SSID, null));
+        if (wifi != UNKNOWN) return wifi == YES;
         if (!sp.getBoolean(BlockerPrefs.SCHED, true)) return false;
         Calendar cal = Calendar.getInstance();
         int dow = cal.get(Calendar.DAY_OF_WEEK);

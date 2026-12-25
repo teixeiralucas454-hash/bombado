@@ -55,6 +55,11 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
     await page.waitForFunction(() => !document.querySelector('#guide')?.innerHTML && !document.querySelector('.panel.open'), null, { timeout: 20000 });
     await page.waitForTimeout(300);
   };
+  // Despertador: espera que a câmara o veja e acerte a posição de partida.
+  const inPosition = async (page) => {
+    await page.waitForFunction(() => document.querySelector('#hint')?.textContent, null, { timeout: 30000 });
+    await page.waitForTimeout(4000);
+  };
   const doReps = async (page, n) => {
     await page.evaluate((n) => window.__push(n), n);
     await page.waitForFunction((n) => Number(document.querySelector('#count').textContent) >= n, n, { timeout: n * 1700 + 8000 }).catch(() => {});
@@ -88,6 +93,15 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
     await page.click('[data-action=ready]');
     await page.waitForSelector('.warmup:not(.prep)');
     await page.click('[data-action=skipAll]');
+    // Só há flexões simuladas: nos dias que começam pela barra, salta até lá.
+    await page.waitForSelector('.panel.open h2', { timeout: 60000 });
+    for (let i = 0; i < 3 && !/Flexões/.test(await page.textContent('.panel.open')); i++) {
+      await page.click('[data-action=quit]');
+      await page.click('#skipEx');
+      await page.waitForTimeout(500);
+      await page.click('.panel.open [data-action=skipRest]', { timeout: 1500 }).catch(() => {});
+      await page.waitForTimeout(500);
+    }
     await begin(page);
     await doReps(page, 3);
     await page.click('[data-action=quit]');
@@ -154,7 +168,9 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   ok(await page.evaluate(() => location.hash === '#/alarm' && !!document.querySelector('.alarm')), 'alarme: mudar de ecrã volta ao alarme');
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${out}/a1-alarme.png` });
-  await page.waitForFunction(() => window.__calls.some((c) => c[0] === 'quiet'), null, { timeout: 15000 });
+  ok(await page.evaluate(() => !window.__calls.some((c) => c[0] === 'quiet')), 'alarme: toca alto até se carregar em começar');
+  await page.click('[data-action=begin]');
+  await inPosition(page);
   await doReps(page, 2);
   await page.screenshot({ path: `${out}/a2-flexoes.png` });
   ok(await page.evaluate(() => !window.__calls.some((c) => c[0] === 'stop')), 'alarme: 2 de 3 flexões não chegam');
@@ -167,7 +183,48 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   ok(s.n === 2 && s.reps === 3 && s.min > 0 && (await page.evaluate(() => window.__calls.some((c) => c[0] === 'stop') && !sessionStorage.getItem('mock.ring'))), `alarme: desligou à 3.ª flexão, +${s.min} min`);
   await page.context().close();
 
-  // Emergência: a frase com um erro não desliga; certa, desliga.
+  // O Android não responde ao plugin: o caminho direto cala na mesma. Se nem esse, fica um botão para insistir.
+  for (const mode of ['direto', 'preso']) {
+    page = await open('#/', true);
+    await page.waitForSelector('.alarm', { timeout: 10000 });
+    await page.evaluate((mode) => {
+      window.__bombadoAlarmMock.stop = () => new Promise(() => {});
+      window.__stuck = mode === 'preso';
+      window.BombadoAlarm = { quiet() {}, ringing: () => !!sessionStorage.getItem('mock.ring'), stop() { if (!window.__stuck) sessionStorage.removeItem('mock.ring'); } };
+    }, mode);
+    await page.click('[data-action=begin]');
+    await inPosition(page);
+    await doReps(page, 3);
+    if (mode === 'preso') {
+      await page.waitForSelector('.ring.stuck', { timeout: 15000 });
+      ok(true, 'alarme: se o som não pára, mostra um botão para insistir');
+      await page.evaluate(() => (window.__stuck = false));
+      await page.click('.ring.stuck .btn');
+    }
+    await page.waitForSelector('.home', { timeout: 12000 });
+    ok(await page.evaluate(() => !sessionStorage.getItem('mock.ring')), `alarme: plugin sem resposta (${mode}), calou`);
+    await page.context().close();
+  }
+
+  // Adiar, e abrir a frase e voltar às flexões: a câmara tem de voltar a contar.
+  page = await open('#/', true);
+  await page.click('[data-action=snooze]', { timeout: 10000 });
+  await page.waitForSelector('.home', { timeout: 8000 });
+  ok(await page.evaluate(() => window.__calls.some((c) => c[0] === 'snooze')), 'alarme: adiar 5 min');
+  await page.context().close();
+  page = await open('#/', true);
+  await page.click('[data-action=begin]', { timeout: 10000 });
+  await inPosition(page);
+  await page.click('[data-action=phrase]');
+  await page.waitForTimeout(500);
+  await page.click('.modal .btn[data-close]');
+  await page.waitForTimeout(3500);
+  await doReps(page, 3);
+  await page.waitForSelector('.home', { timeout: 12000 }).catch(() => {});
+  ok(!!(await page.$('.home')), 'alarme: desistir da frase e acabar as flexões desliga');
+  await page.context().close();
+
+  // Emergência: a frase com um erro não desliga; certa, desliga (mesmo sem acentos nem maiúsculas).
   page = await open('#/', true);
   await page.click('[data-action=phrase]', { timeout: 10000 });
   const phrase = await page.textContent('#phr');
@@ -179,23 +236,26 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   await page.fill('#phrIn', '');
   await page.evaluate((p) => { const i = document.querySelector('#phrIn'); i.value = p; i.dispatchEvent(new Event('input')); }, phrase);
   ok((await page.inputValue('#phrIn')) === '' && !!(await page.$('.alarm')), 'frase colada é recusada');
-  await page.locator('#phrIn').pressSequentially(phrase, { delay: 2 });
+  await page.locator('#phrIn').pressSequentially(phrase.normalize('NFD').replace(/[\u0300-\u036f,.]/g, '').toUpperCase(), { delay: 2 });
   await page.waitForSelector('.home', { timeout: 8000 });
   ok(await page.evaluate(() => !sessionStorage.getItem('mock.ring')), 'frase certa desliga');
   await page.context().close();
 
   // Página do despertador e sonecas.
   page = await open('#/profile/alarm');
-  await page.waitForSelector('[data-day="1"]');
-  await page.click('[data-day="1"]');
-  await page.waitForTimeout(200);
-  await page.click('[data-step="1"]');
-  await page.waitForTimeout(200);
-  await page.fill('[data-al=time]', '06:45');
-  await page.locator('.toggle:has([data-al=on])').click();
-  await page.waitForTimeout(1500);
+  await page.click('[data-new]');
+  await page.click('.modal [data-day="1"]'); // novo vem com dias úteis: tira a segunda
+  await page.click('.modal [data-step="1"]');
+  await page.fill('#alTime', '06:45');
+  await page.screenshot({ path: `${out}/a5-novo.png` });
+  await page.click('#alSave');
+  await page.waitForFunction(() => document.querySelectorAll('.alarm-row').length === 2, null, { timeout: 8000 });
+  await page.click('[data-sound=sino]');
+  await page.locator('.toggle:has([data-opt=check])').click();
+  await page.waitForTimeout(400);
   const cfg = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'alarm').map((c) => c[1]).reduce((a, b) => Object.assign(a, b), {}));
-  ok(cfg.days === '1' && cfg.reps === 4 && cfg.minutes === 405 && cfg.on === true, `definições do alarme: ${JSON.stringify(cfg)}`);
+  const al = JSON.parse(cfg.alarms).find((x) => x.minutes === 405);
+  ok(al && al.days === '2,3,4,5' && al.reps === 4 && al.on && cfg.sound === 'sino' && cfg.check === true, `definições do alarme: ${JSON.stringify(cfg)}`);
   await page.screenshot({ path: `${out}/a4-definicoes.png`, fullPage: true });
   await page.goto(url + '#/profile/sleep');
   await page.click('[data-action=nap]');
@@ -210,6 +270,48 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   await page.goto(url + '#/');
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${out}/h1-hoje.png`, fullPage: true });
+  await page.context().close();
+
+  // 1.6: comida, fita, férias com duração à escolha, treino opcional e esforço.
+  page = await open('#/pt');
+  await page.click('[data-action=foodList]');
+  await page.fill('#fq', 'bacalhau');
+  await page.click('[data-n="2"]');
+  await page.click('[data-f=bacalhau]');
+  await page.screenshot({ path: `${out}/c1-comida.png` });
+  await page.click('.modal .btn[data-close]');
+  ok((await page.textContent('.protein .big')).trim() === '68 g', `comida: 2 postas de bacalhau = ${await page.textContent('.protein .big')}`);
+  await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.open = true; });
+  for (const [k, v] of [['shoulders', 118], ['chest', 100], ['arm', 33], ['waist', 86], ['thigh', 57]]) await page.fill(`#meas [name=${k}]`, String(v));
+  await page.click('#meas button');
+  await page.waitForTimeout(300);
+  ok(await page.evaluate(() => { const m = JSON.parse(localStorage.getItem('bombado.v1')).measures.at(-1); return m.shoulders === 118 && m.thigh === 57; }), 'medidas com ombros e coxa guardadas');
+  await page.screenshot({ path: `${out}/c2-corpo.png`, fullPage: true });
+  await page.goto(url + '#/profile/training');
+  await page.click('[data-action=away][data-why=ferias]');
+  await page.fill('#awayN', '9');
+  await page.screenshot({ path: `${out}/f1-ferias.png` });
+  await page.click('#awayOk');
+  await page.waitForTimeout(400);
+  ok(await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('bombado.v1')).away; return a.why === 'ferias' && Math.round((Date.parse(a.until) - Date.now()) / 864e5) >= 7; }), 'férias de 9 dias');
+  await page.goto(url + '#/');
+  await page.reload();
+  await page.waitForSelector('.hero');
+  await page.waitForTimeout(2500);
+  ok(await page.evaluate(() => window.__calls.some((c) => c[1] && c[1].vacation)), 'férias chegam ao Android (sem bloqueio à noite)');
+  await page.screenshot({ path: `${out}/f2-hoje.png`, fullPage: true });
+  await page.click('.hero [data-action=go]');
+  await page.waitForSelector('.warmup', { timeout: 5000 });
+  ok(true, 'férias: treino opcional abre');
+  await page.context().close();
+  page = await open('#/session/push');
+  await begin(page);
+  await doReps(page, 2);
+  await page.click('#endSet');
+  await page.click('.effort [data-v="2"]', { timeout: 8000 });
+  await page.screenshot({ path: `${out}/e1-esforco.png` });
+  ok(await page.evaluate(() => document.querySelector('.effort .on')?.dataset.v === '2'), 'esforço marcado no descanso');
+  await page.context().close();
   console.log(bad ? `${bad} falhas` : 'tudo certo');
   await browser.close();
   process.exit(bad ? 1 : 0);

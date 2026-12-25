@@ -131,7 +131,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'c50', icon: '🌩️', name: 'Combo x50', desc: '50 reps válidas seguidas', xp: 250, test: (_, c) => (c.session?.bestCombo ?? 0) >= 50 },
   { id: 'pull1', icon: '🧗', name: 'Primeira elevação', desc: 'Faz uma elevação completa', xp: 150, test: (s) => bestOf(s, 'pullup', 'chinup') >= 1 },
   { id: 'pull10', icon: '🦍', name: 'Dez na barra', desc: '10 elevações numa série', xp: 400, test: (s) => bestOf(s, 'pullup', 'chinup') >= 10 },
-  { id: 'push20', icon: '💪', name: 'Vinte seguidas', desc: '20 flexões numa série', xp: 200, test: (s) => bestOf(s, 'pushup', 'diamond-pushup', 'decline-pushup') >= 20 },
+  { id: 'push20', icon: '💪', name: 'Vinte seguidas', desc: '20 flexões numa série', xp: 200, test: (s) => bestOf(s, 'pushup', 'diamond-pushup', 'archer-pushup', 'decline-pushup') >= 20 },
   { id: 'plank60', icon: '🪵', name: 'Prancha de aço', desc: 'Prancha de 60 s', xp: 150, test: (s) => (s.bests['plank'] ?? 0) >= 60 },
   { id: 'early', icon: '🌅', name: 'Madrugador', desc: 'Treina antes das 8h', xp: 75, test: (_, c) => hour(c) >= 0 && hour(c) < 8 },
   { id: 'night', icon: '🦉', name: 'Coruja', desc: 'Treina depois das 22h', xp: 75, test: (_, c) => hour(c) >= 22 },

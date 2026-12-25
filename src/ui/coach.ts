@@ -1,5 +1,7 @@
 // Cartões do treinador no ecrã Hoje: manhã (sono em 2 toques), proteína sem pesar, notas do plano e dores.
 import { coach, dayKey, dayOf } from '../data/plan';
+import { FOOD, searchFoods } from '../data/foods';
+import { targets } from '../game/body';
 import { save, state } from '../store';
 import type { PainArea } from '../types';
 import { addNap, fmtHours, removeNap, sleepHours } from '../game/sleep';
@@ -65,8 +67,9 @@ function askNap(done: () => void) {
   $('#napOk', m.el).onclick = () => put(Number($<HTMLInputElement>('#napMin', m.el).value));
 }
 
-// ---------------------------------------------------------------- proteína sem pesar
-export const SNACKS: { id: string; name: string; g: number }[] = [
+// ---------------------------------------------------------------- comida sem pesar
+/** Lanches de um toque até à 1.5: ficam para os dias já registados. */
+const SNACKS: { id: string; name: string; g: number }[] = [
   { id: 'iog', name: 'Iogurte grego / skyr', g: 15 },
   { id: 'ovos', name: '2 ovos', g: 13 },
   { id: 'atum', name: 'Lata de atum', g: 20 },
@@ -76,32 +79,82 @@ export const SNACKS: { id: string; name: string; g: number }[] = [
   { id: 'pao', name: 'Pão com fiambre de peru', g: 10 },
   { id: 'grao', name: 'Grão ou feijão', g: 9 },
 ];
-const MEAL_G = [18, 30, 42];
+const MEAL_G = [18, 30, 42], MEAL_KCAL = [400, 650, 950];
 const MEALS = ['Almoço', 'Jantar'];
 
-export const proteinGoal = () => Math.round((state.profile?.weightKg ?? 80) * 1.8 / 5) * 5;
-export function proteinToday(k = today()) {
+export const proteinGoal = () => targets(state).protein;
+/** Proteína e calorias do dia: refeições a olho, alimentos da lista e lanches de versões antigas. */
+export function eaten(k = today()) {
   const f = state.food[k];
-  if (!f) return 0;
-  return f.snacks.reduce((a, id) => a + (SNACKS.find((s) => s.id === id)?.g ?? 0), 0) + f.meals.reduce<number>((a, m) => a + (m == null ? 0 : MEAL_G[m]!), 0);
+  let g = 0, kcal = 0;
+  for (const id of f?.snacks ?? []) g += SNACKS.find((s) => s.id === id)?.g ?? 0;
+  for (const m of f?.meals ?? []) if (m != null) (g += MEAL_G[m]!), (kcal += MEAL_KCAL[m]!);
+  for (const i of f?.items ?? []) (g += (FOOD[i.id]?.g ?? 0) * i.n), (kcal += (FOOD[i.id]?.kcal ?? 0) * i.n);
+  return { g: Math.round(g), kcal: Math.round(kcal / 10) * 10 };
 }
+export const proteinToday = (k = today()) => eaten(k).g;
+const portions = (n: number) => (n === 0.5 ? 'meia' : String(n).replace('.', ','));
 
 export function proteinCard() {
   const k = today();
   const f = state.food[k] ?? { snacks: [], meals: [] };
-  const g = proteinToday(k), goal = proteinGoal();
-  const trained = state.history.some((h) => dayOf(h.date) === k);
-  const post = trained ? SNACKS.find((s) => !f.snacks.includes(s.id) && s.g >= 12) : null;
+  const { g, kcal } = eaten(k), t = targets(state), goal = t.protein;
+  const items = f.items ?? [];
+  // Os que mais usa ficam a um toque.
+  const used = new Map<string, number>();
+  for (const d of Object.values(state.food)) for (const i of d.items ?? []) used.set(i.id, (used.get(i.id) ?? 0) + 1);
+  const quick = [...new Set([...[...used].sort((a, b) => b[1] - a[1]).map(([id]) => id), 'skyr', 'ovos', 'atum', 'leite', 'frango', 'queijof'])].filter((id) => FOOD[id]).slice(0, 6);
   return `<section class="card protein">
     <div class="row-between"><b class="big">${g} g</b><span class="muted">meta ${goal} g</span></div>
     <div class="qbar"><i style="width:${Math.min(100, (g / goal) * 100)}%"></i></div>
-    <small class="muted">Refeições da avó: quanto comeste?</small>
+    ${kcal ? `<small class="muted">Cerca de ${kcal} kcal${t.kcal ? ` de ${t.kcal}` : ''}</small>` : ''}
+    ${items.map((i, n) => (FOOD[i.id] ? `<div class="food-row"><span>${FOOD[i.id]!.name}<small class="muted">${portions(i.n)} × ${FOOD[i.id]!.portion} · ${Math.round(FOOD[i.id]!.g * i.n)} g</small></span><button class="btn secondary" data-action="foodLess" data-i="${n}" aria-label="Menos ${FOOD[i.id]!.name}">−</button><button class="btn secondary" data-action="foodMore" data-i="${n}" aria-label="Mais ${FOOD[i.id]!.name}">+</button></div>` : '')).join('')}
+    <div class="chips">${quick.map((id) => `<button class="chip-btn" data-action="foodAdd" data-id="${id}">+ ${FOOD[id]!.name}</button>`).join('')}</div>
+    <button class="btn secondary" data-action="foodList">${icon('plus', 18)} Procurar alimento</button>
+    <small class="muted">Refeições da avó, se preferires a olho</small>
     ${MEALS.map((m, i) => `<div class="meal"><span>${m}</span>${['Pouco', 'Normal', 'Muito'].map((l, v) => `<button class="chip-btn ${f.meals[i] === v ? 'on' : ''}" data-action="meal" data-i="${i}" data-v="${v}">${l}</button>`).join('')}</div>`).join('')}
-    <small class="muted">Lanches (toca no que comeste)</small>
-    <div class="chips">${SNACKS.map((s) => `<button class="chip-btn ${f.snacks.includes(s.id) ? 'on' : ''}" data-action="snackFood" data-id="${s.id}">${s.name}</button>`).join('')}</div>
-    ${post ? `<p class="small">Pós-treino: <b>${post.name.toLowerCase()}</b> (+${post.g} g).</p>` : g < goal * 0.6 && new Date().getHours() >= 17 ? `<p class="small">Faltam ${goal - g} g: um iogurte grego e uma lata de atum resolvem.</p>` : ''}
-    <details class="small"><summary>Lista de compras da semana</summary><p>12 ovos · 6 iogurtes gregos ou skyr · 4 latas de atum · 2 queijos frescos · 1 kg de aveia · 6 L de leite · 1 frasco de grão. Dá ~40 g de proteína por dia além das refeições.</p></details>
+    ${g < goal * 0.6 && new Date().getHours() >= 17 ? `<p class="small">Faltam ${goal - g} g: um skyr e uma lata de atum ajudam muito.</p>` : ''}
   </section>`;
+}
+
+/** Soma (ou tira) porções de um alimento ao dia de hoje. */
+function addFood(id: string, n: number) {
+  const f = (state.food[today()] ??= { snacks: [], meals: [] });
+  const items = f.items ?? [];
+  const it = items.find((x) => x.id === id);
+  if (it) it.n = Math.round((it.n + n) * 2) / 2;
+  else if (n > 0) items.push({ id, n });
+  f.items = items.filter((x) => x.n > 0);
+  pruneFood();
+  save();
+}
+
+function foodSheet(done: () => void) {
+  let n = 1;
+  const m = modal(`<h2>O que comeste?</h2>
+    <label class="field"><input id="fq" type="search" placeholder="Procurar" aria-label="Procurar alimento" autocomplete="off"></label>
+    <div class="seg three" id="fn">${[0.5, 1, 2].map((v) => `<button class="${v === 1 ? 'on' : ''}" data-n="${v}">${v === 0.5 ? 'Meia porção' : v === 1 ? '1 porção' : '2 porções'}</button>`).join('')}</div>
+    <div class="food-list" id="fl"></div><button class="btn primary" data-close>Pronto</button>`, done);
+  const draw = () => {
+    let group = '';
+    const l = searchFoods($<HTMLInputElement>('#fq', m.el).value);
+    $('#fl', m.el).innerHTML = l.map((f) => `${f.group !== group ? `<h3>${(group = f.group)}</h3>` : ''}<button class="food-item" data-f="${f.id}"><span>${f.name}<small class="muted">${f.portion}</small></span><b>${f.g} g</b></button>`).join('') || '<p class="muted">Não tenho esse alimento. Escolhe o mais parecido, ou marca a refeição a olho.</p>';
+  };
+  $('#fq', m.el).oninput = draw;
+  m.el.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const p = t.closest<HTMLElement>('[data-n]'), f = t.closest<HTMLElement>('[data-f]');
+    if (p) {
+      n = Number(p.dataset.n);
+      for (const b of m.el.querySelectorAll('[data-n]')) b.classList.toggle('on', b === p);
+    }
+    if (f) {
+      addFood(f.dataset.f!, n);
+      f.classList.add('added');
+      toast(`${FOOD[f.dataset.f!]!.name}: +${Math.round(FOOD[f.dataset.f!]!.g * n)} g de proteína`, 1600);
+    }
+  });
+  draw();
 }
 
 // ---------------------------------------------------------------- notas do treinador e dores
@@ -144,14 +197,19 @@ export const coachActions = (rerender: () => void) => ({
     save();
     rerender();
   },
-  snackFood: (el: HTMLElement) => {
-    const f = (state.food[today()] ??= { snacks: [], meals: [] });
-    const id = el.dataset.id!;
-    f.snacks = f.snacks.includes(id) ? f.snacks.filter((x) => x !== id) : [...f.snacks, id];
-    pruneFood();
-    save();
+  foodAdd: (el: HTMLElement) => {
+    addFood(el.dataset.id!, 1);
     rerender();
   },
+  foodMore: (el: HTMLElement) => {
+    addFood(state.food[today()]!.items![Number(el.dataset.i)]!.id, 0.5);
+    rerender();
+  },
+  foodLess: (el: HTMLElement) => {
+    addFood(state.food[today()]!.items![Number(el.dataset.i)]!.id, -0.5);
+    rerender();
+  },
+  foodList: () => foodSheet(rerender),
   pain: (el: HTMLElement) => {
     const a = el.dataset.a as PainArea;
     const cur = state.pain.find((x) => x.date === today())?.areas ?? [];

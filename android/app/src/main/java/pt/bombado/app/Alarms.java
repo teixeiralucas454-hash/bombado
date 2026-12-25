@@ -5,25 +5,42 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.util.Log;
 import java.util.Calendar;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
- * Horário do despertador. Fica no armazenamento que o Android abre antes do primeiro desbloqueio,
+ * Lista de despertadores. Fica no armazenamento que o Android abre antes do primeiro desbloqueio,
  * para tocar mesmo que o telemóvel tenha reiniciado durante a noite.
  */
 final class Alarms {
-    static final String ON = "on";
-    static final String MINUTES = "minutes"; // desde a meia-noite
-    static final String DAYS = "days"; // "1,2,3" (0 = domingo); vazio = só uma vez
-    static final String REPS = "reps";
+    /** [{id, on, minutes (desde a meia-noite), days ("1,2,3", 0 = domingo; vazio = só uma vez), reps}] */
+    static final String LIST = "list";
+    static final String SOUND = "sound"; // sirene | sino | digital
+    static final String RAMP = "ramp"; // o som sobe aos poucos durante 30 s
+    static final String SNOOZES = "snoozes"; // quantas vezes se pode adiar 5 min (0 = nunca)
+    static final String CHECK = "check"; // 5 min depois pergunta se está acordado
+
+    static final String NEXT_ID = "nextId";
     static final String RINGING_SINCE = "ringingSince";
     static final String TEST = "test";
+    static final String REPS_NOW = "repsNow";
+    static final String SNOOZED = "snoozed";
 
     static final long MAX_RING_MS = 45 * 60_000L;
+    static final long SNOOZE_MS = 5 * 60_000L;
+    static final long CHECK_MS = 5 * 60_000L;
+    static final long ANSWER_MS = 3 * 60_000L;
 
     static final String ACTION_RING = "pt.bombado.app.ALARM";
     static final String ACTION_TEST = "pt.bombado.app.ALARM_TEST";
     static final String ACTION_REVIVE = "pt.bombado.app.ALARM_REVIVE";
+    static final String ACTION_SNOOZE = "pt.bombado.app.ALARM_SNOOZE";
+    static final String ACTION_CHECK = "pt.bombado.app.ALARM_CHECK";
+    static final String ACTION_ASLEEP = "pt.bombado.app.ALARM_ASLEEP";
+    static final String ACTION_AWAKE = "pt.bombado.app.ALARM_AWAKE";
 
     private Alarms() {}
 
@@ -31,11 +48,46 @@ final class Alarms {
         return c.createDeviceProtectedStorageContext().getSharedPreferences("bombado_alarm", Context.MODE_PRIVATE);
     }
 
-    /** Próxima vez que toca (ms), ou 0 se está desligado. */
-    static long next(SharedPreferences sp, long now) {
-        if (!sp.getBoolean(ON, false)) return 0;
-        int min = sp.getInt(MINUTES, 7 * 60 + 30);
-        String days = "," + sp.getString(DAYS, "") + ",";
+    static JSONArray list(SharedPreferences sp) {
+        try {
+            String s = sp.getString(LIST, null);
+            if (s != null) return new JSONArray(s);
+            // Até à 1.5 havia um só despertador, em chaves soltas.
+            JSONArray a = new JSONArray();
+            if (sp.contains("minutes") || sp.contains("on"))
+                a.put(new JSONObject().put("id", 1).put("on", sp.getBoolean("on", false)).put("minutes", sp.getInt("minutes", 450))
+                    .put("days", sp.getString("days", "")).put("reps", sp.getInt("reps", 3)));
+            return a;
+        } catch (JSONException e) {
+            Log.e("Bombado", "lista de alarmes", e);
+            return new JSONArray();
+        }
+    }
+
+    static JSONObject find(SharedPreferences sp, int id) {
+        JSONArray l = list(sp);
+        for (int i = 0; i < l.length(); i++) if (l.optJSONObject(i) != null && l.optJSONObject(i).optInt("id") == id) return l.optJSONObject(i);
+        return null;
+    }
+
+    /** Um alarme sem dias toca uma vez e desliga-se. */
+    static void usedOnce(SharedPreferences sp, int id) {
+        JSONArray l = list(sp);
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject o = l.optJSONObject(i);
+            try {
+                if (o != null && o.optInt("id") == id && o.optString("days").isEmpty()) o.put("on", false);
+            } catch (JSONException ignored) {
+            }
+        }
+        sp.edit().putString(LIST, l.toString()).commit();
+    }
+
+    /** Próxima vez que este toca (ms), ou 0. */
+    private static long nextOf(JSONObject a, long now) {
+        if (a == null || !a.optBoolean("on")) return 0;
+        int min = a.optInt("minutes", 450);
+        String days = "," + a.optString("days") + ",";
         boolean once = ",,".equals(days);
         for (int i = 0; i <= 7; i++) {
             Calendar d = Calendar.getInstance();
@@ -50,21 +102,43 @@ final class Alarms {
         return 0;
     }
 
+    /** { quando, id } do primeiro a tocar; quando = 0 se não há nenhum. */
+    static long[] next(SharedPreferences sp, long now) {
+        long[] best = { 0, 0 };
+        JSONArray l = list(sp);
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject o = l.optJSONObject(i);
+            long at = nextOf(o, now);
+            if (at > 0 && (best[0] == 0 || at < best[0])) best = new long[] { at, o.optInt("id") };
+        }
+        return best;
+    }
+
     private static PendingIntent pending(Context c, String action) {
         return PendingIntent.getBroadcast(c, action.hashCode(), new Intent(c, AlarmReceiver.class).setAction(action),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    private static void clock(Context c, long at, String action) {
+    static PendingIntent awake(Context c) {
+        return pending(c, ACTION_AWAKE);
+    }
+
+    static void clock(Context c, long at, String action) {
         PendingIntent show = PendingIntent.getActivity(c, 7, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         c.getSystemService(AlarmManager.class).setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), pending(c, action));
     }
 
-    /** Marca (ou desmarca) o próximo toque. Chama-se ao mudar o horário, depois de tocar, ao arrancar e ao mudar a hora. */
+    static void cancel(Context c, String action) {
+        c.getSystemService(AlarmManager.class).cancel(pending(c, action));
+    }
+
+    /** Marca (ou desmarca) o próximo toque. Chama-se ao mudar a lista, depois de tocar, ao arrancar e ao mudar a hora. */
     static void schedule(Context c) {
-        c.getSystemService(AlarmManager.class).cancel(pending(c, ACTION_RING));
-        long at = next(prefs(c), System.currentTimeMillis());
-        if (at > 0) clock(c, at, ACTION_RING);
+        cancel(c, ACTION_RING);
+        SharedPreferences sp = prefs(c);
+        long[] n = next(sp, System.currentTimeMillis());
+        sp.edit().putInt(NEXT_ID, (int) n[1]).commit();
+        if (n[0] > 0) clock(c, n[0], ACTION_RING);
     }
 
     static void test(Context c, long inMs) {
@@ -73,9 +147,8 @@ final class Alarms {
 
     /** Enquanto toca, há sempre um toque de reserva marcado: se o Android matar o serviço, volta. */
     static void revive(Context c, long inMs) {
-        AlarmManager am = c.getSystemService(AlarmManager.class);
-        am.cancel(pending(c, ACTION_REVIVE));
-        if (inMs > 0) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + inMs, pending(c, ACTION_REVIVE));
+        cancel(c, ACTION_REVIVE);
+        if (inMs > 0) c.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + inMs, pending(c, ACTION_REVIVE));
     }
 
     static boolean shouldRing(Context c) {

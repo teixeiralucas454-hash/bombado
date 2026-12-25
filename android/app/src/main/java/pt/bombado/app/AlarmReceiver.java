@@ -1,39 +1,85 @@
 package pt.bombado.app;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import org.json.JSONObject;
 
 /** Hora do despertador, e volta a marcá-lo depois de reiniciar, atualizar a app ou mudar a hora. */
 public class AlarmReceiver extends BroadcastReceiver {
+    private static final int ASK = 42;
+
     @Override
     public void onReceive(Context c, Intent i) {
         String a = i.getAction() == null ? "" : i.getAction();
         SharedPreferences sp = Alarms.prefs(c);
-        switch (a) {
-            case Alarms.ACTION_RING:
-            case Alarms.ACTION_TEST: {
-                boolean test = Alarms.ACTION_TEST.equals(a);
-                SharedPreferences.Editor e = sp.edit().putLong(Alarms.RINGING_SINCE, System.currentTimeMillis()).putBoolean(Alarms.TEST, test);
-                if (!test && sp.getString(Alarms.DAYS, "").isEmpty()) e.putBoolean(Alarms.ON, false); // era só uma vez
-                e.commit(); // o serviço arranca já a seguir e lê isto
-                start(c);
-                break;
-            }
-            case Alarms.ACTION_REVIVE:
-                if (Alarms.shouldRing(c)) start(c);
-                break;
-            default:
-                // Arranque, atualização ou hora mudada. Se estava a tocar quando desligaram o telemóvel, continua.
-                if (Alarms.shouldRing(c)) Alarms.revive(c, 3000);
-                break;
-        }
         try {
+            switch (a) {
+                case Alarms.ACTION_RING: {
+                    int id = sp.getInt(Alarms.NEXT_ID, 0);
+                    JSONObject o = Alarms.find(sp, id);
+                    Alarms.usedOnce(sp, id);
+                    ring(c, sp, o == null ? 3 : o.optInt("reps", 3), false, 0);
+                    break;
+                }
+                case Alarms.ACTION_TEST:
+                    ring(c, sp, 3, true, 0);
+                    break;
+                case Alarms.ACTION_SNOOZE:
+                    ring(c, sp, sp.getInt(Alarms.REPS_NOW, 3), false, sp.getInt(Alarms.SNOOZED, 0));
+                    break;
+                case Alarms.ACTION_CHECK:
+                    ask(c);
+                    Alarms.clock(c, System.currentTimeMillis() + Alarms.ANSWER_MS, Alarms.ACTION_ASLEEP);
+                    break;
+                case Alarms.ACTION_ASLEEP:
+                    c.getSystemService(NotificationManager.class).cancel(ASK);
+                    ring(c, sp, sp.getInt(Alarms.REPS_NOW, 3), false, 99); // adormeceu outra vez: já não há adiar
+                    break;
+                case Alarms.ACTION_AWAKE:
+                    c.getSystemService(NotificationManager.class).cancel(ASK);
+                    Alarms.cancel(c, Alarms.ACTION_ASLEEP);
+                    break;
+                case Alarms.ACTION_REVIVE:
+                    if (Alarms.shouldRing(c)) start(c);
+                    break;
+                default:
+                    // Arranque, atualização ou hora mudada. Se estava a tocar quando desligaram o telemóvel, continua.
+                    if (Alarms.shouldRing(c)) Alarms.revive(c, 3000);
+                    break;
+            }
             Alarms.schedule(c);
         } catch (SecurityException e) {
             android.util.Log.w("Bombado", "marcar alarme: " + e);
         }
+    }
+
+    private static void ring(Context c, SharedPreferences sp, int reps, boolean test, int snoozed) {
+        // commit: o serviço arranca já a seguir e lê isto.
+        sp.edit().putLong(Alarms.RINGING_SINCE, System.currentTimeMillis()).putBoolean(Alarms.TEST, test)
+            .putInt(Alarms.REPS_NOW, reps).putInt(Alarms.SNOOZED, snoozed).commit();
+        Alarms.cancel(c, Alarms.ACTION_SNOOZE);
+        Alarms.cancel(c, Alarms.ACTION_CHECK);
+        start(c);
+    }
+
+    /** "Ainda acordado?": sem resposta em 3 min, o alarme volta. */
+    private static void ask(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("alarm_check", "Confirmar que acordaste", NotificationManager.IMPORTANCE_HIGH));
+        nm.notify(ASK, new Notification.Builder(c, "alarm_check")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Ainda acordado?")
+            .setContentText("Toca aqui nos próximos 3 minutos, senão o alarme volta.")
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(Alarms.awake(c))
+            .addAction(new Notification.Action.Builder(null, "Estou acordado", Alarms.awake(c)).build())
+            .build());
     }
 
     private static void start(Context c) {

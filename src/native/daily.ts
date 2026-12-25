@@ -71,6 +71,17 @@ async function autoBackup() {
   }
 }
 
+/** Aviso 30 min antes de deitar. Sem bloqueio à noite, ou de férias, não há. */
+let bedKey = '';
+export async function bedReminder(bed: number, vacation = false) {
+  const at = bed < 0 || vacation ? -1 : bed - 30;
+  if (bedKey === String(at)) return;
+  const { notifyDaily } = await import('./device');
+  await notifyDaily(301, 'Daqui a 30 min é hora de dormir', 'Larga o telemóvel, alonga 3 min e respira fundo. O músculo cresce enquanto dormes.', at)
+    .then(() => (bedKey = String(at)))
+    .catch(() => {});
+}
+
 let timer = 0;
 /** Chamado em cada gravação (com atraso, para juntar várias seguidas). */
 export function scheduleDaily(s: State) {
@@ -82,7 +93,10 @@ async function run(s: State) {
   const [{ blocker }, { notifyAt, notifyDaily }] = await Promise.all([import('./blocker'), import('./device')]);
   const b = await blocker();
   await b.setWidget(widgetText(s));
-  await b.configure({ strict: missedYesterday(s) });
+  const today0 = dayKey(new Date());
+  const vacation = s.away?.why === 'ferias' && s.away.until >= today0 ? s.away.until : '';
+  const st = await b.configure({ strict: missedYesterday(s), vacation });
+  await bedReminder(st.bed, !!vacation);
   // Resumo às 21h com o que se fez hoje (só se houve treino).
   const m = musclesToday(s);
   const today = s.history.filter((h) => dayOf(h.date) === dayKey(new Date()));
@@ -99,7 +113,7 @@ async function run(s: State) {
     const d = new Date();
     d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
     d.setHours(11, 0, 0, 0);
-    await notifyAt(320, 'Foto do mês', 'Tira as fotos do físico (Perfil, Corpo) para veres o antes e depois.', d).catch(() => {});
+    await notifyAt(320, 'Foto do mês', 'Tira as fotos do físico (no separador Corpo) para veres o antes e depois.', d).catch(() => {});
   }
   if (today.length) await notifyAt(300, 'Resumo de hoje', `Hoje: ${min} min ganhos${m ? `, ${m}` : ''}. Descansa e come proteína.`, at);
 }

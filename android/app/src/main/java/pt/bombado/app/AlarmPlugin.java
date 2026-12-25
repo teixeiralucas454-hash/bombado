@@ -18,8 +18,36 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name = "Alarm")
 public class AlarmPlugin extends Plugin {
 
+    /**
+     * Segundo caminho para calar o alarme, fora da fila dos plugins: essa fila é uma só para a app toda,
+     * e uma chamada presa nela deixava o alarme a tocar depois das flexões ou da frase.
+     */
+    public static final class Direct {
+        private final Context c;
+
+        Direct(Context c) {
+            this.c = c.getApplicationContext();
+        }
+
+        @android.webkit.JavascriptInterface
+        public void stop() {
+            AlarmService.done(c);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void quiet(int ms) {
+            AlarmService.quiet(ms);
+        }
+
+        @android.webkit.JavascriptInterface
+        public boolean ringing() {
+            return AlarmService.ringing || Alarms.shouldRing(c);
+        }
+    }
+
     @Override
     public void load() {
+        getBridge().getWebView().addJavascriptInterface(new Direct(getContext()), "BombadoAlarm");
         try {
             Alarms.schedule(getContext());
         } catch (SecurityException e) {
@@ -34,11 +62,16 @@ public class AlarmPlugin extends Plugin {
         SharedPreferences sp = Alarms.prefs(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         JSObject r = new JSObject();
-        r.put("on", sp.getBoolean(Alarms.ON, false));
-        r.put("minutes", sp.getInt(Alarms.MINUTES, 7 * 60 + 30));
-        r.put("days", sp.getString(Alarms.DAYS, ""));
-        r.put("reps", sp.getInt(Alarms.REPS, 3));
-        r.put("next", Alarms.next(sp, System.currentTimeMillis()));
+        long[] next = Alarms.next(sp, System.currentTimeMillis());
+        r.put("alarms", Alarms.list(sp).toString());
+        r.put("on", next[0] > 0);
+        r.put("next", next[0]);
+        r.put("reps", sp.getInt(Alarms.REPS_NOW, 3));
+        r.put("sound", sp.getString(Alarms.SOUND, "sirene"));
+        r.put("ramp", sp.getBoolean(Alarms.RAMP, false));
+        r.put("check", sp.getBoolean(Alarms.CHECK, false));
+        r.put("snoozes", sp.getInt(Alarms.SNOOZES, 0));
+        r.put("snoozeLeft", Math.max(0, sp.getInt(Alarms.SNOOZES, 0) - sp.getInt(Alarms.SNOOZED, 0)));
         r.put("ringing", Alarms.shouldRing(c));
         r.put("test", sp.getBoolean(Alarms.TEST, false));
         r.put("notifications", nm.areNotificationsEnabled());
@@ -50,10 +83,18 @@ public class AlarmPlugin extends Plugin {
     @PluginMethod
     public void configure(PluginCall call) {
         SharedPreferences.Editor e = Alarms.prefs(getContext()).edit();
-        if (call.getData().has("on")) e.putBoolean(Alarms.ON, Boolean.TRUE.equals(call.getBoolean("on")));
-        if (call.getData().has("minutes")) e.putInt(Alarms.MINUTES, call.getInt("minutes", 450));
-        if (call.getData().has("days")) e.putString(Alarms.DAYS, call.getString("days", ""));
-        if (call.getData().has("reps")) e.putInt(Alarms.REPS, Math.max(1, Math.min(50, call.getInt("reps", 3))));
+        if (call.getData().has("alarms")) {
+            try {
+                e.putString(Alarms.LIST, new org.json.JSONArray(call.getString("alarms", "[]")).toString());
+            } catch (org.json.JSONException ex) {
+                call.reject("Lista de alarmes inválida");
+                return;
+            }
+        }
+        if (call.getData().has("sound")) e.putString(Alarms.SOUND, call.getString("sound", "sirene"));
+        if (call.getData().has("ramp")) e.putBoolean(Alarms.RAMP, Boolean.TRUE.equals(call.getBoolean("ramp")));
+        if (call.getData().has("check")) e.putBoolean(Alarms.CHECK, Boolean.TRUE.equals(call.getBoolean("check")));
+        if (call.getData().has("snoozes")) e.putInt(Alarms.SNOOZES, Math.max(0, Math.min(3, call.getInt("snoozes", 0))));
         e.commit();
         try {
             Alarms.schedule(getContext());
@@ -72,9 +113,22 @@ public class AlarmPlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
-        AlarmService.stop(getContext());
-        if (getActivity() instanceof MainActivity) getActivity().runOnUiThread(() -> ((MainActivity) getActivity()).overLock(false));
+        AlarmService.done(getContext());
+        unlock();
         call.resolve();
+    }
+
+    private void unlock() {
+        if (getActivity() instanceof MainActivity) getActivity().runOnUiThread(() -> ((MainActivity) getActivity()).overLock(false));
+    }
+
+    @PluginMethod
+    public void snooze(PluginCall call) {
+        boolean ok = AlarmService.snooze(getContext());
+        if (ok) unlock();
+        JSObject r = new JSObject();
+        r.put("ok", ok);
+        call.resolve(r);
     }
 
     /** Toca daqui a uns segundos, para dar tempo de bloquear o telemóvel. */

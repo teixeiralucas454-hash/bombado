@@ -49,8 +49,9 @@ describe('foco do físico', () => {
   });
   it('slot em foco ganha uma série', () => {
     const s = fresh();
-    const before = buildWorkout('pull', s)[0]!.sets;
-    s.profile!.focus = ['pull-main'];
-    expect(buildWorkout('pull', s)[0]!.sets).toBe(before + 1);
+    const chest = () => buildWorkout('push', s).find((i) => i.slot === 'push-main')!.sets;
+    const before = chest();
+    s.measures = [{ date: '2026-12-20', shoulders: 130, chest: 95, arm: 38, waist: 82 }];
+    expect(chest()).toBe(before + 1);
   });
 });

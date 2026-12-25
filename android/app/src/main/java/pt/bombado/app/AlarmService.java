@@ -41,15 +41,88 @@ public class AlarmService extends Service {
     private Boolean loud;
     private long lastLaunch;
     private long lastRevive;
+    private long startedAt;
+    private float volume = -1;
+    private boolean volumeFailed;
 
     static void quiet(long ms) {
         quietUntil = System.currentTimeMillis() + Math.min(ms, 20_000);
     }
 
+    private static volatile AlarmService live;
+
+    /** Para o diagnóstico. Antes do primeiro desbloqueio depois de reiniciar, o Android não deixa abrir esse ficheiro. */
+    private static void log(Context c, String line) {
+        try {
+            BlockerPrefs.log(c, line);
+        } catch (RuntimeException e) {
+            Log.w("Bombado", line);
+        }
+    }
+
+    /**
+     * Cala o alarme já, em qualquer thread, e só depois arruma o serviço. Cada passo vale por si:
+     * um que falhe não deixa o alarme a tocar.
+     */
     static void stop(Context c) {
         Alarms.prefs(c).edit().remove(Alarms.RINGING_SINCE).remove(Alarms.TEST).commit();
-        Alarms.revive(c, 0);
-        c.stopService(new Intent(c, AlarmService.class));
+        AlarmService s = live;
+        if (s != null) s.silence();
+        try {
+            Alarms.revive(c, 0);
+        } catch (RuntimeException e) {
+            Log.w("Bombado", "toque de reserva: " + e); // quando chegar, vê que já não é para tocar
+        }
+        try {
+            c.stopService(new Intent(c, AlarmService.class));
+        } catch (RuntimeException e) {
+            Log.w("Bombado", "parar serviço: " + e);
+        }
+        log(c, "alarme: parado" + (ringing ? " (ainda a tocar!)" : ""));
+    }
+
+    /** Desligado por ele (flexões ou frase): daqui a 5 min pergunta se continua acordado, se estiver escolhido. */
+    static void done(Context c) {
+        boolean test = Alarms.prefs(c).getBoolean(Alarms.TEST, false), was = Alarms.shouldRing(c);
+        stop(c);
+        if (was && !test && Alarms.prefs(c).getBoolean(Alarms.CHECK, false)) Alarms.clock(c, System.currentTimeMillis() + Alarms.CHECK_MS, Alarms.ACTION_CHECK);
+    }
+
+    /** Adia 5 min. Devolve false se já não há mais. */
+    static boolean snooze(Context c) {
+        android.content.SharedPreferences sp = Alarms.prefs(c);
+        int n = sp.getInt(Alarms.SNOOZED, 0);
+        if (!Alarms.shouldRing(c) || n >= sp.getInt(Alarms.SNOOZES, 0)) return false;
+        Alarms.clock(c, System.currentTimeMillis() + Alarms.SNOOZE_MS, Alarms.ACTION_SNOOZE); // primeiro garante que volta
+        stop(c);
+        sp.edit().putInt(Alarms.SNOOZED, n + 1).commit();
+        return true;
+    }
+
+    private synchronized void silence() {
+        ringing = false;
+        loop.removeCallbacksAndMessages(null);
+        try {
+            if (player != null) player.release();
+        } catch (RuntimeException e) {
+            Log.w("Bombado", "som: " + e);
+        }
+        player = null;
+        try {
+            Vibrator v = getSystemService(Vibrator.class);
+            if (v != null) v.cancel();
+        } catch (RuntimeException e) {
+            Log.w("Bombado", "vibração: " + e);
+        }
+        try {
+            if (audio != null && userVolume >= 0) audio.setStreamVolume(AudioManager.STREAM_ALARM, userVolume, 0);
+        } catch (RuntimeException e) {
+            Log.w("Bombado", "volume: " + e);
+        }
+        userVolume = -1;
+        if (audio != null && focus != null) audio.abandonAudioFocusRequest(focus);
+        focus = null;
+        if (wake != null && wake.isHeld()) wake.release();
     }
 
     @Override
@@ -76,7 +149,7 @@ public class AlarmService extends Service {
         ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(ch);
         PendingIntent open = PendingIntent.getActivity(this, 8, screen(), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        int reps = Alarms.prefs(this).getInt(Alarms.REPS, 3);
+        int reps = Alarms.prefs(this).getInt(Alarms.REPS_NOW, 3);
         Notification n = new Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Acorda, Bombado")
@@ -107,8 +180,11 @@ public class AlarmService extends Service {
             .putExtra("alarm", true);
     }
 
-    private void begin() {
+    private synchronized void begin() {
         ringing = true;
+        live = this;
+        startedAt = System.currentTimeMillis();
+        log(this, "alarme: a tocar");
         quietUntil = 0;
         loud = null;
         audio = getSystemService(AudioManager.class);
@@ -119,7 +195,7 @@ public class AlarmService extends Service {
         audio.requestAudioFocus(focus);
         try {
             userVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM);
-            player = MediaPlayer.create(this, R.raw.alarm, attrs, audio.generateAudioSessionId());
+            player = MediaPlayer.create(this, sound(), attrs, audio.generateAudioSessionId());
             player.setLooping(true);
             player.start();
         } catch (RuntimeException e) {
@@ -127,6 +203,11 @@ public class AlarmService extends Service {
         }
         launch();
         loop.post(tick);
+    }
+
+    private int sound() {
+        String s = Alarms.prefs(this).getString(Alarms.SOUND, "sirene");
+        return "sino".equals(s) ? R.raw.alarm_bell : "digital".equals(s) ? R.raw.alarm_digital : R.raw.alarm;
     }
 
     private final Runnable tick = new Runnable() {
@@ -145,17 +226,30 @@ public class AlarmService extends Service {
         }
     };
 
-    private void step(long now) {
+    private synchronized void step(long now) {
+        if (!ringing) return;
         int mode = audio.getMode();
         boolean call = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_RINGTONE;
         boolean want = now >= quietUntil && !call;
         if (want) {
             int min = Math.round(audio.getStreamMaxVolume(AudioManager.STREAM_ALARM) * 0.85f);
-            if (audio.getStreamVolume(AudioManager.STREAM_ALARM) < min) audio.setStreamVolume(AudioManager.STREAM_ALARM, min, 0);
+            // No modo "Não incomodar" o Android pode recusar: o resto do alarme continua na mesma.
+            try {
+                if (!volumeFailed && audio.getStreamVolume(AudioManager.STREAM_ALARM) < min) audio.setStreamVolume(AudioManager.STREAM_ALARM, min, 0);
+            } catch (RuntimeException e) {
+                volumeFailed = true;
+                Log.w("Bombado", "volume: " + e);
+            }
+        }
+        // Com o som a subir aos poucos, chega ao máximo em 30 s.
+        float ramp = Alarms.prefs(this).getBoolean(Alarms.RAMP, false) ? Math.min(1f, 0.08f + (now - startedAt) / 30_000f) : 1f;
+        float vol = want ? ramp : 0.06f;
+        if (vol != volume && player != null) {
+            volume = vol;
+            player.setVolume(vol, vol);
         }
         if (loud == null || loud != want) {
             loud = want;
-            if (player != null) player.setVolume(want ? 1f : 0.06f, want ? 1f : 0.06f);
             Vibrator v = getSystemService(Vibrator.class);
             if (v != null) {
                 if (want) v.vibrate(VibrationEffect.createWaveform(BUZZ, 0), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build());
@@ -182,20 +276,8 @@ public class AlarmService extends Service {
 
     @Override
     public void onDestroy() {
-        ringing = false;
-        loop.removeCallbacksAndMessages(null);
-        try {
-            if (player != null) player.release();
-            Vibrator v = getSystemService(Vibrator.class);
-            if (v != null) v.cancel();
-            if (audio != null) {
-                if (userVolume >= 0) audio.setStreamVolume(AudioManager.STREAM_ALARM, userVolume, 0);
-                if (focus != null) audio.abandonAudioFocusRequest(focus);
-            }
-        } catch (RuntimeException e) {
-            Log.w("Bombado", "fechar alarme: " + e);
-        }
-        if (wake != null && wake.isHeld()) wake.release();
+        silence();
+        if (live == this) live = null;
         super.onDestroy();
     }
 }

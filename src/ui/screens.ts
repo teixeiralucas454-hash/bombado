@@ -6,6 +6,7 @@ import { isHoliday } from '../data/holidays';
 import { dayStatus, gymCheckIn, logDay, MANUAL_XP, unlogDay, type DayLog } from '../game/finish';
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
 import { GROUPS, recovery } from '../game/recovery';
+import { strengthTests } from '../game/body';
 import { confetti, fx, primeAudio, speak, voicePlugin } from '../game/fx';
 import { bankCap, screenBalance, BANK_OPTIONS, canChangeAt, changeGymMin, changeRate, cleanRate, FIX_MS, gymMinNow, stampChange } from '../game/extras';
 import { ACHIEVEMENTS, BONUS, levelInfo, rankFor, streak } from '../game/rewards';
@@ -125,7 +126,6 @@ export function onboarding() {
       heightCm: Number(f.get('h')) || undefined,
       weightKg: Number(f.get('w')) || undefined,
       age: Number(f.get('a')) || undefined,
-      focus: p?.focus ?? [],
       split: f.get('split') === 'auto' ? undefined : (f.get('split') as Profile['split']),
       holidays: f.get('holidays') === 'on',
     };
@@ -205,8 +205,9 @@ export function home() {
   let hero: string;
   if (away) {
     hero = `<section class="hero"><p class="eyebrow">${away.why === 'doente' ? 'Modo doente' : 'Modo férias'}</p><h2>Pausa até ${away.until.slice(8, 10)}/${away.until.slice(5, 7)}</h2>
-      <p class="muted">A streak está guardada. Quando voltares, os alvos baixam um pouco.</p>
-      <a class="btn secondary" href="#/profile/training">Já voltei</a></section>`;
+      <p class="muted">${away.why === 'doente' ? 'A streak está guardada. Quando voltares, os alvos baixam um pouco.' : `A streak está guardada e não há bloqueio à noite.${doneToday ? ' Treino de hoje feito.' : ' Se te apetecer treinar, os minutos contam na mesma.'}`}</p>
+      ${away.why === 'ferias' ? `<button class="btn primary" data-action="go" data-kind="${kind}">${icon('play', 20)} ${doneToday ? 'Treinar outra vez' : 'Treinar'} (opcional)</button><button class="btn text" data-action="start" data-kind="${kind}">Ver o plano</button>` : ''}
+      <a class="btn ${away.why === 'ferias' ? 'text' : 'secondary'}" href="#/profile/training">${away.why === 'ferias' ? 'Mudar ou acabar as férias' : 'Já voltei'}</a></section>`;
   } else if (doneToday) {
     hero = `<section class="hero"><p class="eyebrow ok">${icon('check', 16)} Feito hoje</p><h2>Treino feito</h2>
       <p class="muted">Próximo: ${w.short}. Agora come proteína e dorme bem.</p>
@@ -523,6 +524,7 @@ export function progressScreen() {
       <div><b>${reps}</b><small>Reps boas</small></div>
       <div><b>${Object.keys(state.bests).length}</b><small>Recordes</small></div>
     </section>
+    ${testsCard()}
     ${goalLine()}
     <h3>Reps verificadas por semana</h3>
     <section class="card">${barChart(wk.values, wk.labels, 'repetições')}</section>
@@ -549,10 +551,21 @@ export function progressScreen() {
   });
 }
 
+/** Teste do mês: a série máxima do 1.º treino de cada mês. */
+function testsCard() {
+  const t = strengthTests(state);
+  const month = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateString('pt-PT', { month: 'short' }).replace('.', '');
+  return `<h3>Teste de força do mês</h3>${t.length ? t.map((x) => {
+    const last = x.list[x.list.length - 1]!, prev = x.list[x.list.length - 2];
+    const d = prev && prev.ex === last.ex ? last.reps - prev.reps : null;
+    return `<section class="card"><b class="chart-t">${x.name}: ${last.reps} seguidas${d !== null ? ` (${d >= 0 ? '+' : '−'}${Math.abs(d)})` : ''}</b><small class="muted">${EX[last.ex]!.name}</small>${barChart(x.list.map((r) => r.reps), x.list.map((r) => month(r.month)), 'repetições')}</section>`;
+  }).join('') : '<section class="card"><p class="small muted">No 1.º treino de cada mês, a primeira série de flexões e a de barra são ao máximo. O resultado aparece aqui e acerta os teus alvos.</p></section>'}`;
+}
+
 /** Previsão: ao ritmo atual, quando chegas a 30 flexões e 10 elevações seguidas. */
 function goalLine() {
   const per = state.profile?.days.length || 2;
-  const push = weeksToGoal(state.history, ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'decline-pushup'], 30, per);
+  const push = weeksToGoal(state.history, ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'archer-pushup', 'decline-pushup'], 30, per);
   const pull = weeksToGoal(state.history, ['pullup-negative', 'chinup', 'pullup'], 10, per);
   const t = (r: { now: number; weeks: number } | null, what: string) =>
     r ? `<li>${r.weeks === 0 ? `Já chegaste a ${what}!` : `<b>${what}</b> daqui a ~${r.weeks} semana${r.weeks === 1 ? '' : 's'} (agora ${r.now})`}</li>` : '';
@@ -595,7 +608,7 @@ function skillPaths() {
 // ---------------------------------------------------------------- biblioteca
 export function exercisesScreen() {
   const groups: [string, string[]][] = [
-    ['Empurrar', ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'decline-pushup', 'pike-pushup', 'bench-dip', 'plank']],
+    ['Empurrar', ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'archer-pushup', 'decline-pushup', 'pike-pushup', 'bench-dip', 'plank']],
     ['Puxar (barra da porta)', ['pullup-negative', 'chinup', 'pullup', 'dead-hang', 'hanging-knee-raise', 'leg-raise']],
     ['Pernas', ['squat', 'bulgarian-squat', 'lunge', 'glute-bridge', 'wall-sit']],
     ['Mobilidade', ['deep-squat', 'hip-flexor', 'doorway-stretch']],
@@ -718,8 +731,8 @@ export function settingsScreen(section?: string) {
       <h3>Pausa</h3>
       <section class="group">
       ${awayOn
-        ? `<p>${state.away!.why === 'doente' ? 'Modo doente' : 'Modo férias'} até ${state.away!.until.slice(8, 10)}/${state.away!.until.slice(5, 7)}.</p><button class="btn secondary" data-action="awayEnd">Já voltei</button>`
-        : '<p class="muted small">Férias ou doente: o plano pára e a streak fica guardada.</p><div class="row"><button class="btn secondary" data-action="away" data-why="ferias">Férias</button><button class="btn secondary" data-action="away" data-why="doente">Doente</button></div>'}
+        ? `<p>${state.away!.why === 'doente' ? 'Modo doente' : 'Modo férias'} até ${state.away!.until.slice(8, 10)}/${state.away!.until.slice(5, 7)}.</p>${state.away!.why === 'ferias' ? '<p class="muted small">Sem bloqueio de reels à noite. De dia, em casa, continua a contar.</p><button class="btn secondary" data-action="away" data-why="ferias">Mudar a duração</button>' : ''}<button class="btn secondary" data-action="awayEnd">Já voltei</button>`
+        : '<p class="muted small">O plano pára e a streak fica guardada. Nas férias não há bloqueio de reels à noite e podes treinar na mesma.</p><div class="row"><button class="btn secondary" data-action="away" data-why="ferias">Férias</button><button class="btn secondary" data-action="away" data-why="doente">Doente</button></div>'}
       </section>`,
     data: () => `
       ${cloudEnabled() ? '<section class="group" id="account"><p class="muted small">A carregar…</p></section>' : ''}
@@ -811,12 +824,13 @@ export function settingsScreen(section?: string) {
     away: (el) => {
       const why = el.dataset.why as 'ferias' | 'doente';
       const m = modal(`<h2>${why === 'doente' ? 'Melhoras rápidas' : 'Boas férias'}</h2><p>Quantos dias?</p>
-        <div class="row wrap">${[3, 5, 7, 10, 14].map((d) => `<button class="btn secondary" data-days="${d}">${d} dias</button>`).join('')}</div>`);
-      m.el.addEventListener('click', (e) => {
-        const b = (e.target as HTMLElement).closest<HTMLElement>('[data-days]');
-        if (!b) return;
-        const days = Number(b.dataset.days);
+        <div class="chips">${[3, 5, 7, 10, 14].map((d) => `<button class="chip-btn" data-days="${d}">${d} dias</button>`).join('')}</div>
+        <div class="rate"><input id="awayN" type="number" inputmode="numeric" min="1" max="90" placeholder="Outro" aria-label="Número de dias"><span>dias</span><button class="btn secondary" id="awayOk">Guardar</button></div>
+        <p class="muted small">A contar de hoje, hoje incluído.</p>`);
+      const start = (days: number) => {
+        if (!Number.isInteger(days) || days < 1 || days > 90) return toast('Escreve entre 1 e 90 dias');
         const now = new Date();
+        endAway(); // mudar a duração recomeça a contagem
         const dates = Array.from({ length: days }, (_, i) => dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)));
         state.away = { until: dates[dates.length - 1]!, why };
         state.usedShields = [...new Set([...state.usedShields, ...dates])].sort(); // a streak fica protegida
@@ -824,12 +838,15 @@ export function settingsScreen(section?: string) {
         m.close();
         toast(why === 'doente' ? 'Descansa. A streak fica guardada.' : 'Aproveita! A streak fica guardada.');
         settingsScreen('training');
+      };
+      m.el.addEventListener('click', (e) => {
+        const b = (e.target as HTMLElement).closest<HTMLElement>('[data-days]');
+        if (b) start(Number(b.dataset.days));
       });
+      $('#awayOk', m.el).onclick = () => start(Number($<HTMLInputElement>('#awayN', m.el).value));
     },
     awayEnd: () => {
-      const t = dayKey(new Date());
-      if (state.away) state.usedShields = state.usedShields.filter((d) => d <= t || d > state.away!.until);
-      state.away = null;
+      endAway();
       save();
       toast('Bem-vindo de volta');
       settingsScreen('training');
@@ -876,6 +893,13 @@ export function settingsScreen(section?: string) {
       $('#yes', m.el).onclick = resetAll;
     },
   });
+}
+
+/** Tira os dias de pausa que ainda não passaram. */
+function endAway() {
+  const t = dayKey(new Date());
+  if (state.away) state.usedShields = state.usedShields.filter((d) => d <= t || d > state.away!.until);
+  state.away = null;
 }
 
 /** Cópia de segurança: partilha o JSON (WhatsApp, Drive, email…) e regista a data. */

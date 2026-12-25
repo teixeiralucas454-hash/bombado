@@ -153,6 +153,10 @@ export interface SetLog {
   g?: number;
   /** Contadas à mão (câmara falhou): dão um terço dos minutos. */
   manual?: boolean;
+  /** Como custou: 0 fácil, 1 bom, 2 quase falhou. */
+  e?: 0 | 1 | 2;
+  /** Série máxima do teste do mês. */
+  t?: boolean;
   /** Reps acrescentadas com "+1 rep" numa série com câmara (já incluídas em done): também valem um terço. */
   m?: number;
 }
@@ -192,8 +196,6 @@ export interface Profile {
   split?: 'ppl' | 'weekend';
   /** Feriados contam como dia de treino. */
   holidays?: boolean;
-  /** Slots com uma série extra, escolhidos pela avaliação do físico. */
-  focus?: string[];
 }
 
 export interface Settings {
@@ -289,6 +291,8 @@ export interface State {
   screenSpent: number;
   /** 1 = saldo já corrigido do desconto repetido da 1.3 (ver fixLedger). */
   ledger?: number;
+  /** 1 = escada das flexões já com as de arqueiro (ver fixChains). */
+  chains?: number;
   /** Minutos de bónus (dias sem scroll). */
   screenBonus?: number;
   /** Minutos de reels vistos por dia (para o bónus de dia sem scroll). */
@@ -306,9 +310,9 @@ export interface State {
   /** Dores registadas antes do treino (só valem nesse dia). */
   pain: { date: string; areas: PainArea[] }[];
   /** Proteína sem pesar: lanches marcados e quanto comeste das refeições (0 pouco, 1 normal, 2 muito). */
-  food: Record<string, { snacks: string[]; meals: (0 | 1 | 2 | null)[] }>;
+  food: Record<string, { snacks: string[]; meals: (0 | 1 | 2 | null)[]; items?: { id: string; n: number }[] }>;
   /** Medidas de 2 em 2 semanas (cm). */
-  measures: { date: string; arm?: number; chest?: number; waist?: number }[];
+  measures: { date: string; arm?: number; chest?: number; waist?: number; thigh?: number; shoulders?: number }[];
   /** Férias ou doente: até esta data (YYYY-MM-DD) não há treino marcado nem streak perdida. */
   away: { until: string; why: 'ferias' | 'doente' } | null;
 }

@@ -123,6 +123,18 @@ export const EXERCISES: Exercise[] = [
     ),
   },
   {
+    id: 'archer-pushup', name: 'Flexões de arqueiro', muscles: 'Peito, tríceps, ombros', equipment: 'none',
+    difficulty: 4, range: [6, 16],
+    cues: ['Mãos bem afastadas, quase o dobro dos ombros', 'Desce para um lado, com o outro braço esticado', 'Alterna os lados (conta o total)'],
+    camera: 'Telemóvel na vertical, no chão a ~2 m à tua frente, encostado a algo e apontado para ti. Cabeça e ombros sempre no ecrã.',
+    detect: frontPush('Prancha de mãos bem afastadas, de frente para o telemóvel'),
+    figure: front(
+      { Wl: [28, 88], Wr: [92, 88], El: [39, 74], Er: [81, 74], Sl: [49, 60], Sr: [71, 60], N: [60, 60], H: [60, 50], Hp: [60, 72], Hl: [54, 73], Hr: [66, 73], Kl: [55, 81], Kr: [65, 81], Al: [56, 88], Ar: [64, 88] },
+      { Wl: [28, 88], Wr: [92, 88], El: [23, 77], Er: [74, 85], Sl: [35, 79], Sr: [57, 82], N: [46, 80], H: [45, 70], Hp: [54, 82], Hl: [49, 83], Hr: [60, 83], Kl: [53, 86], Kr: [63, 86], Al: [56, 89], Ar: [64, 89] },
+      FLOOR,
+    ),
+  },
+  {
     id: 'decline-pushup', name: 'Flexões declinadas', muscles: 'Peito superior, ombros, tríceps', equipment: 'chair',
     difficulty: 4, range: [6, 18],
     cues: ['Pés em cima de uma cadeira', 'Corpo em linha reta', 'Desce controlado'],

@@ -15,7 +15,7 @@ export function problemsOf(b: BlockerStatus | null | undefined, a: AlarmStatus |
     if (!b.service) out.push({ id: 'acc', text: 'Os reels não estão a ser bloqueados: falta o acesso em Acessibilidade.', button: 'Dar acesso' });
     else if (b.running === false) out.push({ id: 'acc', text: 'O Android parou o bloqueio. Em Acessibilidade, desliga e volta a ligar a Bombado.', button: 'Abrir acessibilidade' });
     if (b.where === 'home' && b.homeSsid && b.homeSsid !== '*' && (!b.location || !b.locationOn))
-      out.push({ id: 'wifi', text: 'Sem localização, a app não sabe o nome do Wi-Fi: qualquer Wi-Fi conta como casa.', button: b.location ? 'Ver bloqueio' : 'Permitir localização' });
+      out.push({ id: 'wifi', text: 'Sem localização, a app não sabe em que Wi-Fi estás: só se guia pelo horário de casa.', button: b.location ? 'Ver bloqueio' : 'Permitir localização' });
   }
   if (b && (b.enabled || a?.on)) {
     if (b.restricted) out.push({ id: 'info', text: 'O Android tem a Bombado como "Restrita": pode parar o bloqueio e o despertador. Em Bateria, escolhe "Sem restrições".', button: 'Abrir info da app' });

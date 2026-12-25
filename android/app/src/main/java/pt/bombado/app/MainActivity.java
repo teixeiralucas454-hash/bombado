@@ -15,7 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VoicePlugin.class);
         registerPlugin(AlarmPlugin.class);
         registerPlugin(MusicPlugin.class);
-        if (Alarms.shouldRing(this)) overLock(true);
+        if (Alarms.shouldRing(this)) overLock(true); // antes de criar, para acender logo o ecrã
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

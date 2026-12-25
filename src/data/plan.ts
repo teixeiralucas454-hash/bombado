@@ -1,5 +1,6 @@
 // Gerador de plano: divisão empurrar / puxar / pernas com sobrecarga progressiva.
 // Cada "slot" tem uma escada de exercícios do mais fácil para o mais difícil.
+import { weakPoint } from '../game/body';
 import { fmtHours, sleepHours } from '../game/sleep';
 import type { PainArea, GymPart, Profile, SessionLog, SetLog, SlotState, State, WorkoutKind } from '../types';
 import { EX } from './exercises';
@@ -23,8 +24,8 @@ export const WORKOUTS: Record<WorkoutKind, WorkoutDef> = {
   push: {
     kind: 'push', short: 'Empurrar', name: 'Peito, ombros e tríceps',
     slots: [
-      { id: 'push-main', chain: ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'decline-pushup'], sets: 4 },
-      { id: 'push-vert', chain: ['pike-pushup'], sets: 3 },
+      { id: 'push-main', chain: ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'archer-pushup', 'decline-pushup'], sets: 4 },
+      { id: 'push-vert', chain: ['pike-pushup'], sets: 4 },
       { id: 'db-press', chain: ['db-press'], sets: 3, dumbbells: true },
       { id: 'dips', chain: ['bench-dip'], sets: 3 },
       { id: 'plank', chain: ['plank'], sets: 2 },
@@ -57,12 +58,12 @@ export const WORKOUTS: Record<WorkoutKind, WorkoutDef> = {
     slots: [
       { id: 'pull-main', chain: [], sets: 4 },
       { id: 'push-main', chain: [], sets: 4 },
-      { id: 'legs-main', chain: [], sets: 4 },
+      { id: 'legs-main', chain: [], sets: 3 },
       { id: 'db-row', chain: [], sets: 3, dumbbells: true },
-      { id: 'push-vert', chain: [], sets: 3 },
+      { id: 'push-vert', chain: [], sets: 4 },
       { id: 'db-curl', chain: [], sets: 2, dumbbells: true },
-      { id: 'dips', chain: [], sets: 2 },
-      { id: 'abs', chain: [], sets: 3 },
+      { id: 'dips', chain: [], sets: 3 },
+      { id: 'abs', chain: [], sets: 2 },
     ],
   },
   // Uns 10 minutos para dias de semana: mantém a força e ganha minutos de reels.
@@ -193,6 +194,7 @@ export const GYM_SKIP: Record<GymPart, string[]> = {
 const HARDER: Record<string, string> = {
   'decline-pushup': 'põe uma mochila com livros às costas (começa com 5 kg).',
   'diamond-pushup': 'põe uma mochila com livros às costas.',
+  'archer-pushup': 'desce em 4 s para cada lado.',
   pushup: 'põe uma mochila com livros às costas.',
   'bulgarian-squat': 'segura uma mochila cheia ao peito.',
   squat: 'segura uma mochila cheia ao peito.',
@@ -297,6 +299,7 @@ export function buildWorkout(kind: WorkoutKind, s: State, now = new Date()): Pla
   const light = kind === 'quick' || kind === 'snack' || kind === 'mobility';
   const c = kind === 'mobility' ? null : coach(s, now);
   const back = c?.factor ?? 1;
+  const weak = new Set(weakPoint(s).slots);
   const pick = kind === 'snack' ? snackSlot(s, now) : null;
   const slots = WORKOUTS[kind].slots.filter((d) => (dumbbells || !d.dumbbells) && (!pick || d.id === pick) && !c?.skip.has(d.id));
   // Com dores, a mobilidade entra no fim (só nos treinos normais).
@@ -305,9 +308,9 @@ export function buildWorkout(kind: WorkoutKind, s: State, now = new Date()): Pla
     .map((d) => {
       const st = s.slots[d.id] ?? { idx: 0, target: EX[d.chain[0]!]!.range[0] };
       const ex = d.chain[Math.min(st.idx, d.chain.length - 1)]!;
-      // Músculos em foco (avaliação do físico) e exercícios estagnados ganham uma série extra.
+      // O ponto fraco (fita ou foto, ver game/body.ts) e exercícios estagnados ganham uma série extra.
       const mob = d.id.startsWith('mob-');
-      const extra = light || mob ? 0 : (s.profile?.focus?.includes(d.id) ? 1 : 0) + (c?.extra.has(d.id) ? 1 : 0);
+      const extra = light || mob ? 0 : (weak.has(d.id) ? 1 : 0) + (c?.extra.has(d.id) ? 1 : 0);
       const sets = light || mob ? d.sets : Math.max(1, d.sets + extra + (c?.setsDelta ?? 0));
       const [lo] = EX[ex]!.range;
       const target = back < 1 && !mob ? Math.max(lo, Math.round(st.target * back)) : st.target;
@@ -332,8 +335,8 @@ export interface Unlock {
 
 /**
  * Aplica a sobrecarga progressiva depois de um treino:
- * todas as séries cumpridas → +1 rep (ou +5 s); acima do intervalo → exercício seguinte da escada;
- * muito abaixo do alvo → alvo desce um pouco.
+ * todas as séries cumpridas → +1 rep (ou +5 s), +2 se foi fácil, igual se quase falhou; acima do intervalo → exercício
+ * seguinte da escada; muito abaixo do alvo → alvo desce um pouco. O teste do mês sobe o alvo para 65% do máximo.
  */
 export function progress(slots: Record<string, SlotState>, items: PlannedItem[], logs: SetLog[]): Unlock[] {
   const unlocks: Unlock[] = [];
@@ -344,10 +347,16 @@ export function progress(slots: Record<string, SlotState>, items: PlannedItem[],
     if (!def || !st || it.noProgress || sets.length < it.sets) continue;
     const ex = EX[it.ex]!;
     const avg = sets.reduce((a, l) => a + l.done, 0) / sets.length;
+    const felt = sets.filter((l) => l.e !== undefined).map((l) => l.e!);
+    const effort = felt.length ? felt.reduce<number>((a, b) => a + b, 0) / felt.length : 1;
     if (sets.every((l) => l.done >= l.target)) {
-      st.target += it.hold ? 5 : 1;
+      const easy = effort < 0.5;
+      st.target += (it.hold ? 5 : 1) * (easy ? 2 : effort > 1.5 ? 0 : 1);
+      const max = sets.find((l) => l.t && !l.manual)?.done ?? 0;
+      if (max) st.target = Math.max(st.target, Math.min(ex.range[1] + 1, Math.round(max * 0.65)));
       const next = def.chain[st.idx + 1];
-      if (st.target > ex.range[1] && next) {
+      // Fácil e já perto do topo: passa à seguinte sem esperar pelas últimas reps.
+      if (next && (st.target > ex.range[1] || (easy && st.target >= ex.range[1] * 0.85))) {
         st.idx++;
         st.target = EX[next]!.range[0];
         unlocks.push({ from: it.ex, to: next });

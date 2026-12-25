@@ -107,11 +107,9 @@ const times = (from: number, to: number, sel: number) => {
   return out.join('');
 };
 
-/** Aviso 30 min antes de deitar (ou cancela, se o bloqueio à noite estiver desligado). */
 async function bedReminder() {
   const s = await (await blocker()).status();
-  const { notifyDaily } = await import('../native/device');
-  await notifyDaily(301, 'Daqui a 30 min é hora de dormir', 'Larga o telemóvel, alonga 3 min e respira fundo. O músculo cresce enquanto dormes.', s.bed < 0 ? -1 : s.bed - 30).catch(() => {});
+  await (await import('../native/daily')).bedReminder(s.bed);
 }
 
 const hours = (sel: number) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === sel ? 'selected' : ''}>${h}h</option>`).join('');
@@ -159,7 +157,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
       el.innerHTML = `${lockLine(state.settings.blockAt)}<label class="toggle"><input type="checkbox" data-c="night" ${s.bed >= 0 ? 'checked' : ''}> Bloquear reels à noite</label>
         ${s.bed >= 0 ? `<label class="field">Deitar<select data-c="bed">${times(21 * 60, 25 * 60 + 30, s.bed)}</select></label>
         <label class="field">Acordar<select data-c="wake">${times(5 * 60, 10 * 60, s.wake)}</select></label>
-        <p class="muted small">Entre estas horas os reels ficam fechados em qualquer sítio, sem minutos nem emergência. Recebes um aviso 30 min antes de deitar.</p>` : ''}`;
+        <p class="muted small">Entre estas horas os reels ficam fechados em qualquer sítio, sem minutos nem emergência. Nas férias não. Recebes um aviso 30 min antes de deitar.</p>` : ''}`;
       return;
     }
     const stalled = ready && s.running === false;
@@ -177,7 +175,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
           <div class="seg"><button class="${s.where === 'home' ? 'on' : ''}" data-where="home">Só em casa</button><button class="${s.where === 'always' ? 'on' : ''}" data-where="always">Sempre</button></div>
           ${
             s.where === 'home'
-              ? `<p class="small muted">Casa é o teu Wi-Fi <b>ou</b> o horário de casa, para que desligar o Wi-Fi não chegue.</p>
+              ? `<p class="small muted">Quem manda é o Wi-Fi: numa das redes de casa bloqueia, fora delas não. O horário só conta com o Wi-Fi desligado, para que desligá-lo não chegue.</p>
                  <label class="toggle"><input type="checkbox" data-c="sched" ${s.sched ? 'checked' : ''}> Horário de casa</label>
                  ${s.sched ? `<p class="small muted">Dias em que sais de casa (toca para mudar). Nos outros e nos feriados bloqueia o dia todo.</p>
                  <div class="chips days-away">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button class="chip-btn ${away.has(d) ? 'on' : ''}" data-away="${d}">${'DSTQQSS'[d]}</button>`).join('')}</div>

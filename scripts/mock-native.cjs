@@ -31,12 +31,13 @@ const out = process.argv[3];
     };
     window.__bombadoMusicMock = { status: async () => ({ installed: true }), start: async () => { window.__calls.push(['music', {}]); }, key: async (o) => { window.__calls.push(['musicKey', o]); } };
     // Despertador simulado: guarda se está a tocar entre recargas da página.
-    const al = { on: false, minutes: 450, days: '', reps: 3, next: 0, test: false, notifications: true, exact: true, fullScreen: false };
+    const al = { alarms: '[{"id":1,"on":false,"minutes":450,"days":"","reps":3}]', on: false, sound: 'sirene', ramp: false, check: false, snoozes: 1, snoozeLeft: 1, reps: 3, next: 0, test: false, notifications: true, exact: true, fullScreen: false };
     const ring = () => sessionStorage.getItem('mock.ring') === '1';
     window.__bombadoAlarmMock = {
       status: async () => ({ ...al, ringing: ring() }),
-      configure: async (c) => { window.__calls.push(['alarm', c]); Object.assign(al, c, { next: Date.now() + 8 * 36e5 }); return { ...al, ringing: ring() }; },
+      configure: async (c) => { window.__calls.push(['alarm', c]); Object.assign(al, c); al.on = JSON.parse(al.alarms).some((x) => x.on); al.next = al.on ? Date.now() + 8 * 36e5 : 0; return { ...al, ringing: ring() }; },
       quiet: async (o) => { window.__calls.push(['quiet', o]); }, stop: async () => { window.__calls.push(['stop', {}]); sessionStorage.removeItem('mock.ring'); },
+      snooze: async () => { window.__calls.push(['snooze', {}]); sessionStorage.removeItem('mock.ring'); return { ok: true }; },
       test: async (o) => { window.__calls.push(['alarmTest', o]); }, openSettings: async () => {}, addListener: async () => ({}),
     };
     if (localStorage.getItem('bombado.v1')) return; // recarregar a página não apaga o que se fez

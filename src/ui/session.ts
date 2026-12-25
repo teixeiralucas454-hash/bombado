@@ -322,14 +322,34 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const { it } = cur();
     clearInterval(manualTick);
     const log = partial() ?? { ex: it.ex, done: 0, target: it.target, ...(manual ? { manual: true } : {}) };
+    if (it.test && cur().set === 1 && log.done) log.t = true;
     logs.push(log);
     phase = 'rest'; // a série já está em logs: não volta a contar como série em curso
     progressSaved();
     fx.setDone();
     speak(log.done >= it.target ? 'Série concluída!' : 'Série terminada');
     stepIdx++;
-    if (stepIdx >= steps.length) return finish();
+    if (stepIdx >= steps.length) return lastEffort();
     rest(log.done >= it.target);
+  }
+
+  const FELT = ['Fácil', 'Bom', 'Quase falhei'];
+  /** Um toque diz como custou a série que acabou, e acerta o próximo treino. */
+  const effortBar = () => {
+    const l = logs[logs.length - 1];
+    return kind === 'snack' || kind === 'mobility' || !l?.done ? '' : `<div class="effort"><small>Como custou?</small><div class="seg three">${FELT.map((t, i) => `<button class="${l.e === i ? 'on' : ''}" data-action="effort" data-v="${i}">${t}</button>`).join('')}</div></div>`;
+  };
+  /** Depois da última série não há descanso: pergunta aqui e fecha sozinho. */
+  function lastEffort() {
+    phase = 'rest';
+    const bar = effortBar();
+    if (!bar) return finish();
+    showPanel(`<div class="rest"><small class="tag">Última série feita</small><h2>Acabaste</h2>${bar}<button class="btn big" data-action="finish">Ver o resultado</button></div>`);
+    timer = setInterval(() => {
+      if (paused) return;
+      clearInterval(timer);
+      finish();
+    }, 8000);
   }
 
   function rest(hit: boolean) {
@@ -346,6 +366,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         <small class="tag">${hit ? 'Alvo cumprido' : 'Série registada'}</small>
         <h2>Descanso</h2>
         <div class="rest-time">${fmtTime(left)}</div>
+        ${effortBar()}
         <div class="row"><button class="btn secondary" data-action="less" aria-label="Tirar 15 segundos">−15 s</button><button class="btn secondary" data-action="more" aria-label="Juntar 15 segundos">+15 s</button></div>
         <button class="btn big" data-action="skipRest">Começar já</button>
         <div class="next">${exFigure(ne, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : `${next.it.target} reps`}</small></div></div>
@@ -556,6 +577,18 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       tracker.force();
       $('#inPos').hidden = true;
       fx.go();
+    },
+    effort: (b) => {
+      const l = logs[logs.length - 1];
+      if (!l || phase !== 'rest') return;
+      l.e = Number(b.dataset.v) as 0 | 1 | 2;
+      for (const x of b.parentElement!.children) x.classList.toggle('on', x === b);
+      progressSaved();
+      if (stepIdx >= steps.length) finish();
+    },
+    finish: () => {
+      clearInterval(timer);
+      finish();
     },
     ...musicActions,
     more: () => restCtl.more(),

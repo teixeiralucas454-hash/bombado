@@ -1,5 +1,5 @@
 // Persistência local (localStorage). Tudo fica no telemóvel; não há servidor.
-import { capBank, fixLedger } from './game/extras';
+import { capBank, fixChains, fixLedger } from './game/extras';
 import type { State } from './types';
 
 const KEY = 'bombado.v1';
@@ -7,7 +7,7 @@ const KEY = 'bombado.v1';
 export const defaultState = (): State => ({
   v: 1,
   profile: null,
-  settings: { sound: true, voice: true, vibrate: true, model: 'lite', restSec: 90, warmup: true, remindHour: 19, minPerRep: 2 },
+  settings: { sound: true, voice: true, vibrate: true, model: 'lite', restSec: 90, warmup: true, remindHour: 19, minPerRep: 2, water: true },
   xp: 0,
   slots: {},
   bests: {},
@@ -27,6 +27,7 @@ export const defaultState = (): State => ({
   bossClaimed: [],
   screenSpent: 0,
   ledger: 1,
+  chains: 1,
   screenUntil: null,
   sleep: [],
   pain: [],
@@ -65,7 +66,7 @@ function load(): State {
       const s = JSON.parse(raw) as Partial<State>;
       keepBefore(raw);
       const d = defaultState();
-      const st: State = { ...d, ledger: undefined, ...s, settings: { ...d.settings, ...s.settings } };
+      const st: State = { ...d, ledger: undefined, chains: undefined, ...s, settings: { ...d.settings, ...s.settings } };
       // 1.1: valores de teste pedidos pelo Lucas (10 min por rep, 45 min por ginásio). Uma vez só.
       if (!localStorage.getItem('bombado.mig11')) {
         st.settings.minPerRep = 10;
@@ -73,6 +74,7 @@ function load(): State {
         localStorage.setItem('bombado.mig11', '1');
       }
       fixLedger(st);
+      fixChains(st);
       capBank(st);
       localStorage.setItem(VER, __APP_VERSION__);
       return st;
@@ -107,8 +109,9 @@ export function save(touch = true) {
 /** Substitui o estado em memória (ex.: progresso vindo da nuvem) sem recarregar a página. */
 export function replaceState(next: State) {
   const d = defaultState();
-  Object.assign(state, d, { ledger: undefined }, next, { settings: { ...d.settings, ...next.settings } });
+  Object.assign(state, d, { ledger: undefined, chains: undefined }, next, { settings: { ...d.settings, ...next.settings } });
   fixLedger(state);
+  fixChains(state);
   save(false);
 }
 

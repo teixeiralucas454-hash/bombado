@@ -180,6 +180,14 @@ export function fixLedger(s: State) {
   return true;
 }
 
+/** A 1.6 meteu as flexões de arqueiro antes das declinadas: quem já estava nas declinadas fica nelas. */
+export function fixChains(s: State) {
+  if (s.chains) return;
+  s.chains = 1;
+  const p = s.slots['push-main'];
+  if (p && p.idx >= 4) p.idx = 5;
+}
+
 export const NO_SCROLL_BONUS = 15;
 /** Regista minutos de reels vistos hoje. */
 export function logScroll(s: State, min: number, now = new Date()) {

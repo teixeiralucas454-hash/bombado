@@ -59,7 +59,7 @@ export interface BlockerStatus {
   strict: boolean;
 }
 
-export type BlockerConfig = Partial<Pick<BlockerStatus, 'enabled' | 'where' | 'homeSsid' | 'tiktok' | 'instagram' | 'shorts' | 'sched' | 'awayDays' | 'freeFrom' | 'freeTo' | 'bed' | 'wake' | 'extra' | 'strict'>> & { holidays?: string };
+export type BlockerConfig = Partial<Pick<BlockerStatus, 'enabled' | 'where' | 'homeSsid' | 'tiktok' | 'instagram' | 'shorts' | 'sched' | 'awayDays' | 'freeFrom' | 'freeTo' | 'bed' | 'wake' | 'extra' | 'strict'>> & { holidays?: string; /** Último dia de férias: até lá não há bloqueio à noite. */ vacation?: string };
 
 interface BlockerPlugin {
   status(): Promise<BlockerStatus>;

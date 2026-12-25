@@ -1,4 +1,4 @@
-// Os 27 exercícios vistos como o Lucas os faz: câmara frontal, telemóvel na vertical e de frente.
+// Todos os exercícios vistos como o Lucas os faz: câmara frontal, telemóvel na vertical e de frente.
 // Um corpo em 3D (metros; x = lado, y = altura, z = para a câmara) é projetado por uma câmara a sério, com perspetiva e tremor.
 import { describe, expect, it } from 'vitest';
 import { EX, EXERCISES } from '../data/exercises';
@@ -51,6 +51,8 @@ const REPS: Record<string, Case> = {
   'knee-pushup': { cam: FLOOR, rest: push({ k: [0.12, 0.08, -0.85], a: [0.12, 0.35, -1.1] }), peak: pushLow({ k: [0.12, 0.08, -0.85], a: [0.12, 0.35, -1.1] }) },
   pushup: { cam: FLOOR, rest: push(), peak: pushLow() },
   'diamond-pushup': { cam: FLOOR, rest: push({ w: [0.05, 0.05, 0.02], e: [0.15, 0.32, 0] }), peak: pushLow({ w: [0.05, 0.05, 0.02] }) },
+  // Arqueiro: mãos a quase o dobro dos ombros, e o corpo vai para um lado.
+  'archer-pushup': { cam: { ...FLOOR, d: 2 }, rest: push({ n: [0, 0.55, 0.2], s: [0.19, 0.5, 0], e: [0.35, 0.28, 0], w: [0.5, 0.05, 0.02] }), peak: pushLow({ n: [0.05, 0.24, 0.2], e: [0.42, 0.2, -0.1], w: [0.5, 0.05, 0.02] }) },
   'decline-pushup': { cam: FLOOR, rest: push({ h: [0.12, 0.6, -0.5], k: [0.12, 0.55, -0.93], a: [0.12, 0.5, -1.35] }), peak: pushLow({ h: [0.12, 0.35, -0.5], k: [0.12, 0.44, -0.93], a: [0.12, 0.5, -1.35] }) },
   'pike-pushup': { cam: FLOOR, rest: push({ n: [0, 0.4, 0], s: [0.19, 0.55, -0.12], h: [0.12, 0.95, -0.5], k: [0.12, 0.5, -0.7], a: [0.12, 0.08, -0.85] }), peak: push({ n: [0, 0.08, 0.05], s: [0.19, 0.26, -0.05], e: [0.36, 0.28, -0.1], h: [0.12, 0.75, -0.45], k: [0.12, 0.45, -0.7], a: [0.12, 0.08, -0.85] }) },
   'bench-dip': { cam: WALL, hide: 'w', rest: { n: [0, 1.17, 0.1], s: [0.19, 1, 0], e: [0.24, 0.72, -0.1], w: [0.24, 0.47, -0.05], h: [0.12, 0.5, 0.12], k: [0.13, 0.5, 0.55], a: [0.13, 0.08, 0.7] }, peak: { n: [0, 0.92, 0.1], s: [0.19, 0.74, 0], e: [0.26, 0.74, -0.28], w: [0.24, 0.47, -0.05], h: [0.12, 0.24, 0.12], k: [0.13, 0.45, 0.5], a: [0.13, 0.08, 0.7] } },
@@ -111,7 +113,7 @@ describe('todos os exercícios, de frente e com o telemóvel na vertical', () =>
     it(`${id}: um terço do movimento não conta`, () => expect(play(id, 2, 0.33)).not.toContain('rep'));
     it(`${id}: parado não conta`, () => expect(play(id, 2, 0)).toEqual([]));
   }
-  for (const id of ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'decline-pushup'])
+  for (const id of ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'archer-pushup', 'decline-pushup'])
     it(`${id}: conta com as mãos tapadas`, () => expect(play(id, 3, 1, { hide: 'we' })).toEqual(['rep', 'rep', 'rep']));
   it('negativas: a primeira conta mesmo a começar em cima da cadeira', () => expect(play('pullup-negative', 2, 1, { startAtPeak: true })).toEqual(['rep', 'rep']));
   it('negativas: ficar 3 s com a cabeça acima da barra não estraga a rep', () => {
