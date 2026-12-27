@@ -58,7 +58,7 @@ export function sessionSheet(h: SessionLog, done: () => void) {
   const time = h.manual ? '' : `, ${new Date(h.date).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}`;
   const m = modal(`<h2>${sessionName(h)}</h2><p class="muted">${shortDay(dayOf(h.date))}${time}</p>
     <div class="stats"><div><b>${h.reps}</b><small>Reps</small></div><div><b>${h.minutes ?? 0}</b><small>Min ganhos</small></div><div><b>${h.xp}</b><small>XP</small></div></div>
-    ${[...by].map(([ex, sets]) => `<div class="set-line"><b>${EX[ex]?.name ?? ex}</b><span>${sets.map((s) => `${EX[ex]?.detect.kind === 'hold' ? fmtTime(s.done) : s.done}${s.t ? ' (teste)' : ''}`).join(' · ')}</span>${sets.some((s) => s.e !== undefined) ? `<small class="muted">${sets.filter((s) => s.e !== undefined).map((s) => EFFORT[s.e!]).join(', ')}</small>` : ''}</div>`).join('') || '<p class="muted small">Registado à mão, sem séries.</p>'}
+    ${[...by].map(([ex, sets]) => `<div class="set-line"><a href="#/train/ex/${ex}">${EX[ex]?.name ?? ex}</a><span>${sets.map((s) => `${EX[ex]?.detect.kind === 'hold' ? fmtTime(s.done) : s.done}${s.t ? ' (teste)' : ''}`).join(' · ')}</span>${sets.some((s) => s.e !== undefined) ? `<small class="muted">${sets.filter((s) => s.e !== undefined).map((s) => EFFORT[s.e!]).join(', ')}</small>` : ''}</div>`).join('') || '<p class="muted small">Registado à mão, sem séries.</p>'}
     <button class="btn danger" id="sDel">Apagar treino</button><button class="btn text" data-close>Fechar</button>`);
   $('#sDel', m.el).onclick = () => {
     m.close();

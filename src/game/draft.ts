@@ -25,6 +25,32 @@ export function saveDraft(d: Omit<Draft, 'at'>, now = new Date()) {
 
 export const clearDraft = () => localStorage.removeItem(KEY);
 
+/** A série onde se ia: depois da última com registo (uma a meio conta como feita). */
+export function resumeStep(items: PlannedItem[], logs: SetLog[]) {
+  const left = new Map<string, number>();
+  for (const l of logs) left.set(l.ex, (left.get(l.ex) ?? 0) + 1);
+  let from = 0, at = 0;
+  for (const it of items) {
+    const n = Math.min(it.sets, left.get(it.ex) ?? 0);
+    left.set(it.ex, (left.get(it.ex) ?? 0) - n);
+    if (n) at = from + n;
+    from += it.sets;
+  }
+  return at;
+}
+
+const FRESH_MS = 2 * 36e5;
+/** Um treino do plano interrompido há menos de 2 horas e com séries por fazer: ainda se pode continuar. */
+export function openDraft(now = new Date()): Draft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Draft | null;
+    if (!d || d.kind === 'snack' || !d.logs.some((l) => l.done > 0) || now.getTime() - Date.parse(d.at) > FRESH_MS) return null;
+    return resumeStep(d.items, d.logs) < d.items.reduce((a, it) => a + it.sets, 0) ? d : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Fecha o treino que ficou a meio. Apaga o rascunho primeiro, para nunca contar duas vezes. */
 export function recoverDraft(s: State): Summary | null {
   const raw = localStorage.getItem(KEY);

@@ -81,7 +81,7 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
     }
   };
 
-  const routes = ['#/', '#/train', '#/train/exercises', '#/train/levels', '#/train/plan', '#/train/pause', '#/food', '#/body', '#/body/tape', '#/body/photos', '#/progress', '#/progress/history', '#/progress/awards', '#/reels', '#/reels/block', '#/reels/rules', '#/sleep', '#/sleep/alarm', '#/sleep/bed', '#/settings', '#/settings/session', '#/settings/reminders', '#/settings/ai', '#/settings/data', '#/settings/help', '#/workout/full', '#/unlock/TikTok', '#/session/full'];
+  const routes = ['#/', '#/train', '#/train/exercises', '#/train/ex/pushup', '#/train/levels', '#/train/plan', '#/train/pause', '#/food', '#/body', '#/body/tape', '#/body/photos', '#/progress', '#/progress/history', '#/progress/awards', '#/reels', '#/reels/block', '#/reels/rules', '#/sleep', '#/sleep/alarm', '#/sleep/bed', '#/settings', '#/settings/session', '#/settings/reminders', '#/settings/ai', '#/settings/data', '#/settings/help', '#/workout/full', '#/unlock/TikTok', '#/session/full'];
   // Vários ecrãs ao mesmo tempo, para não demorar 10 minutos.
   const pool = async (list, n, job) => {
     const q = [...list];

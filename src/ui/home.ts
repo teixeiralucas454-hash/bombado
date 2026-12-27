@@ -73,7 +73,7 @@ export function home() {
   if (away) {
     const trip = away.why === 'ferias';
     hero = `<section class="hero"><p class="eyebrow">${trip ? 'Férias' : 'Doente'}</p><h2>Até ${shortDay(away.until)}</h2>
-      <p class="muted">A streak está guardada. ${trip ? `Sem bloqueio à noite.${doneToday ? ' Treino de hoje feito.' : ' Se treinares, os minutos contam na mesma.'}` : 'Quando voltares, os alvos baixam um pouco.'}</p>
+      <p class="muted">A streak está guardada. ${trip ? `${away.block ? 'Sem bloqueio à noite.' : 'Reels livres.'}${doneToday ? ' Treino de hoje feito.' : ' Se treinares, os minutos contam na mesma.'}` : 'Quando voltares, os alvos baixam um pouco.'}</p>
       ${trip ? go(doneToday ? 'Treinar outra vez' : 'Treinar (opcional)') + plan : ''}
       <a class="btn text" href="#/train/pause">${trip ? 'Mudar as datas' : 'Já estou melhor'}</a></section>`;
   } else if (doneToday) {
@@ -168,5 +168,5 @@ export async function blockLine(id: string) {
   const stalled = st.service && st.running === false;
   const off = !st.service || !st.enabled || stalled;
   el.classList.toggle('bad', off);
-  el.textContent = stalled ? 'O Android parou o bloqueio' : !st.service ? 'Bloqueio desligado: falta dar acesso' : !st.enabled ? 'Bloqueio desligado' : (st.testUntil ?? 0) > Date.now() ? `Emergência: tudo aberto até às ${new Date(st.testUntil!).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}` : st.bedtimeNow ? 'Hora de dormir: tudo bloqueado' : st.homeNow || st.where === 'always' ? 'Bloqueio ligado' : 'Fora de casa: sem bloqueio';
+  el.textContent = stalled ? 'O Android parou o bloqueio' : !st.service ? 'Bloqueio desligado: falta dar acesso' : !st.enabled ? 'Bloqueio desligado' : (st.testUntil ?? 0) > Date.now() ? `Emergência: tudo aberto até às ${new Date(st.testUntil!).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}` : st.freeTrip ? 'Férias: reels livres' : st.bedtimeNow ? 'Hora de dormir: tudo bloqueado' : st.homeNow || st.where === 'always' ? 'Bloqueio ligado' : 'Fora de casa: sem bloqueio';
 }

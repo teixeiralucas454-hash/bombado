@@ -96,7 +96,7 @@ async function run(s: State) {
   await b.setWidget(widgetText(s));
   // As férias podem ser marcadas com antecedência: o Android recebe as duas datas e decide no próprio dia.
   const trip = s.away?.why === 'ferias' && s.away.until >= dayKey(new Date()) ? s.away : null;
-  const st = await b.configure({ strict: missedYesterday(s), vacation: trip?.until ?? '', vacationFrom: trip?.from ?? '' });
+  const st = await b.configure({ strict: missedYesterday(s), vacation: trip?.until ?? '', vacationFrom: trip?.from ?? '', vacationFree: !!trip && !trip.block });
   await bedReminder(st.bed, awayNow(s)?.why === 'ferias');
   // Resumo às 21h com o que se fez hoje (só se houve treino).
   const m = musclesToday(s);

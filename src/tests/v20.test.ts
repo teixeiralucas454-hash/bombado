@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanKey, explain, looksLikeKey, photoFood, readBody, readFood, setKey } from '../ai/gemini';
 import { mergeStates } from '../cloud/merge';
-import { awayNext, awayNow, daysBetween, endAway, removeNight, removeSession, removeWeight, setAway, setNight, setWeight } from '../game/records';
+import { awayNext, awayNow, daysBetween, endAway, freeDay, removeNight, removeSession, removeWeight, setAway, setNight, setWeight } from '../game/records';
 import { logDay, unlogDay } from '../game/finish';
-import { screenBalance } from '../game/extras';
+import { noScrollBonus, screenBalance } from '../game/extras';
 import { defaultState, exportData, state } from '../store';
 import type { State } from '../types';
 
@@ -26,6 +26,19 @@ describe('férias com datas', () => {
     endAway(s, '2027-08-11');
     expect(s.away).toBeNull();
     expect(s.usedShields).toEqual(['2027-08-10', '2027-08-11']);
+  });
+  it('os reels ficam livres por defeito, ou bloqueados se ele escolher', () => {
+    const s = fresh();
+    setAway(s, '2027-08-10', '2027-08-12', 'ferias', '2027-08-01');
+    expect(freeDay(s, '2027-08-09')).toBe(false);
+    expect(freeDay(s, '2027-08-10')).toBe(true);
+    s.scrollDays = { '2027-08-01': 5 };
+    expect(noScrollBonus(s, new Date(2027, 7, 11, 9))).toBe(0); // dia livre: não se sabe se houve scroll
+    setAway(s, '2027-08-10', '2027-08-12', 'ferias', '2027-08-01', true);
+    expect(freeDay(s, '2027-08-10')).toBe(false);
+    expect(noScrollBonus(s, new Date(2027, 7, 11, 9))).toBe(15);
+    setAway(s, '2027-08-10', '2027-08-12', 'doente', '2027-08-01');
+    expect(freeDay(s, '2027-08-10')).toBe(false);
   });
   it('recusa datas trocadas ou já passadas, e atravessa o mês', () => {
     const s = fresh();

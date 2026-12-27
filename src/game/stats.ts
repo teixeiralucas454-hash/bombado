@@ -1,6 +1,6 @@
 // Estatísticas derivadas do histórico (para gráficos).
 import { EX } from '../data/exercises';
-import type { SessionLog, WorkoutKind } from '../types';
+import type { SessionLog, SetLog } from '../types';
 
 const DAY = 86_400_000;
 const mondayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
@@ -20,12 +20,50 @@ export function weeklyReps(history: SessionLog[], weeks = 8, now = new Date()) {
   return { values: out, labels };
 }
 
-/** Melhor série (reps, ignorando isometrias) em cada treino completo de um tipo: mostra a força a subir. */
-export function bestSetTrend(history: SessionLog[], kind: WorkoutKind, last = 12) {
-  return history
-    .filter((h) => h.complete && h.kind === kind)
-    .slice(-last)
-    .map((h) => Math.max(0, ...h.sets.filter((s) => EX[s.ex]?.detect.kind !== 'hold').map((s) => s.done)));
+/** Cada treino em que se fez um exercício, do mais antigo para o mais recente. */
+export function exerciseLog(history: SessionLog[], ex: string) {
+  return history.flatMap((h) => {
+    const sets = h.sets.filter((x) => x.ex === ex && x.done > 0).map((x) => x.done);
+    return sets.length ? [{ date: h.date, sets, best: Math.max(...sets) }] : [];
+  });
+}
+
+export interface ExLine {
+  ex: string;
+  sets: number[];
+  /** Diferença para a última vez, nas séries que as duas têm em comum. null se é a primeira. */
+  diff: number | null;
+}
+/** O treino que acabou, exercício a exercício, comparado com a última vez de cada um. */
+export function compareLast(before: SessionLog[], sets: SetLog[]): ExLine[] {
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+  return [...new Set(sets.filter((x) => x.done > 0).map((x) => x.ex))].map((ex) => {
+    const now = sets.filter((x) => x.ex === ex && x.done > 0).map((x) => x.done);
+    const prev = exerciseLog(before, ex).pop()?.sets, n = Math.min(now.length, prev?.length ?? 0);
+    return { ex, sets: now, diff: prev ? sum(now.slice(0, n)) - sum(prev.slice(0, n)) : null };
+  });
+}
+
+const MUSCLE: [string, RegExp][] = [['Peito', /peito/i], ['Ombros', /ombros/i], ['Tríceps', /tríceps/i], ['Costas', /costas/i], ['Bíceps', /bíceps/i], ['Abdominais', /abdominais/i], ['Quadríceps', /quadríceps/i], ['Glúteos', /glúteos/i], ['Posteriores', /isquiotibiais/i]];
+const STRETCH = new Set(['deep-squat', 'hip-flexor', 'doorway-stretch']);
+/**
+ * Séries por músculo nos últimos 7 dias. O músculo principal conta uma série inteira e os outros meia,
+ * como nas meta-análises de volume (Pelland et al., Sports Medicine).
+ */
+export function muscleSets(history: SessionLog[], now = new Date()) {
+  const out = new Map(MUSCLE.map(([m]) => [m, 0]));
+  for (const h of history) {
+    const age = now.getTime() - Date.parse(h.date);
+    if (age < 0 || age > 7 * DAY) continue;
+    for (const x of h.sets) {
+      if (!x.done || STRETCH.has(x.ex)) continue;
+      (EX[x.ex]?.muscles ?? '').split(',').forEach((part, i) => {
+        const m = MUSCLE.find(([, re]) => re.test(part))?.[0];
+        if (m) out.set(m, out.get(m)! + (i ? 0.5 : 1));
+      });
+    }
+  }
+  return [...out].map(([muscle, sets]) => ({ muscle, sets }));
 }
 
 /**

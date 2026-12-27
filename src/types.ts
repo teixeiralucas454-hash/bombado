@@ -317,7 +317,7 @@ export interface State {
   /** Medidas de 2 em 2 semanas (cm). */
   measures: { date: string; arm?: number; chest?: number; waist?: number; thigh?: number; shoulders?: number }[];
   /** Férias ou doente: entre estas datas (YYYY-MM-DD) não há treino marcado nem streak perdida. */
-  away: { from?: string; until: string; why: 'ferias' | 'doente' } | null;
+  away: { from?: string; until: string; why: 'ferias' | 'doente'; /** Só nas férias: continua a bloquear os reels de dia (por defeito ficam livres). */ block?: boolean } | null;
   /** Registos apagados ("w:2026-12-24" → quando), para a nuvem não os trazer de volta. */
   deleted?: Record<string, number>;
 }

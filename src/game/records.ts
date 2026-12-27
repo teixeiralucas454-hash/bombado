@@ -71,6 +71,11 @@ export const reviveGym = (s: State, k: string) => revive(s, `g:${k}`);
 
 // ---------------------------------------------------------------- férias e pausas
 export const awayNow = (s: State, k = dayKey(new Date())) => (s.away && (s.away.from ?? '') <= k && s.away.until >= k ? s.away : null);
+/** Nesse dia está de férias com os reels livres? */
+export const freeDay = (s: State, k = dayKey(new Date())) => {
+  const a = awayNow(s, k);
+  return a?.why === 'ferias' && !a.block;
+};
 /** Pausa marcada que ainda não começou. */
 export const awayNext = (s: State, k = dayKey(new Date())) => (s.away?.from && s.away.from > k ? s.away : null);
 export function daysBetween(from: string, until: string) {
@@ -90,10 +95,10 @@ export function endAway(s: State, t = dayKey(new Date())) {
   s.away = null;
 }
 /** Marca a pausa e protege a streak nesses dias. */
-export function setAway(s: State, from: string, until: string, why: 'ferias' | 'doente', t = dayKey(new Date())) {
+export function setAway(s: State, from: string, until: string, why: 'ferias' | 'doente', t = dayKey(new Date()), block = false) {
   if (until < from || until < t) return false;
   endAway(s, t);
-  s.away = { from, until, why };
+  s.away = { from, until, why, ...(why === 'ferias' && block ? { block: true } : {}) };
   s.usedShields = [...new Set([...s.usedShields, ...daysBetween(from, until)])].sort();
   return true;
 }

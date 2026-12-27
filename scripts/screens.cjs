@@ -123,7 +123,7 @@ const seed = (full) => ({
   await p.context().close();
 
   // ---- fotografar tudo, com e sem dados, e procurar o que sai do ecrã
-  const routes = ['', 'train', 'train/exercises', 'train/levels', 'train/plan', 'train/pause', 'food', 'body', 'body/tape', 'body/photos', 'progress', 'progress/history', 'progress/awards', 'reels', 'reels/block', 'reels/rules', 'sleep', 'sleep/alarm', 'sleep/bed', 'settings', 'settings/session', 'settings/reminders', 'settings/ai', 'settings/data', 'settings/help'];
+  const routes = ['', 'train', 'train/exercises', 'train/ex/pushup', 'train/ex/plank', 'train/levels', 'train/plan', 'train/pause', 'food', 'body', 'body/tape', 'body/photos', 'progress', 'progress/history', 'progress/awards', 'reels', 'reels/block', 'reels/rules', 'sleep', 'sleep/alarm', 'sleep/bed', 'settings', 'settings/session', 'settings/reminders', 'settings/ai', 'settings/data', 'settings/help'];
   await Promise.all([[true, null, 'c'], [false, null, 'v'], [true, { width: 340, height: 700 }, 'p']].map(async ([full, size, tag]) => {
     const q = await open(full, true, size ?? undefined);
     for (const r of routes) {
@@ -132,7 +132,7 @@ const seed = (full) => ({
       if (wide.length) ok(false, `${tag} ${r || 'hoje'}: sai do ecrã ${wide}`);
       const small = await q.evaluate(() => [...document.querySelectorAll('#app button, #app a.btn, #app a.row-item, #app .tabs a')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.height < 40; }).slice(0, 3).map((e) => e.className + ' ' + e.textContent.trim().slice(0, 20)));
       if (small.length && tag === 'c') console.log('     pequeno', r || 'hoje', small);
-      await q.screenshot({ path: `${out}/${tag}-${(r || 'hoje').replace('/', '-')}.png`, fullPage: true });
+      await q.screenshot({ path: `${out}/${tag}-${(r || 'hoje').replace(/\//g, '-')}.png`, fullPage: true });
     }
     await q.context().close();
   }));

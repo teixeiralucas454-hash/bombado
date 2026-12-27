@@ -138,12 +138,21 @@ final class HomeNetwork {
         return String.format(Locale.ROOT, "%04d-%02d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
     }
 
+    /** De férias hoje. */
+    static boolean onTrip(SharedPreferences sp) {
+        String t = today();
+        return t.compareTo(sp.getString(BlockerPrefs.VACATION, "")) <= 0 && t.compareTo(sp.getString(BlockerPrefs.VACATION_FROM, "")) >= 0;
+    }
+
+    /** De férias hoje e com os reels livres: não bloqueia nem conta tempo. */
+    static boolean freeTrip(SharedPreferences sp) {
+        return sp.getBoolean(BlockerPrefs.VACATION_FREE, false) && onTrip(sp);
+    }
+
     /** Depois da hora de deitar e antes de acordar (a janela pode passar da meia-noite). */
     static boolean bedtime(SharedPreferences sp) {
         int bed = sp.getInt(BlockerPrefs.BED, -1);
-        String t = today();
-        boolean trip = t.compareTo(sp.getString(BlockerPrefs.VACATION, "")) <= 0 && t.compareTo(sp.getString(BlockerPrefs.VACATION_FROM, "")) >= 0;
-        if (bed < 0 || trip) return false; // de férias não há hora de deitar
+        if (bed < 0 || onTrip(sp)) return false; // de férias não há hora de deitar
         int wake = sp.getInt(BlockerPrefs.WAKE, 7 * 60);
         int m = minuteOfDay();
         return bed > wake ? (m >= bed || m < wake) : (m >= bed && m < wake);

@@ -84,6 +84,7 @@ public class BlockerPlugin extends Plugin {
         r.put("bed", sp.getInt(BlockerPrefs.BED, -1));
         r.put("wake", sp.getInt(BlockerPrefs.WAKE, 7 * 60));
         r.put("bedtimeNow", HomeNetwork.bedtime(sp));
+        r.put("freeTrip", HomeNetwork.freeTrip(sp));
         r.put("extra", sp.getString(BlockerPrefs.EXTRA, ""));
         r.put("strict", sp.getBoolean(BlockerPrefs.STRICT, false));
         r.put("meterMs", sp.getLong(BlockerPrefs.METER_MS, 0));
@@ -112,6 +113,7 @@ public class BlockerPlugin extends Plugin {
         if (call.getData().has("extra")) e.putString(BlockerPrefs.EXTRA, call.getString("extra"));
         if (call.getData().has("vacation")) e.putString(BlockerPrefs.VACATION, call.getString("vacation", ""));
         if (call.getData().has("vacationFrom")) e.putString(BlockerPrefs.VACATION_FROM, call.getString("vacationFrom", ""));
+        if (call.getData().has("vacationFree")) e.putBoolean(BlockerPrefs.VACATION_FREE, Boolean.TRUE.equals(call.getBoolean("vacationFree")));
         if (call.getData().has("strict")) e.putBoolean(BlockerPrefs.STRICT, Boolean.TRUE.equals(call.getBoolean("strict")));
         e.apply();
         status(call);

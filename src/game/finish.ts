@@ -4,6 +4,7 @@ import { dayKey, dayOf, progress, type PlannedItem, type Unlock } from '../data/
 import type { Quest, SetLog, State, WorkoutKind } from '../types';
 import { capBank, screenBalance, screenEarned, sessionMinutes } from './extras';
 import { buryGym, burySession, reviveGym, reviveSession } from './records';
+import { compareLast, type ExLine } from './stats';
 import { updateQuests } from './quests';
 import { BONUS, checkAchievements, levelInfo, rollChest, streak, type Chest } from './rewards';
 
@@ -25,7 +26,9 @@ export interface Summary {
   streak: number;
   complete: boolean;
   perfect: boolean;
-  /** Qualidade média das reps (0..1), ou null se só houve isometrias. */
+  /** O que se fez em cada exercício, comparado com a última vez. */
+  lines: ExLine[];
+  /** Qualidade média das reps vistas pela câmara (0..1), ou null se não viu nenhuma. */
   quality: number | null;
   quests: Quest[];
   dailyChest: Chest | null;
@@ -60,6 +63,7 @@ export function finishSession(
   }
   const minutes = sessionMinutes(s, logs, now);
   const session = { date: now.toISOString(), kind, xp: 0, reps, sets: logs, perfect, complete, bestCombo, minutes };
+  const lines = compareLast(s.history, logs);
   s.history.push(session);
   const lost = Math.round(capBank(s));
 
@@ -81,8 +85,9 @@ export function finishSession(
     if (chest.shield) s.shields++;
     if (chest.title) s.titles.push(chest.title);
   }
-  const repLogs = logs.filter((l) => !isHold(l.ex) && l.done > 0);
-  const quality = reps ? repLogs.reduce((a, l) => a + (l.q ?? 0) * l.done, 0) / reps : null;
+  // Só as reps que a câmara viu têm nota: as contadas à mão não a podem baixar.
+  const seen = logs.filter((l) => !isHold(l.ex) && l.q !== undefined).map((l) => ({ q: l.q!, n: l.done - (l.m ?? 0) })), nSeen = seen.reduce((a, x) => a + x.n, 0);
+  const quality = nSeen > 0 ? seen.reduce((a, x) => a + x.q * x.n, 0) / nSeen : null;
   const qs = updateQuests(s, {
     reps,
     combo: bestCombo,
@@ -98,7 +103,7 @@ export function finishSession(
   return {
     kind, reps, minutes, balance: screenBalance(s), lost, repXp: Math.round(repXp), bonuses, xpBefore, xpAfter: s.xp, unlocks,
     achievements: achievements.map(({ icon, name, desc, xp }) => ({ icon, name, desc, xp })),
-    chest, streak: st, complete, perfect, quality, quests: qs.done, dailyChest: qs.chest,
+    chest, streak: st, complete, perfect, quality, quests: qs.done, dailyChest: qs.chest, lines,
   };
 }
 

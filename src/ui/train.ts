@@ -2,8 +2,9 @@
 import { EX } from '../data/exercises';
 import { buildWorkout, coach, initialSlots, nextKind, WORKOUTS } from '../data/plan';
 import { weakPoint } from '../game/body';
+import { canChangeAt, stampChange } from '../game/extras';
 import { primeAudio } from '../game/fx';
-import { awayNext, awayNow, daysBetween, endAway, setAway } from '../game/records';
+import { awayNext, awayNow, daysBetween, endAway, freeDay, setAway } from '../game/records';
 import { GROUPS, recovery } from '../game/recovery';
 import { save, state } from '../store';
 import type { PainArea, Profile, WorkoutKind } from '../types';
@@ -11,6 +12,8 @@ import { $, app, bind, esc, fmtTime, toast } from './dom';
 import { exFigure } from './figure';
 import { startWorkout } from './home';
 import { icon } from './icons';
+import { lockLine, watchLocks } from './lock';
+import { isAndroidApp } from '../native/blocker';
 import { choose, empty, head, menu, monthGrid, nav, row, shift, shortDay, today, undoable } from './shell';
 
 export const DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -44,14 +47,14 @@ function start() {
 }
 
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+let query = ''; // a procura mantém-se ao voltar da página de um exercício
 function library(q: string) {
   const words = plain(q).split(/\s+/).filter(Boolean);
   const out = LIB.map(([g, ids]) => {
     const hit = ids.filter((id) => words.every((w) => plain(`${EX[id]!.name} ${EX[id]!.muscles} ${g}`).includes(w)));
     return hit.length ? `<h3>${g}</h3>${hit.map((id) => {
       const e = EX[id]!, best = state.bests[id];
-      return `<details class="card ex"><summary>${exFigure(e, 'tiny')}<span>${e.name}<small class="muted">${best ? `Recorde: ${e.detect.kind === 'hold' ? fmtTime(best) : best}` : e.muscles}</small></span><a class="ex-go" href="#/session/free/${id}" aria-label="Fazer ${e.name} agora">${icon('play', 18)}</a></summary>
-        ${exFigure(e)}<p class="small muted">${e.muscles}</p><ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul><p class="cam">${icon('phone', 16)} ${e.camera}</p></details>`;
+      return `<div class="card ex"><a class="ex-open" href="#/train/ex/${id}">${exFigure(e, 'tiny')}<span>${e.name}<small class="muted">${best ? `Recorde: ${e.detect.kind === 'hold' ? fmtTime(best) : best}` : e.muscles}</small></span></a><a class="ex-go" href="#/session/free/${id}" aria-label="Fazer ${e.name} agora">${icon('play', 18)}</a></div>`;
     }).join('')}` : '';
   }).join('');
   return out || empty('dumbbell', 'Nenhum exercício', 'Procura pelo nome ou pelo músculo, por exemplo "peito".');
@@ -74,10 +77,10 @@ export function trainScreen(tab = '') {
   if (tab === 'pause') return pauseScreen();
   const lib = tab === 'exercises', lev = tab === 'levels';
   app.innerHTML = `<main class="screen">${head({ title: 'Treino', tabs: [['#/train', 'Começar', !lib && !lev], ['#/train/exercises', 'Exercícios', lib], ['#/train/levels', 'Níveis', lev]] })}
-    ${lib ? `<label class="search">${icon('search')}<input id="exq" type="search" placeholder="Nome ou músculo" aria-label="Procurar exercício" autocomplete="off"></label><div id="lib">${library('')}</div>` : lev ? levels() : start()}
+    ${lib ? `<label class="search">${icon('search')}<input id="exq" type="search" placeholder="Nome ou músculo" aria-label="Procurar exercício" autocomplete="off" value="${esc(query)}"></label><div id="lib">${library(query)}</div>` : lev ? levels() : start()}
   </main>${nav('#/train')}`;
   const q = document.querySelector<HTMLInputElement>('#exq');
-  if (q) q.oninput = () => ($('#lib').innerHTML = library(q.value));
+  if (q) q.oninput = () => ($('#lib').innerHTML = library((query = q.value)));
   bind(app, {
     go: (el) => startWorkout(el.dataset.kind as WorkoutKind),
     snack: () => {
@@ -136,21 +139,26 @@ function planScreen() {
 }
 
 // ---------------------------------------------------------------- férias e pausas
-let trip: { why: 'ferias' | 'doente'; from: string | null; until: string | null; month: [number, number] } | null = null;
+let trip: { why: 'ferias' | 'doente'; from: string | null; until: string | null; block: boolean; month: [number, number] } | null = null;
 function pauseScreen() {
   const t = today(), cur = state.away && state.away.until >= t ? state.away : null;
   const now = new Date();
-  const d = (trip ??= { why: cur?.why ?? 'ferias', from: cur ? (cur.from ?? t) : null, until: cur?.until ?? null, month: [now.getFullYear(), now.getMonth()] });
+  const d = (trip ??= { why: cur?.why ?? 'ferias', from: cur ? (cur.from ?? t) : null, until: cur?.until ?? null, block: !!cur?.block, month: [now.getFullYear(), now.getMonth()] });
   const n = d.from && d.until ? daysBetween(d.from, d.until).length : 0;
   const active = cur && (cur.from ?? '') <= t;
-  const changed = !cur || cur.why !== d.why || (cur.from ?? t) !== d.from || cur.until !== d.until;
+  const changed = !cur || cur.why !== d.why || (cur.from ?? t) !== d.from || cur.until !== d.until || (d.why === 'ferias' && !!cur.block !== d.block);
+  // Abrir os reels já hoje é mudar o bloqueio: segue a regra das 24 h. Voltar a bloquear pode-se sempre.
+  const frees = isAndroidApp() && d.why === 'ferias' && !d.block && !!d.from && d.from <= t && !freeDay(state);
+  const shut = frees && !canChangeAt(state.settings.blockAt);
   app.innerHTML = `<main class="screen">${head({ title: 'Férias e pausas', back: ['#/train', 'Treino'] })}
     ${cur ? `<section class="card on-now"><b>${active ? (cur.why === 'ferias' ? 'Estás de férias' : 'Estás doente') : cur.why === 'ferias' ? 'Férias marcadas' : 'Pausa marcada'}</b><p class="muted">${active ? '' : `De ${shortDay(cur.from!)} `}${active ? 'Até' : 'a'} ${shortDay(cur.until)}</p><button class="btn secondary" data-action="end">${active ? 'Acabar hoje' : 'Desmarcar'}</button></section>` : ''}
     <div class="seg"><button class="${d.why === 'ferias' ? 'on' : ''}" data-action="why" data-v="ferias">Férias</button><button class="${d.why === 'doente' ? 'on' : ''}" data-action="why" data-v="doente">Doente</button></div>
     <section class="card"><div class="range"><div class="${d.from && !d.until ? '' : 'on'}"><small>Primeiro dia</small><b>${d.from ? shortDay(d.from) : 'Escolhe'}</b></div><div class="${d.from && !d.until ? 'on' : ''}"><small>Último dia</small><b>${d.until ? shortDay(d.until) : d.from ? 'Escolhe' : '–'}</b></div></div>
       ${monthGrid(...d.month, (k) => ({ off: k < shift(t, -14), cls: k === d.from || k === d.until ? 'edge' : d.from && d.until && k > d.from && k < d.until ? 'in' : '', label: k === d.from ? 'primeiro dia' : k === d.until ? 'último dia' : '' }))}</section>
-    <button class="btn primary" data-action="save" ${n && changed ? '' : 'disabled'}>${n ? `${cur ? 'Mudar para' : 'Marcar'} ${n} ${n === 1 ? 'dia' : 'dias'}` : d.from ? 'Toca no último dia' : 'Toca no primeiro dia'}</button>
-    <ul class="facts">${(d.why === 'ferias' ? ['A streak fica guardada.', 'Não há bloqueio de reels à noite. De dia, em casa, continua.', 'Podes treinar na mesma, e os minutos contam.'] : ['A streak fica guardada e não há treino marcado.', 'Quando voltares, os alvos baixam um pouco.', 'O bloqueio de reels continua igual.']).map((x) => `<li>${x}</li>`).join('')}</ul>
+    ${d.why === 'ferias' ? `<section class="group"><label class="toggle"><input type="checkbox" id="tripBlock" ${d.block ? 'checked' : ''}><span>Bloquear reels nestes dias</span></label>
+      <p class="muted small">${d.block ? 'Em casa e sem minutos, os reels ficam bloqueados. À noite não.' : 'Reels livres de dia e de noite, sem gastar minutos.'}</p>${frees && n ? lockLine(state.settings.blockAt) : ''}</section>` : ''}
+    <button class="btn primary" data-action="save" ${n && changed && !shut ? '' : 'disabled'}>${cur && n && cur.from === d.from && cur.until === d.until && cur.why === d.why ? 'Guardar' : n ? `${cur ? 'Mudar para' : 'Marcar'} ${n} ${n === 1 ? 'dia' : 'dias'}` : d.from ? 'Toca no último dia' : 'Toca no primeiro dia'}</button>
+    <ul class="facts">${(d.why === 'ferias' ? ['A streak fica guardada.', 'Podes treinar na mesma, e os minutos contam.'] : ['A streak fica guardada e não há treino marcado.', 'Quando voltares, os alvos baixam um pouco.', 'O bloqueio de reels continua igual.']).map((x) => `<li>${x}</li>`).join('')}</ul>
   </main>${nav('#/train')}`;
   bind(app, {
     why: (el) => {
@@ -159,7 +167,9 @@ function pauseScreen() {
     },
     save: () => {
       if (!d.from || !d.until) return;
-      if (!setAway(state, d.from, d.until, d.why)) return toast('O último dia já passou');
+      if (shut) return;
+      if (!setAway(state, d.from, d.until, d.why, t, d.block)) return toast('O último dia já passou');
+      if (frees) state.settings.blockAt = stampChange(state.settings.blockAt);
       save();
       trip = null;
       toast(d.from > t ? `Marcado a partir de ${shortDay(d.from)}` : d.why === 'ferias' ? 'Boas férias. A streak fica guardada.' : 'Descansa. A streak fica guardada.');
@@ -170,6 +180,9 @@ function pauseScreen() {
       undoable(active ? 'Bem-vindo de volta' : 'Pausa desmarcada', ['away', 'usedShields'], () => endAway(state), () => ((trip = null), pauseScreen()));
     },
   });
+  const box = document.getElementById('tripBlock') as HTMLInputElement | null;
+  if (box) box.onchange = () => ((d.block = box.checked), pauseScreen());
+  if (frees) watchLocks(app, pauseScreen);
   $('.cal').addEventListener('click', (e) => {
     const el = e.target as Element, mv = el.closest<HTMLElement>('[data-month]'), day = el.closest<HTMLElement>('[data-k]')?.dataset.k;
     if (mv) {

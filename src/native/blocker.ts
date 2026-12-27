@@ -53,13 +53,15 @@ export interface BlockerStatus {
   bed: number;
   wake: number;
   bedtimeNow: boolean;
+  /** Férias com os reels livres, hoje. */
+  freeTrip?: boolean;
   /** Outras apps bloqueadas inteiras (pacotes separados por vírgulas). */
   extra: string;
   /** Compromisso: falhou o treino marcado, sem emergência hoje. */
   strict: boolean;
 }
 
-export type BlockerConfig = Partial<Pick<BlockerStatus, 'enabled' | 'where' | 'homeSsid' | 'tiktok' | 'instagram' | 'shorts' | 'sched' | 'awayDays' | 'freeFrom' | 'freeTo' | 'bed' | 'wake' | 'extra' | 'strict'>> & { holidays?: string; /** Último dia de férias: até lá não há bloqueio à noite. */ vacation?: string; /** Primeiro dia (vazio = já começaram). */ vacationFrom?: string };
+export type BlockerConfig = Partial<Pick<BlockerStatus, 'enabled' | 'where' | 'homeSsid' | 'tiktok' | 'instagram' | 'shorts' | 'sched' | 'awayDays' | 'freeFrom' | 'freeTo' | 'bed' | 'wake' | 'extra' | 'strict'>> & { holidays?: string; /** Último dia de férias: até lá não há bloqueio à noite. */ vacation?: string; /** Primeiro dia (vazio = já começaram). */ vacationFrom?: string; /** Nas férias os reels ficam livres, também de dia. */ vacationFree?: boolean };
 
 interface BlockerPlugin {
   status(): Promise<BlockerStatus>;

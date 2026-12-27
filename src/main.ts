@@ -6,8 +6,9 @@ import type { Summary } from './game/finish';
 import { applyShields } from './game/rewards';
 import { save, state } from './store';
 import type { WorkoutKind } from './types';
-import { app, goHome, report, toast } from './ui/dom';
-import { recoverDraft } from './game/draft';
+import { app, goHome, modal, report, toast } from './ui/dom';
+import { openDraft, recoverDraft } from './game/draft';
+import { exerciseScreen } from './ui/exercise';
 import { foodScreen } from './ui/food';
 import { home } from './ui/home';
 import { progressScreen } from './ui/progress';
@@ -56,6 +57,34 @@ function route() {
 /** Endereços de antes da 2.0 (widget, avisos e atalhos já criados). */
 const OLD: Record<string, string> = { pt: 'body', exercises: 'train/exercises', profile: 'settings', 'profile/sleep': 'sleep', 'profile/alarm': 'sleep/alarm', 'profile/block': 'reels/block', 'profile/minutes': 'reels/rules', 'profile/training': 'train', 'profile/data': 'settings/data' };
 
+/** Fecha o treino interrompido e guarda o que foi feito. */
+function closeDraft() {
+  try {
+    const r = recoverDraft(state);
+    if (!r) return;
+    save();
+    toast(`Guardei o treino que ficou a meio: +${r.minutes - r.lost} min`, 4000);
+  } catch (e) {
+    report('recuperar treino', e);
+  }
+}
+
+/** De volta ao Hoje com um treino a meio: continuar ou acabar. Fechar a pergunta guarda o que foi feito. */
+function askResume(kind: WorkoutKind, sets: number) {
+  let go = false;
+  const m = modal(`<h2>Continuar o treino?</h2><p class="muted">Ficou a meio, com ${sets} ${sets === 1 ? 'série feita' : 'séries feitas'}. Nada se perdeu.</p>
+    <button class="btn primary" id="rsGo">Continuar</button><button class="btn text" data-close>Acabar e guardar</button>`, () => {
+    if (go) return;
+    closeDraft();
+    home();
+  });
+  m.el.querySelector<HTMLElement>('#rsGo')!.onclick = () => {
+    go = true;
+    m.close();
+    location.hash = `#/session/${kind}/resume`;
+  };
+}
+
 function draw(): unknown {
   const old = OLD[location.hash.slice(2)];
   if (old) return void location.replace(`#/${old}`);
@@ -63,18 +92,12 @@ function draw(): unknown {
   if (!state.profile && page !== 'start' && page !== 'login') return void (location.hash = '#/start');
   window.scrollTo(0, 0);
   if (isRinging() && page !== 'alarm') return void (location.hash = '#/alarm');
-  // Um treino que ficou a meio (app fechada pelo Android, outro ecrã à frente) é fechado aqui: as reps contam.
-  if (page !== 'session' && page !== 'alarm' && state.profile) {
-    try {
-      const r = recoverDraft(state);
-      if (r) {
-        save();
-        toast(`Guardei o treino que ficou a meio: +${r.minutes - r.lost} min`, 4000);
-      }
-    } catch (e) {
-      report('recuperar treino', e);
-    }
-  }
+  // Um treino que ficou a meio (app fechada pelo Android, outro ecrã à frente): no Hoje pergunta-se se continua,
+  // nos outros ecrãs é fechado já, porque os minutos podem fazer falta.
+  const isHome = !['train', 'food', 'body', 'progress', 'reels', 'sleep', 'settings', 'workout', 'session', 'alarm', 'unlock', 'summary', 'start', 'login'].includes(page);
+  const open = isHome && state.profile ? openDraft() : null;
+  const resume = page === 'session' && extra === 'resume' ? openDraft() : null;
+  if (!open && !resume && page !== 'alarm' && state.profile) closeDraft();
   document.querySelectorAll('.modal').forEach((m) => m.remove()); // uma folha aberta não passa para o ecrã seguinte
   switch (page) {
     case 'start':
@@ -83,7 +106,7 @@ function draw(): unknown {
       return loginScreen();
     case 'train':
       if (arg !== 'pause') resetTrip();
-      return trainScreen(arg);
+      return arg === 'ex' ? exerciseScreen(extra ?? '') : trainScreen(arg);
     case 'food':
       return foodScreen(arg);
     case 'body':
@@ -110,7 +133,7 @@ function draw(): unknown {
           // Mini-série vinda do ecrã de bloqueio: desbloqueia já com os minutos ganhos e volta à app.
           if (!free && kind === 'snack' && extra && isNative()) return import('./ui/blocker').then((b) => b.afterSnack(decodeURIComponent(extra)));
           location.replace('#/summary');
-        }, free),
+        }, free, resume),
       );
     }
     case 'alarm':
@@ -120,7 +143,9 @@ function draw(): unknown {
     case 'summary':
       return lastSummary ? summaryScreen(lastSummary) : home();
     default:
-      return home();
+      home();
+      if (open) askResume(open.kind, open.logs.filter((l) => l.done > 0).length);
+      return;
   }
 }
 

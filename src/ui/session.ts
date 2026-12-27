@@ -4,7 +4,7 @@ import { buildWorkout, type PlannedItem } from '../data/plan';
 import { finishSession, type Summary } from '../game/finish';
 import { confetti, fx, speak } from '../game/fx';
 import { comboMult, holdXpPerSec, repXp } from '../game/rewards';
-import { clearDraft, saveDraft } from '../game/draft';
+import { clearDraft, resumeStep, saveDraft, type Draft } from '../game/draft';
 import { bankCap, bankRoom, GOOD_FORM, sessionMinutes } from '../game/extras';
 import { countsReps, GapCounter, HoldTimer, RepCounter, type Grade, type Landmark, type Tracker } from '../pose/engine';
 import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
@@ -26,18 +26,18 @@ const GRADE_MULT: Record<Grade, number> = { A: 1.25, B: 1, C: 0.75 };
 let gradeT = 0;
 const GOOD = '#c6ff3d', BAD = '#ff4d4d', IDLE = 'rgba(255,255,255,.55)';
 
-export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void, only?: string) {
+export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void, only?: string, resume?: Draft | null) {
   // Treino livre: um exercício escolhido, séries à vontade (alvo = o teu recorde ou o início da gama).
   const freeEx = only && EX[only] ? EX[only] : null;
   const items: PlannedItem[] = freeEx
     ? [{ slot: 'free', ex: only!, sets: 3, target: Math.max(freeEx.range[0], state.bests[only!] ?? 0) || freeEx.range[0], hold: freeEx.detect.kind === 'hold', noProgress: true }]
-    : buildWorkout(kind, state);
+    : resume?.items ?? buildWorkout(kind, state);
   const steps = items.flatMap((it) => Array.from({ length: it.sets }, (_, i) => ({ it, set: i + 1 })));
-  const logs: SetLog[] = [];
-  let stepIdx = 0;
+  const logs: SetLog[] = [...(resume?.logs ?? [])];
+  let stepIdx = resumeStep(items, logs);
   let phase: Phase = 'loading';
   let tracker: Tracker | null = null;
-  let xp = 0, combo = 0, bestCombo = 0;
+  let xp = resume?.xp ?? 0, combo = 0, bestCombo = resume?.bestCombo ?? 0;
   let setQ = 0, setA = 0, setGood = 0, prShown = false;
   let lastRepAt = 0, targetHitAt = 0, holdXpSecs = 0, invalidSince = 0;
   let flash = 0;
@@ -189,6 +189,10 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     cam.onFail = () => showHint('A câmara não está a responder: conta com o botão +1 rep', 5000, 'bad');
     cam.start(onFrame);
   }
+  if (resume) {
+    setText(el.xp, String(Math.round(xp)));
+    progressSaved();
+  }
   intro();
 
   // ---------- fases ----------
@@ -339,12 +343,35 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const l = logs[logs.length - 1];
     return kind === 'snack' || kind === 'mobility' || !l?.done ? '' : `<div class="effort"><small>Como custou?</small><div class="seg three">${FELT.map((t, i) => `<button class="${l.e === i ? 'on' : ''}" data-action="effort" data-v="${i}">${t}</button>`).join('')}</div></div>`;
   };
+  /** Acerta à mão a série que acabou: a câmara pode ter contado a mais ou a menos. */
+  const fixBar = () => {
+    const l = logs[logs.length - 1];
+    return !l || EX[l.ex]!.detect.kind === 'hold' ? '' : `<div class="stepper fix"><button class="btn secondary" data-action="fix" data-v="-1" aria-label="Tirar uma rep">−</button><span><b id="fixN">${l.done}</b> reps nesta série</span><button class="btn secondary" data-action="fix" data-v="1" aria-label="Juntar uma rep">+</button></div>`;
+  };
+  function fixSet(d: number) {
+    const l = logs[logs.length - 1];
+    if (!l || phase !== 'rest' || l.done + d < 0) return;
+    l.done += d;
+    if (!l.manual) {
+      if (d > 0) l.m = (l.m ?? 0) + 1; // junta à mão: vale um terço, como no +1 rep
+      else if (l.m) l.m--;
+      const seen = l.done - (l.m ?? 0);
+      if (l.g !== undefined) l.g = Math.min(l.g, seen);
+      if (l.a !== undefined) l.a = Math.min(l.a, seen);
+    }
+    setText($('#fixN'), String(l.done));
+    progressSaved();
+  }
   /** Depois da última série não há descanso: pergunta aqui e fecha sozinho. */
   function lastEffort() {
     phase = 'rest';
     const bar = effortBar();
     if (!bar) return finish();
-    showPanel(`<div class="rest"><small class="tag">Última série feita</small><h2>Acabaste</h2>${bar}<button class="btn big" data-action="finish">Ver o resultado</button></div>`);
+    showPanel(`<div class="rest"><small class="tag">Última série feita</small><h2>Acabaste</h2>${fixBar()}${bar}<button class="btn big" data-action="finish">Ver o resultado</button></div>`);
+    waitEnd();
+  }
+  function waitEnd() {
+    clearInterval(timer);
     timer = setInterval(() => {
       if (paused) return;
       clearInterval(timer);
@@ -366,12 +393,14 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         <small class="tag">${hit ? 'Alvo cumprido' : 'Série registada'}</small>
         <h2>Descanso</h2>
         <div class="rest-time">${fmtTime(left)}</div>
-        ${effortBar()}
+        ${fixBar()}${effortBar()}
         <div class="row"><button class="btn secondary" data-action="less" aria-label="Tirar 15 segundos">−15 s</button><button class="btn secondary" data-action="more" aria-label="Juntar 15 segundos">+15 s</button></div>
         <button class="btn big" data-action="skipRest">Começar já</button>
         <div class="next">${exFigure(ne, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : `${next.it.target} reps`}</small></div></div>
         ${musicBar()}
       </div>`);
+    // Conta pelo relógio: com a app atrás (no Spotify, por exemplo) o Android atrasa os temporizadores.
+    let seenAt = Date.now(), endAt = seenAt + left * 1000;
     const shown = () => {
       const t = el.panel.querySelector('.rest-time');
       if (t) t.textContent = fmtTime(left);
@@ -392,27 +421,35 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     restCtl = {
       more: () => {
         left += 15;
+        endAt += 15_000;
         shown();
       },
       // Nunca salta de repente para a série: ficam sempre 3 s de contagem.
       less: () => {
-        left = Math.max(Math.min(left, 3), left - 15);
+        const to = Math.max(Math.min(left, 3), left - 15);
+        endAt -= (left - to) * 1000;
+        left = to;
         shown();
       },
       skip: done,
     };
     timer = setInterval(() => {
+      const now = Date.now();
+      if (paused) endAt += now - seenAt;
+      seenAt = now;
       if (paused) return;
-      left--;
+      const was = left;
+      left = Math.max(0, Math.ceil((endAt - now) / 1000));
+      if (left <= 0 && document.visibilityState === 'visible') return done(); // com a app atrás, espera que ele volte
+      if (left === was) return;
       if (left <= 3 && left > 0) {
         fx.tick();
         speak(String(left));
       }
-      if (left === 20 && tip) speak(`Dica: ${tip}`);
-      if (left === 10) speak('Dez segundos. Prepara-te.');
-      if (left <= 0) return done();
+      if (was > 20 && left <= 20 && left > 10 && tip) speak(`Dica: ${tip}`);
+      if (was > 10 && left <= 10 && left > 3) speak('Dez segundos. Prepara-te.');
       shown();
-    }, 1000);
+    }, 200);
   }
 
   function finish() {
@@ -585,6 +622,10 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       for (const x of b.parentElement!.children) x.classList.toggle('on', x === b);
       progressSaved();
       if (stepIdx >= steps.length) finish();
+    },
+    fix: (b) => {
+      fixSet(Number(b.dataset.v));
+      if (stepIdx >= steps.length) waitEnd(); // mais 8 s para acabar de acertar
     },
     finish: () => {
       clearInterval(timer);

@@ -1,18 +1,18 @@
 // Progresso: resumo, histórico com calendário e conquistas.
 import { EX, EXERCISES } from '../data/exercises';
-import { dayOf, WORKOUTS } from '../data/plan';
+import { dayOf } from '../data/plan';
 import { strengthTests } from '../game/body';
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
 import { ACHIEVEMENTS, levelInfo, rankFor, streak } from '../game/rewards';
-import { bestSetTrend, weeklyReps, weeksToGoal } from '../game/stats';
+import { exerciseLog, muscleSets, weeklyReps, weeksToGoal } from '../game/stats';
 import { save, state } from '../store';
 import { avatarSvg } from './avatar';
 import { bossCard } from './cards';
-import { barChart, lineChart } from './charts';
+import { barChart } from './charts';
 import { app, bind, esc, fmtTime } from './dom';
 import { daySheet, sessionLine, sessionName, sessionSheet } from './day';
 import { icon } from './icons';
-import { dayText, empty, head, help, monthGrid, nav, today } from './shell';
+import { dayText, dec, empty, head, help, monthGrid, nav, shift, today } from './shell';
 
 function playerCard() {
   const lv = levelInfo(state.xp), st = streak(state);
@@ -55,17 +55,34 @@ function goalLine() {
   return out ? `<h3>Ao ritmo atual</h3><div class="list-card">${out}</div>` : '';
 }
 
+/** Séries por músculo nos últimos 7 dias. A escala vai até 12. */
+function volumeCard() {
+  const list = muscleSets(state.history), week = shift(today(), -6), gym = state.checkins.some((c) => c >= week);
+  if (!list.some((x) => x.sets)) return '';
+  return `<h3>Séries por músculo, 7 dias</h3><section class="card recovery">${list.map((x) => `<div class="rec rec-now"><span>${x.muscle}</span><div class="qbar"><i class="${x.sets >= 4 ? 'ok' : 'low'}" style="width:${Math.min(100, (x.sets / 12) * 100).toFixed(0)}%"></i></div><small>${dec(x.sets)}</small></div>`).join('')}
+    <small class="muted">Um músculo que só ajuda conta meia série. Com umas 4 por semana já cresce; mais dão mais, cada vez menos.${gym ? ' O ginásio não entra aqui.' : ''}</small></section>`;
+}
+
+/** Os exercícios feitos há menos tempo, cada um com a sua página. */
+function exercisesCard() {
+  const list = EXERCISES.map((e) => ({ e, log: exerciseLog(state.history, e.id) })).filter((x) => x.log.length).sort((a, b) => b.log[b.log.length - 1]!.date.localeCompare(a.log[a.log.length - 1]!.date)).slice(0, 6);
+  if (!list.length) return '';
+  return `<h3>Evolução por exercício</h3><div class="list-card">${list.map(({ e, log }) => {
+    const n = log[log.length - 1]!, hold = e.detect.kind === 'hold';
+    return `<a class="li" href="#/train/ex/${e.id}"><span>${e.name}</span><small>${dayText(dayOf(n.date))}${log.length > 1 ? `. Começaste em ${hold ? fmtTime(log[0]!.best) : log[0]!.best}` : ', primeira vez'}</small><b>${hold ? fmtTime(n.best) : n.best}</b></a>`;
+  }).join('')}</div>`;
+}
+
 function summary() {
   const workouts = state.history.filter((h) => h.complete).length;
   const reps = Object.values(state.totals).reduce((a, b) => a + b, 0);
   const wk = weeklyReps(state.history);
-  const trend = (['full', 'push', 'pull', 'legs', 'quick'] as const).map((k) => ({ k, v: bestSetTrend(state.history, k) })).filter((t) => t.v.length > 1);
   return `${playerCard()}
     <section class="stats"><div><b>${workouts}</b><small>Treinos</small></div><div><b>${reps}</b><small>Reps boas</small></div><div><b>${state.checkins.length}</b><small>Ginásio</small></div></section>
+    ${volumeCard()}${exercisesCard()}
     <h3>Desafios</h3>${bossCard()}${questsCard()}
     <h3>Reps por semana</h3><section class="card">${reps ? barChart(wk.values, wk.labels, 'repetições') : '<p class="muted small">O gráfico começa com o primeiro treino.</p>'}</section>
     ${goalLine()}${testsCard()}
-    ${trend.length ? `<h3>Melhor série por treino</h3>${trend.map((t) => `<section class="card"><b class="chart-t">${WORKOUTS[t.k].short}</b>${lineChart(t.v, ' reps')}</section>`).join('')}` : ''}
     ${help('XP, streak e escudos', ['Cada rep boa dá XP, e treinos completos dão um baú.', 'A streak conta os dias em que cumpres o plano. Dias de descanso não a quebram.', `Um escudo tapa sozinho um dia falhado. Tens ${state.shields}. Ganham-se nos baús.`])}`;
 }
 
@@ -90,7 +107,7 @@ function history() {
 function awards() {
   const lv = levelInfo(state.xp), titles = [rankFor(lv.level), ...state.titles];
   const bests = EXERCISES.filter((e) => state.bests[e.id]);
-  return `<h3>Recordes</h3>${bests.length ? `<div class="list-card">${bests.map((e) => `<div class="li"><span>${e.name}</span><b>${e.detect.kind === 'hold' ? fmtTime(state.bests[e.id]!) : `${state.bests[e.id]} reps`}</b></div>`).join('')}</div>` : empty('trophy', 'Ainda sem recordes', 'A melhor série de cada exercício fica aqui.')}
+  return `<h3>Recordes</h3>${bests.length ? `<div class="list-card">${bests.map((e) => `<a class="li" href="#/train/ex/${e.id}"><span>${e.name}</span><b>${e.detect.kind === 'hold' ? fmtTime(state.bests[e.id]!) : `${state.bests[e.id]} reps`}</b></a>`).join('')}</div>` : empty('trophy', 'Ainda sem recordes', 'A melhor série de cada exercício fica aqui.')}
     <h3>Título</h3><p class="muted small">Aparece ao lado do teu nível. Os baús raros dão títulos novos.</p>
     <div class="chips">${titles.map((t, i) => `<button class="chip-btn ${(state.title ?? titles[0]) === t ? 'on' : ''}" data-action="title" data-i="${i}">${esc(t)}</button>`).join('')}</div>
     <h3>Conquistas, ${Object.keys(state.achievements).length} de ${ACHIEVEMENTS.length}</h3>

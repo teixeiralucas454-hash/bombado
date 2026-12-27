@@ -299,7 +299,7 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   await page.reload();
   await page.waitForSelector('.hero');
   await page.waitForTimeout(2500);
-  ok(await page.evaluate(() => window.__calls.some((c) => c[1] && c[1].vacation && c[1].vacationFrom)), 'férias chegam ao Android (sem bloqueio à noite)');
+  ok(await page.evaluate(() => window.__calls.some((c) => c[1] && c[1].vacation && c[1].vacationFrom && c[1].vacationFree === true)), 'férias chegam ao Android com os reels livres');
   await page.screenshot({ path: `${out}/f2-hoje.png`, fullPage: true });
   await page.click('.hero [data-action=go]');
   await page.waitForSelector('.warmup', { timeout: 5000 });

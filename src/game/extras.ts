@@ -199,6 +199,8 @@ export function noScrollBonus(s: State, now = new Date()) {
   const y = dk(new Date(now.getTime() - DAY));
   const known = Object.keys(s.scrollDays ?? {});
   if (s.noScrollPaid && s.noScrollPaid >= y) return 0;
+  // Férias com os reels livres: o tempo não se mede, por isso não se sabe se houve scroll.
+  if (s.away?.why === 'ferias' && !s.away.block && (s.away.from ?? '') <= y && s.away.until >= y) return 0;
   if (!known.some((k) => k < y) || (s.scrollDays?.[y] ?? 0) > 0) return 0;
   s.noScrollPaid = y;
   s.screenBonus = (s.screenBonus ?? 0) + NO_SCROLL_BONUS;

@@ -34,6 +34,7 @@ final class BlockerPrefs {
     static final String STRICT = "strict"; // compromisso: falhou o treino marcado, sem emergência hoje
     static final String VACATION_FROM = "vacationFrom"; // primeiro dia (vazio = já começaram)
     static final String VACATION = "vacation"; // último dia de férias (AAAA-MM-DD): sem bloqueio à noite
+    static final String VACATION_FREE = "vacationFree"; // férias com os reels livres também de dia
     static final String BUBBLE_X = "bubbleX", BUBBLE_Y = "bubbleY"; // onde ele deixou o cronómetro
     static final String WIDGET_TITLE = "widgetTitle";
     static final String WIDGET_LINE = "widgetLine";

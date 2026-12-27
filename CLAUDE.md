@@ -12,17 +12,18 @@ Cinco áreas (Treino, Comida, Hoje, Corpo, Progresso), mais Reels, Sono e Defini
 
 - **Apagar registos:** passa por `src/game/records.ts`, que deixa uma marca em `state.deleted`. Sem ela, a cópia na nuvem traz o registo de volta.
 - **IA (Gemini):** a chave é do Lucas e vive só em `localStorage['bombado.gemini']`: nunca no estado, na nuvem, nas cópias, nos registos de erros ou no repo. A foto do corpo pede confirmação a cada envio. Sem chave, tudo tem alternativa. Os nomes dos modelos estão em `src/ai/gemini.ts` e a Google muda-os.
-- **Férias:** `state.away` tem `from` e `until`, e pode começar no futuro: usar `awayNow()`. O Android recebe as duas datas.
+- **Férias:** `state.away` tem `from` e `until`, e pode começar no futuro: usar `awayNow()`. Nesses dias os reels ficam livres, a não ser que ele ligue `away.block`; abri-los já hoje conta como mudar o bloqueio (24 h). O Android recebe as datas e `vacationFree`, e o tempo visto em dias livres não se mede.
 
 - **WebView do Android:** não tem `speechSynthesis` nem outras APIs do Chrome. Um erro ao fechar a sessão já prendeu a app duas versões seguidas. Os scripts de teste apagam essa API de propósito.
 - **Plugins do Capacitor:** nunca resolver uma Promise com um plugin (o Proxy responde a `then` e ela fica pendurada). Usar `plainPlugin()`, em `src/native/plugin.ts`, e `within()` à volta do que possa não responder.
 - **Números do JavaScript para o Java:** chegam como `Integer`; `call.getLong()` devolve sempre o valor por defeito (deixou o saldo de minutos preso a 0 até à 1.3). Usar `getInt` ou `getDouble`.
 - **Fila única dos plugins:** todas as chamadas do Capacitor passam pela mesma thread; uma presa bloqueia as outras. Por isso o despertador cala-se também por `window.BombadoAlarm` (`stopRinging()` em `src/native/alarm.ts`), que confirma com o Android antes de sair do ecrã. Calar vem sempre antes de festa, voz ou gravação.
-- **Quando bloqueia:** o Wi-Fi manda. Rede de casa = casa; outra rede, ou Wi-Fi ligado sem rede = fora; só com o Wi-Fi desligado ou o nome escondido é que conta o horário de casa (`HomeNetwork.wifiSays`). Nas férias não há bloqueio à noite, e treinar dá minutos na mesma.
+- **Quando bloqueia:** o Wi-Fi manda. Rede de casa = casa; outra rede, ou Wi-Fi ligado sem rede = fora; só com o Wi-Fi desligado ou o nome escondido é que conta o horário de casa (`HomeNetwork.wifiSays`). Nas férias nunca há bloqueio à noite, e treinar dá minutos na mesma.
 - **Escadas de exercícios:** `slots[].idx` fica guardado. Mudar a ordem de uma `chain` exige migração (ver `fixChains`).
 - **Câmara:** o Lucas treina sempre de frente, câmara frontal, telemóvel na vertical e pouco espaço. Mãos, pés ou anca ficam muitas vezes tapados: a deteção não pode depender deles. `src/tests/camera.test.ts` projeta um corpo em 3D para cada exercício: um exercício novo tem de entrar lá.
 - **Fase de testes:** `BlockerPrefs.TEST_PHASE` liga o desbloqueio de emergência sem limite. Só se tira quando o Lucas disser.
 - **Saldo de minutos:** `maxBank` é um máximo a sério (`capBank`), aplicado ao abrir e no fim de cada treino. O que não coube vai em `Summary.lost` e tem de se ver, senão parece que o treino deu 0.
+- **Treino interrompido:** o rascunho (`src/game/draft.ts`) só espera pela resposta no Hoje e durante 2 h. Em qualquer outro ecrã fecha-se logo, porque no de bloqueio os minutos fazem falta.
 - **Testes sem DOM:** o que os testes importam não pode importar `src/ui/dom.ts`. É por isso que `refreshScreen` está em `src/ui/refresh.ts`.
 - **Datas:** o histórico guarda ISO em UTC. Para saber o dia, usar `dayOf()` ou `dayKey()`, nunca cortar o texto.
 - **Assinatura do APK:** é a chave de debug deste PC (`~/.android/debug.keystore`). Gerado noutro sítio, o Android recusa instalar por cima.
@@ -31,6 +32,6 @@ Cinco áreas (Treino, Comida, Hoje, Corpo, Progresso), mais Reels, Sono e Defini
 
 ## Verificar
 
-`npm test`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
+`npm test`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, férias), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
 
 APK: `npm run android` com o JDK 21 em `JAVA_HOME`. A versão muda em `package.json`, `package-lock.json` e `android/app/build.gradle`.

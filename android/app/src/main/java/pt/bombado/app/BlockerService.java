@@ -202,6 +202,12 @@ public class BlockerService extends AccessibilityService {
             recheck(test - now + 500);
             return;
         }
+        if (HomeNetwork.freeTrip(sp)) {
+            note(what + ": livre (férias)");
+            stopMeter(sp, now);
+            if (overlay != null) overlay.hide();
+            return;
+        }
         // À noite (depois da hora de deitar) bloqueia sempre: sem minutos, sem emergência, em qualquer sítio.
         boolean night = HomeNetwork.bedtime(sp);
         if (!night) {
@@ -239,7 +245,7 @@ public class BlockerService extends AccessibilityService {
 
     /** O tempo só conta (e o cronómetro só aparece) quando o bloqueio está ligado e ele está em casa. */
     private boolean counting(SharedPreferences sp) {
-        return sp.getBoolean(BlockerPrefs.ENABLED, true)
+        return sp.getBoolean(BlockerPrefs.ENABLED, true) && !HomeNetwork.freeTrip(sp)
             && (!"home".equals(sp.getString(BlockerPrefs.WHERE, "home")) || HomeNetwork.homeNow(this, sp));
     }
 
@@ -298,7 +304,7 @@ public class BlockerService extends AccessibilityService {
         // Saiu dos Reels mas continua no Instagram: pára sem esperar pelos 8 s.
         if (front != null && front.equals(meterPkg) && now - lastTargetAt > 3500) left = true;
         if (!HomeNetwork.bedtime(sp) && !counting(sp)) {
-            note(meterWhat + ": deixou de contar (fora de casa ou do horário)");
+            note(meterWhat + ": deixou de contar (fora de casa, do horário ou férias)");
             left = true;
         }
         if (MainActivity.inFront || left || now - lastTargetAt > GAP_MS) {

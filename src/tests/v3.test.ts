@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestSetTrend, weeklyReps } from '../game/stats';
+import { weeklyReps } from '../game/stats';
 import { reminderIcs } from '../game/reminder';
 import type { SessionLog } from '../types';
 
@@ -14,9 +14,6 @@ describe('stats', () => {
     const w = weeklyReps(h, 4, now);
     expect(w.values).toEqual([0, 0, 7, 35]);
     expect(w.labels[3]).toBe('14/12');
-  });
-  it('tendência usa a melhor série de cada treino completo', () => {
-    expect(bestSetTrend([log('2026-12-01', 10, 'push', 8), log('2026-12-03', 10, 'pull', 5), log('2026-12-05', 12, 'push', 11)], 'push')).toEqual([8, 11]);
   });
 });
 
