@@ -12,7 +12,7 @@ import { state } from '../store';
 import type { WorkoutKind } from '../types';
 import { payBoss } from './cards';
 import { app, bind, esc, toast } from './dom';
-import { askGymParts, checkGym, daySheet } from './day';
+import { askGymParts, checkGym, daySheet, discOf } from './day';
 import { eaten } from './food';
 import { icon } from './icons';
 import { menu, nav, row, shortDay } from './shell';
@@ -60,7 +60,7 @@ export function home() {
     const g = state.checkins.includes(k), shield = state.usedShields.includes(k);
     const cls = done ? 'd-done' : g ? 'd-gym' : shield ? 'd-shield' : isTrainingDay(p, d) ? 'd-plan' : 'd-off';
     const inner = `<small>${INITIAL[d.getDay()]}</small><i>${done ? icon('check', 18) : g ? icon('dumbbell', 18) : shield ? '–' : d.getDate()}</i>`;
-    return d <= now ? `<button data-action="day" data-k="${k}" class="day ${cls} ${k === key ? 'today' : ''}" aria-label="${shortDay(k)}">${inner}</button>` : `<div class="day ${cls}">${inner}</div>`;
+    return d <= now ? `<button data-action="day" data-k="${k}" class="day ${cls} ${discOf(k)} ${k === key ? 'today' : ''}" aria-label="${shortDay(k)}">${inner}</button>` : `<div class="day ${cls}">${inner}</div>`;
   }).join('');
 
   // Uma frase só: o aviso do treinador se houver, senão uma frase do dia.
@@ -86,13 +86,13 @@ export function home() {
       <p class="muted">${parts?.length ? `${parts.join(', ')}. Descansam em casa hoje e amanhã.` : 'Diz o que treinaste, para o plano de casa poupar esses músculos.'}</p>
       <button class="btn ${parts?.length ? 'text' : 'secondary'}" data-action="gymParts">${parts?.length ? 'Mudar o que treinei' : 'Dizer o que treinei'}</button></section>`;
   } else if (gymDay) {
-    hero = `<section class="hero"><p class="eyebrow">Dia de ginásio</p><h2>Hoje é no ginásio</h2>
+    hero = `<section class="hero k-gym"><p class="eyebrow">Dia de ginásio</p><h2>Hoje é no ginásio</h2>
       <p class="muted">Quando voltares, regista: mantém a streak e dá ${gymMinNow(state)} min de reels.</p>
       <button class="btn primary" data-action="gym">${icon('dumbbell', 20)} Fui ao ginásio</button><button class="btn text" data-action="swap">Hoje não dá, treino em casa</button></section>`;
   } else {
     const eyebrow = atHomeToday ? 'Em casa, em vez do ginásio' : training ? (isHoliday(now) && !p.days.includes(now.getDay()) ? 'Feriado, dia de treino' : 'Treino de hoje') : quickDay ? 'Opcional' : 'Descanso';
-    hero = `<section class="hero"><p class="eyebrow">${eyebrow}</p><h2>${w.short}</h2>
-      <p class="meta">${items.length} exercícios · ~${mins} min</p><p class="motto">${esc(line)}</p>
+    hero = `<section class="hero k-${kind}"><p class="eyebrow">${eyebrow}</p><h2>${w.short}</h2>
+      <p class="meta">${items.length} exercícios, cerca de ${mins} min</p><p class="motto">${esc(line)}</p>
       ${go('Começar treino')}${plan}${atHomeToday ? '<button class="btn text" data-action="unswap">Afinal vou ao ginásio</button>' : ''}</section>`;
   }
 
@@ -113,7 +113,7 @@ export function home() {
     ${hero}
     ${!sl && now.getHours() < 15 ? morningCard() : ''}
     ${menu([
-      row({ ic: 'phone', href: '#/reels', title: `${bal} min de reels${bal >= cap ? ' · cheio' : ''}`, sub: isAndroidApp() ? 'A verificar o bloqueio…' : `Cada rep bem feita vale ${String(state.settings.minPerRep || 1).replace('.', ',')} min`, subId: 'blkState' }),
+      row({ ic: 'phone', href: '#/reels', title: `${bal} min de reels${bal >= cap ? ', cheio' : ''}`, sub: isAndroidApp() ? 'A verificar o bloqueio…' : `Cada rep bem feita vale ${String(state.settings.minPerRep || 1).replace('.', ',')} min`, subId: 'blkState' }),
       row({ ic: 'food', href: '#/food', title: `${f.g} g de proteína`, sub: `${f.g >= goal ? 'Meta cumprida' : `Faltam ${goal - f.g} g`}${bar((f.g / goal) * 100)}` }),
       row({ ic: 'moon', href: '#/sleep', title: sl ? `${fmtHours(sleepHours(state, key) ?? sl.h)} de sono` : 'Sono', sub: rec !== null ? `Recuperação ${rec} de 100` : now.getHours() < 15 ? 'Por registar' : 'Noite sem registo' }),
     ])}

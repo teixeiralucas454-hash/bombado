@@ -102,7 +102,7 @@ export function primeAudio() {
   if ('speechSynthesis' in window) speechSynthesis.getVoices();
 }
 
-const COLORS = ['#c6ff3d', '#3dffb5', '#ffd23d', '#ff6b3d', '#3db8ff', '#ff3dc8'];
+const COLORS = ['#cf2e2e', '#2461d0', '#f0b323', '#177d43', '#f4f2ed'];
 
 export function confetti(n = 140) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;

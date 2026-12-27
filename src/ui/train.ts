@@ -20,6 +20,7 @@ export const DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 export const dayNames = () => WEEK_ORDER.filter((d) => state.profile?.days.includes(d)).map((d) => DAYS[d]).join(', ') || 'nenhum dia';
 
+const DISC = ['k-push', 'k-pull', 'k-legs', 'k-mobility', 'k-gym'];
 const LIB: [string, string[]][] = [
   ['Empurrar', ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'archer-pushup', 'decline-pushup', 'pike-pushup', 'bench-dip', 'plank']],
   ['Puxar, na barra da porta', ['pullup-negative', 'chinup', 'pullup', 'dead-hang', 'hanging-knee-raise', 'leg-raise']],
@@ -32,7 +33,7 @@ function start() {
   const kind = nextKind(state.history, state.profile), weak = weakPoint(state), a = awayNow(state), next = awayNext(state);
   const tile = (attr: string, ic: string, t: string, s: string) => `<button class="card start-tile" ${attr}><b>${icon(ic, 18)} ${t}</b><small class="muted">${s}</small></button>`;
   const r = recovery(state);
-  return `<section class="hero"><p class="eyebrow">O próximo do plano</p><h2>${WORKOUTS[kind].short}</h2><p class="muted">${WORKOUTS[kind].name}</p>
+  return `<section class="hero k-${kind}"><p class="eyebrow">O próximo do plano</p><h2>${WORKOUTS[kind].short}</h2><p class="muted">${WORKOUTS[kind].name}</p>
       <button class="btn primary" data-action="go" data-kind="${kind}">${icon('play', 20)} Começar</button><a class="btn text" href="#/workout/${kind}">Ver o plano</a></section>
     <h3>Outros treinos</h3>
     <section class="starts three">${tile('data-action="go" data-kind="quick"', 'timer', '15 min', 'corpo inteiro')}${tile('data-action="snack"', 'bolt', '5 min', 'uma série')}${tile('data-action="go" data-kind="mobility"', 'stretch', 'Mobilidade', 'soltar o corpo')}</section>
@@ -50,9 +51,9 @@ const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').
 let query = ''; // a procura mantém-se ao voltar da página de um exercício
 function library(q: string) {
   const words = plain(q).split(/\s+/).filter(Boolean);
-  const out = LIB.map(([g, ids]) => {
+  const out = LIB.map(([g, ids], gi) => {
     const hit = ids.filter((id) => words.every((w) => plain(`${EX[id]!.name} ${EX[id]!.muscles} ${g}`).includes(w)));
-    return hit.length ? `<h3>${g}</h3>${hit.map((id) => {
+    return hit.length ? `<h3 class="exh ${DISC[gi]}">${g}</h3>${hit.map((id) => {
       const e = EX[id]!, best = state.bests[id];
       return `<div class="card ex"><a class="ex-open" href="#/train/ex/${id}">${exFigure(e, 'tiny')}<span>${e.name}<small class="muted">${best ? `Recorde: ${e.detect.kind === 'hold' ? fmtTime(best) : best}` : e.muscles}</small></span></a><a class="ex-go" href="#/session/free/${id}" aria-label="Fazer ${e.name} agora">${icon('play', 18)}</a></div>`;
     }).join('')}` : '';

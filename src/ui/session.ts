@@ -24,7 +24,7 @@ const AUTO_END_MS = 4000; // fim automático depois de atingir o alvo e parar
 const GRADE_TEXT: Record<Grade, string> = { A: 'A · Perfeita', B: 'B · Boa', C: 'C · No limite' };
 const GRADE_MULT: Record<Grade, number> = { A: 1.25, B: 1, C: 0.75 };
 let gradeT = 0;
-const GOOD = '#c6ff3d', BAD = '#ff4d4d', IDLE = 'rgba(255,255,255,.55)';
+const GOOD = '#3ecf7a', BAD = '#ff4d4d', IDLE = 'rgba(255,255,255,.55)';
 
 export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void, only?: string, resume?: Draft | null) {
   // Treino livre: um exercício escolhido, séries à vontade (alvo = o teu recorde ou o início da gama).

@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
   await p.evaluate(() => {
     const cells = [...document.querySelectorAll('div.ex')].map((d) => {
       const svg = d.querySelector('.figure').outerHTML.replace('tiny', '');
-      return `<div style="background:#151920;border-radius:8px;padding:4px"><small>${d.querySelector('span').firstChild.textContent}</small><div style="display:flex">${[0, 0.3, 0.57].map((t) => `<div data-t="${t}" style="flex:1">${svg}</div>`).join('')}</div></div>`;
+      return `<div style="background:#26292e;border-radius:8px;padding:4px"><small>${d.querySelector('span').firstChild.textContent}</small><div style="display:flex">${[0, 0.3, 0.57].map((t) => `<div data-t="${t}" style="flex:1">${svg}</div>`).join('')}</div></div>`;
     });
     document.body.innerHTML = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px">${cells.join('')}</div>`;
     for (const c of document.querySelectorAll('[data-t]')) {

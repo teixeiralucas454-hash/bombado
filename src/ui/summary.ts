@@ -17,7 +17,7 @@ export function summaryScreen(s: Summary) {
   const achXp = s.achievements.reduce((a, b) => a + b.xp, 0);
 
   app.innerHTML = `
-  <main class="screen summary">
+  <main class="screen summary k-${s.kind}">
     <h1>${s.complete ? (s.perfect ? 'Treino perfeito!' : 'Treino completo!') : 'Treino guardado'}</h1>
     <p class="muted">${WORKOUTS[s.kind].short} · ${s.reps} ${s.reps === 1 ? 'rep' : 'reps'}${s.streak > 1 ? ` · ${s.streak} dias seguidos` : ''}</p>
     ${s.quality !== null ? `<section class="grade-card g${gradeOf(s.quality)}"><b>${gradeOf(s.quality)}</b><div><small>Nota de técnica</small><span>${Math.round(s.quality * 100)}% de qualidade média</span></div></section>` : ''}
@@ -63,6 +63,8 @@ export function summaryScreen(s: Summary) {
           sub: `${WORKOUTS[s.kind].short} · ${new Date().toLocaleDateString('pt-PT')}`,
           xp: s.xpAfter - s.xpBefore,
           reps: s.reps,
+          color: getComputedStyle($('.summary')).getPropertyValue('--k').trim(),
+          ink: getComputedStyle($('.summary')).getPropertyValue('--on').trim(),
           streak: s.streak,
           level: lv.level,
           rank: `nível · ${rankFor(lv.level)}`,

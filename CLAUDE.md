@@ -8,6 +8,8 @@ Textos em português de Portugal, curtos e sem travessões. Sem APIs pagas. As f
 
 Cinco áreas (Treino, Comida, Hoje, Corpo, Progresso), mais Reels, Sono e Definições a partir do Hoje. Cada função vive num só sítio; os outros ecrãs só apontam para lá. Uma área por ficheiro em `src/ui/`, e as peças comuns (cabeçalho, folha de edição, anular, calendário) em `shell.ts`. Tudo o que se regista tem de se poder corrigir, apagar e anular.
 
+Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para o que está feito ou bem. A cor forte é a do disco de cada treino (`.k-push` vermelho, `.k-pull` azul, `.k-legs` amarelo, `.k-full` verde, `--k` e `--on`), e só aparece onde quer dizer esse treino. Ícones e abertura saem de `public/icon.svg` com `node scripts/icons.cjs`.
+
 ## O que não se vê no código
 
 - **Apagar registos:** passa por `src/game/records.ts`, que deixa uma marca em `state.deleted`. Sem ela, a cópia na nuvem traz o registo de volta.

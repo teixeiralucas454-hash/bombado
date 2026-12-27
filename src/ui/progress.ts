@@ -10,7 +10,7 @@ import { avatarSvg } from './avatar';
 import { bossCard } from './cards';
 import { barChart } from './charts';
 import { app, bind, esc, fmtTime } from './dom';
-import { daySheet, sessionLine, sessionName, sessionSheet } from './day';
+import { daySheet, discOf, sessionLine, sessionName, sessionSheet } from './day';
 import { icon } from './icons';
 import { dayText, dec, empty, head, help, monthGrid, nav, shift, today } from './shell';
 
@@ -95,12 +95,12 @@ function history() {
   const gyms = state.checkins.filter((c) => c.startsWith(pre)).sort().reverse();
   return `<section class="card">${monthGrid(y, m, (k) => {
     const gym = state.checkins.includes(k), shield = state.usedShields.includes(k);
-    return { off: k > today(), cls: done.has(k) ? 'done' : gym ? 'gym' : some.has(k) ? 'some' : shield ? 'shield' : '', label: done.has(k) ? 'treino' : gym ? 'ginásio' : some.has(k) ? 'só uma série' : shield ? 'dia protegido' : '' };
-  })}<p class="legend"><i class="done"></i>Treino <i class="gym"></i>Ginásio <i class="some"></i>Só uma série <i class="shield"></i>Protegido</p>
+    return { off: k > today(), cls: done.has(k) ? `done ${discOf(k)}` : gym ? 'gym' : some.has(k) ? 'some' : shield ? 'shield' : '', label: done.has(k) ? 'treino' : gym ? 'ginásio' : some.has(k) ? 'só uma série' : shield ? 'dia protegido' : '' };
+  })}<p class="legend">${[['k-push', 'Empurrar'], ['k-pull', 'Puxar'], ['k-legs', 'Pernas'], ['k-full', 'Corpo inteiro'], ['k-gym', 'Ginásio'], ['some', 'Só uma série'], ['shield', 'Protegido']].map(([c, t]) => `<span><i class="${c}"></i>${t}</span>`).join('')}</p>
     <p class="muted small">Toca num dia para ver, registar ou apagar.</p></section>
     ${list.length || gyms.length ? `<h3>Treinos do mês</h3><div class="list-card">${[
-      ...list.map(({ h, i }) => ({ d: h.date, t: `<button class="li" data-action="session" data-i="${i}"><span>${sessionName(h)}</span><small>${sessionLine(h)}</small><b class="when">${dayText(dayOf(h.date))}</b></button>` })),
-      ...gyms.map((c) => ({ d: `${c}T23`, t: `<button class="li" data-action="day" data-k="${c}"><span>Ginásio</span><small>${state.gymParts?.[c]?.join(', ') ?? ''}</small><b class="when">${dayText(c)}</b></button>` })),
+      ...list.map(({ h, i }) => ({ d: h.date, t: `<button class="li" data-action="session" data-i="${i}"><span class="exh k-${h.kind}">${sessionName(h)}</span><small>${sessionLine(h)}</small><b class="when">${dayText(dayOf(h.date))}</b></button>` })),
+      ...gyms.map((c) => ({ d: `${c}T23`, t: `<button class="li" data-action="day" data-k="${c}"><span class="exh k-gym">Ginásio</span><small>${state.gymParts?.[c]?.join(', ') ?? ''}</small><b class="when">${dayText(c)}</b></button>` })),
     ].sort((a, b) => b.d.localeCompare(a.d)).map((x) => x.t).join('')}</div>` : empty('dumbbell', 'Nenhum treino neste mês', 'Os treinos com a câmara entram aqui sozinhos. Os outros registas tocando no dia.')}`;
 }
 

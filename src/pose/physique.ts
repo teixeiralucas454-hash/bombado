@@ -54,7 +54,7 @@ export function measureLines(l: Lines, w: number, h: number) {
   };
 }
 
-export const LINE_COLOR: Record<LineKey, string> = { shoulder: '#c6ff3d', waist: '#ff6b3d', arm: '#3db8ff', hip: '#ff6b3d', thigh: '#ffd23d' };
+export const LINE_COLOR: Record<LineKey, string> = { shoulder: '#3ecf7a', waist: '#ff6b3d', arm: '#3db8ff', hip: '#ff6b3d', thigh: '#ffd23d' };
 
 /** Foto com as linhas desenhadas (JPEG em data URL). */
 export function drawLines(img: HTMLCanvasElement, l: Lines) {
@@ -265,7 +265,7 @@ export async function analyzePhysique(img: HTMLCanvasElement, part: PhotoPart = 
     }
     if (!shoulder || !waist) throw new PhysiqueError('Preciso da foto até à cintura (umbigo incluído) e de um fundo mais liso atrás de ti.');
     const arms = [vis(13) ? limb(11, 13, waist.w * 0.75) : null, vis(14) ? limb(12, 14, waist.w * 0.75) : null].filter((r): r is NonNullable<typeof r> => !!r);
-    line(shoulder, '#c6ff3d');
+    line(shoulder, '#3ecf7a');
     line(waist, '#ff6b3d');
     arms.forEach((r) => line(r, '#3db8ff'));
     const armW = avg(arms);

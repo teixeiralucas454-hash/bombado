@@ -28,13 +28,13 @@ class MeterBubble {
         this.c = c;
         wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
         view = new TextView(c);
-        view.setTextColor(0xFF0B0D10);
+        view.setTextColor(0xFF1C1E22);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         view.setTypeface(Typeface.DEFAULT_BOLD);
         int px = dp(12), py = dp(8);
         view.setPadding(px, py, px, py);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xE6C6FF3D);
+        bg.setColor(0xF0F4F2ED);
         bg.setCornerRadius(dp(99));
         view.setBackground(bg);
         view.setOnTouchListener((v, e) -> {
@@ -84,7 +84,7 @@ class MeterBubble {
         long s = Math.max(0, leftMs / 1000);
         String t = s >= 3600 ? (s / 3600) + "h" + String.format("%02d", (s % 3600) / 60) : (s / 60) + ":" + String.format("%02d", s % 60);
         view.setText("⏱ " + t);
-        ((GradientDrawable) view.getBackground()).setColor(s < 60 ? 0xE6FF4D4D : 0xE6C6FF3D);
+        ((GradientDrawable) view.getBackground()).setColor(s < 60 ? 0xE6FF4D4D : 0xF0F4F2ED);
         if (shown) return;
         lp = new WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,

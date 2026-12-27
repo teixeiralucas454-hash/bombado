@@ -200,7 +200,7 @@ export async function alarmScreen() {
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
       }
-      drawSkeleton(canvas, lm, lm ? '#c6ff3d' : 'rgba(255,255,255,.55)');
+      drawSkeleton(canvas, lm, lm ? '#3ecf7a' : 'rgba(255,255,255,.55)');
       if (video.videoWidth) tracker.aspect = video.videoWidth / video.videoHeight;
       const calibrating = tracker.calibrated === false;
       const f = tracker.update(lm, t);

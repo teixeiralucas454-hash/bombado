@@ -22,7 +22,7 @@
             android:maxLines="1"
             android:ellipsize="end"
             android:text="Bombado"
-            android:textColor="#F2F5F8"
+            android:textColor="#F4F2ED"
             android:textSize="16sp"
             android:textStyle="bold" />
         <TextView
@@ -33,7 +33,7 @@
             android:maxLines="2"
             android:ellipsize="end"
             android:text="Toca para treinar"
-            android:textColor="#8B95A3"
+            android:textColor="#A9ADB5"
             android:textSize="13sp" />
     </LinearLayout>
     <LinearLayout
@@ -47,14 +47,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="0"
-            android:textColor="#C6FF3D"
+            android:textColor="#F4F2ED"
             android:textSize="26sp"
             android:textStyle="bold" />
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="min reels"
-            android:textColor="#8B95A3"
+            android:textColor="#A9ADB5"
             android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>

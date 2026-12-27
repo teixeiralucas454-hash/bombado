@@ -46,6 +46,11 @@ export function checkGym(done: () => void) {
   askGymParts(today(), done);
 }
 
+/** A cor do disco desse dia: a do treino completo, ou giz se foi ginásio. */
+export const discOf = (k: string) => {
+  const h = state.history.filter((x) => x.complete && dayOf(x.date) === k).pop();
+  return h ? `k-${h.kind}` : state.checkins.includes(k) ? 'k-gym' : '';
+};
 export const sessionsOf = (k: string) => state.history.filter((h) => dayOf(h.date) === k);
 export const sessionName = (h: SessionLog) => (h.kind === 'snack' && h.sets[0] ? EX[h.sets[0].ex]?.name ?? 'Série' : WORKOUTS[h.kind].short);
 export const sessionLine = (h: SessionLog) => (h.manual ? 'Registado à mão' : [h.reps ? `${h.reps} reps` : '', h.minutes ? `${h.minutes} min` : '', h.complete || h.kind === 'snack' || h.kind === 'mobility' ? '' : 'incompleto'].filter(Boolean).join(' · ') || 'Feito');

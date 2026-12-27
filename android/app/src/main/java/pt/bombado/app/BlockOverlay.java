@@ -21,10 +21,10 @@ import android.widget.TextView;
  * (depois de carregar em "Início" o Android atrasa a abertura de apps uns 5 s, e era por isso que a Bombado se "escondia").
  */
 final class BlockOverlay {
-    private static final int BG = Color.parseColor("#F20B0D10");
-    private static final int ACC = Color.parseColor("#C6FF3D");
-    private static final int CARD = Color.parseColor("#1B2027");
-    private static final int MUTED = Color.parseColor("#9AA4B2");
+    private static final int BG = Color.parseColor("#F51C1E22");
+    private static final int ACC = Color.parseColor("#F4F2ED");
+    private static final int CARD = Color.parseColor("#33373D");
+    private static final int MUTED = Color.parseColor("#A9ADB5");
 
     private final AccessibilityService svc;
     private View view;
@@ -60,7 +60,7 @@ final class BlockOverlay {
         b.setAllCaps(false);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(primary ? Color.parseColor("#0B0D10") : Color.WHITE);
+        b.setTextColor(primary ? Color.parseColor("#1C1E22") : Color.WHITE);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(14));
         bg.setColor(primary ? ACC : CARD);
