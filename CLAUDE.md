@@ -36,6 +36,6 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 
 ## Verificar
 
-`npm test`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, alternar, férias), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
+`npm test`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, alternar, férias), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `a11y.cjs` (contraste, letra mínima de 12 px, alvos de toque), `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
 
 APK: `npm run android` com o JDK 21 em `JAVA_HOME`. A versão muda em `package.json`, `package-lock.json` e `android/app/build.gradle`.

@@ -19,8 +19,8 @@ export async function accountCard(el: HTMLElement, initial: 'in' | 'up' = 'up') 
       <p class="muted small">Guarda o progresso na nuvem para não o perderes ao trocar de telemóvel.</p>
       <p class="muted small">O nome de utilizador fica em minúsculas, sem espaços nem acentos (ex.: "Lucas T" fica "lucast").</p>
       <div class="seg"><button class="${mode === 'up' ? 'on' : ''}" data-acc="up">Criar conta</button><button class="${mode === 'in' ? 'on' : ''}" data-acc="in">Já tenho conta</button></div>
-      <input id="user" autocomplete="username" autocapitalize="none" maxlength="20" placeholder="nome de utilizador">
-      <input id="pass" type="password" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" placeholder="palavra-passe (mín. 6)">
+      <input id="user" aria-label="Nome de utilizador" autocomplete="username" autocapitalize="none" maxlength="20" placeholder="nome de utilizador">
+      <input id="pass" aria-label="Palavra-passe" type="password" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" placeholder="palavra-passe (mín. 6)">
       <button class="btn" data-acc="go">${mode === 'up' ? 'Criar conta' : 'Entrar'}</button>
       ${mode === 'up' ? '<p class="muted small">Guarda bem a palavra-passe: não há recuperação por email.</p>' : ''}`;
   };

@@ -36,6 +36,8 @@ export function startWorkout(k: WorkoutKind) {
   primeAudio();
   const run = () => (location.hash = `#/session/${k}`);
   if (!state.settings.warmup || k === 'mobility') return run();
+  // O modelo da câmara carrega durante o aquecimento, para o treino abrir logo.
+  void import('../pose/camera').then(({ getLandmarker }) => getLandmarker(state.settings.model)).catch(() => {});
   void import('./warmup').then(({ runWarmup }) => runWarmup(k, run));
 }
 
@@ -106,7 +108,7 @@ export function home() {
   <main class="screen home">
     <header class="hello">
       <div><p class="eyebrow">${now.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>Olá, ${esc(p.name)}</h1></div>
-      <a class="streak-pill ${st ? 'lit' : ''}" href="#/progress" aria-label="${st} dias seguidos">${icon('flame', 18)}<b>${st}</b></a>
+      <a class="streak-pill ${st ? 'lit' : ''}" href="#/progress" aria-label="${st} dia${st === 1 ? '' : 's'} seguido${st === 1 ? '' : 's'}">${icon('flame', 18)}<b>${st}</b></a>
       <a class="gear" href="#/settings" aria-label="Definições">${icon('gear', 22)}</a>
     </header>
     <div id="health"></div>

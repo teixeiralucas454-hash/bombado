@@ -49,6 +49,7 @@ const out = process.argv[3];
       bossClaimed: [], screenSpent: 0, ledger: 1, screenUntil: null, updatedAt: null, sleep: [], pain: [], food: {}, measures: [], away: null }));
   });
   const url = process.argv[2];
+  const openAll = () => page.evaluate(() => document.querySelectorAll('.fold').forEach((d) => (d.open = true)));
   for (const [h, n] of [['#/', 'm1-home'], ['#/settings', 'm2-settings'], ['#/body', 'm3-body'], ['#/reels/block', 'm4-block'], ['#/sleep/bed', 'm5-bed']]) {
     await page.goto(url + h);
     await page.waitForTimeout(1500);
@@ -62,7 +63,7 @@ const out = process.argv[3];
   await page.waitForSelector('[data-test="0"]', { timeout: 3000 }).catch(() => console.log('FALHA desbloqueio de teste'));
   // botão Wi-Fi
   await page.goto(url + '#/reels/block'); await page.waitForTimeout(1200);
-  await page.reload(); await page.waitForSelector('[data-b=wifi]', { timeout: 8000 }).catch(() => console.log('no wifi btn')); const wifi = await page.$('[data-b=wifi]');
+  await page.reload(); await page.waitForSelector('.fold'); await openAll(); await page.waitForSelector('[data-b=wifi]', { timeout: 8000 }).catch(() => console.log('no wifi btn')); const wifi = await page.$('[data-b=wifi]');
   if (wifi) { await wifi.scrollIntoViewIfNeeded(); await wifi.click(); await page.waitForTimeout(1200); console.log('toast:', await page.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' / '))); }
   // Três redes de casa: junta-as uma a uma, a quarta já não tem botão, e tirar uma volta a dar lugar.
   for (const n of ['Casa Sala', 'Casa Quarto', 'Casa <5G>']) {
@@ -87,7 +88,7 @@ const out = process.argv[3];
   await page.evaluate(() => { Object.assign(window.__blk, { service: true, battery: true }); document.dispatchEvent(new Event('visibilitychange')); }); await page.waitForTimeout(500);
   if (await page.$('.health')) console.log('FALHA o aviso não desaparece', await page.textContent('.health'));
   await page.evaluate(() => { Object.assign(window.__blk, { battery: false }); });
-  await page.goto(url + '#/reels/block'); await page.waitForSelector('[data-away="6"]');
+  await page.goto(url + '#/reels/block'); await page.waitForSelector('.fold'); await openAll(); await page.waitForSelector('[data-away="6"]');
   // Dias fora de casa: tocar no sábado liga-o.
   const sat = await page.$('[data-away="6"]');
   if (sat) { await sat.click(); await page.waitForTimeout(400); console.log('awayDays', await page.evaluate(() => JSON.stringify(window.__calls.filter((c) => c[1] && c[1].awayDays).map((c) => c[1].awayDays)))); }

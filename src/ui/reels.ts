@@ -6,7 +6,7 @@ import { barChart } from './charts';
 import { $, app, bind, toast } from './dom';
 import { blockLine } from './home';
 import { icon } from './icons';
-import { lockLine, watchLocks } from './lock';
+import { lockLine, lockState, watchLocks } from './lock';
 import { choose, dateOf, dec, head, help, nav, shift, today } from './shell';
 
 function balance() {
@@ -21,16 +21,18 @@ function balance() {
     ${help('Como se ganham minutos', [`Cada rep com nota 60 ou mais vale ${dec(rate)} min. Abaixo disso vale metade, e contada à mão um terço.`, `Uma ida ao ginásio vale ${gymMinNow(state)} min.`, 'Cada semana seguida a treinar dá mais 10%, até 50%.', 'Um dia inteiro sem reels dá mais 15 min.', 'O saldo só desce enquanto estás a ver.'])}`;
 }
 
+/** O prazo só aparece depois de mudar: antes disso basta a frase do topo. */
+const shut = (iso: string | undefined) => (lockState(iso).phase === 'open' ? '' : lockLine(iso));
 function rules() {
   const s = state.settings;
   const editor = (id: string, label: string, val: number, step: string, iso: string | undefined) => {
     const open = canChangeAt(iso);
     return `<div class="num-edit"><span class="ne-label">${label}</span>
-      <div class="rate"><input id="${id}" type="number" inputmode="decimal" min="0" step="${step}" value="${val}" ${open ? '' : 'disabled'} aria-label="${label}"><span>min</span>${open ? `<button class="btn secondary" data-action="num" data-id="${id}">Guardar</button>` : ''}</div>${lockLine(iso)}</div>`;
+      <div class="rate"><input id="${id}" type="number" inputmode="decimal" min="0" step="${step}" value="${val}" ${open ? '' : 'disabled'} aria-label="${label}"><span>min</span>${open ? `<button class="btn secondary" data-action="num" data-id="${id}">Guardar</button>` : ''}</div>${shut(iso)}</div>`;
   };
-  return `<p class="muted">Cada valor só muda uma vez por dia, para não mexeres nisto com vontade de ver reels.</p><section class="group">
+  return `<p class="muted">Cada valor só muda uma vez por dia, para não mexeres nisto com vontade de ver reels. Depois de mudares tens 15 min para corrigir.</p><section class="group">
     ${editor('minRate', 'Por cada rep bem feita', s.minPerRep || 1, '0.1', s.minPerRepAt)}${editor('gymMin', 'Por cada ida ao ginásio', gymMinNow(state), '1', s.gymMinAt)}
-    <div class="num-edit"><span class="ne-label">Máximo no saldo</span><div class="seg" style="grid-template-columns:repeat(4,1fr)">${BANK_OPTIONS.map((v) => `<button class="${bankCap(state) === v ? 'on' : ''}" data-action="cap" data-v="${v}" ${canChangeAt(s.maxBankAt) ? '' : 'disabled'}>${v / 60} h</button>`).join('')}</div>${lockLine(s.maxBankAt)}</div></section>`;
+    <div class="num-edit"><span class="ne-label">Máximo no saldo</span><div class="seg" style="grid-template-columns:repeat(4,1fr)">${BANK_OPTIONS.map((v) => `<button class="${bankCap(state) === v ? 'on' : ''}" data-action="cap" data-v="${v}" ${canChangeAt(s.maxBankAt) ? '' : 'disabled'}>${v / 60} h</button>`).join('')}</div>${shut(s.maxBankAt)}</div></section>`;
 }
 
 export function reelsScreen(tab = '') {

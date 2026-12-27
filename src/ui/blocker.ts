@@ -113,6 +113,7 @@ async function bedReminder() {
   await (await import('../native/daily')).bedReminder(s.bed);
 }
 
+const DAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const hours = (sel: number) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === sel ? 'selected' : ''}>${h}h</option>`).join('');
 
 const ago = (t: number) => {
@@ -120,7 +121,10 @@ const ago = (t: number) => {
   return m < 1 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} dias`;
 };
 
-const tick = (on: boolean) => (on ? '<span class="ok">✓</span>' : '<span class="todo">○</span>');
+/** Secções que abrem ao toque, com o estado atual à vista. Ficam abertas quando o ecrã se redesenha. */
+const opened = new Map<string, boolean>();
+const fold = (k: string, title: string, value: string, body: string, first = false) =>
+  `<details class="fold" data-f="${k}" ${(opened.get(k) ?? first) ? 'open' : ''}><summary><span><b>${title}</b><small>${value}</small></span>${icon('chevron')}</summary><div>${body}</div></details>`;
 
 /** Fase de testes: abre tudo sem gastar minutos. Fica fora das 24 h de propósito. */
 function testBox(s: BlockerStatus) {
@@ -148,7 +152,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
     paint(s);
     // Fechado durante 24 h: vê-se tudo, mas só dá para voltar a ligar, dar acessos ou usar a emergência.
     if (!canChangeAt(state.settings.blockAt))
-      for (const c of el.querySelectorAll<HTMLButtonElement>('[data-c],[data-where],[data-away],[data-app],[data-b=wifi],[data-home],[data-b=toggle].danger')) c.disabled = true;
+      for (const c of el.querySelectorAll<HTMLButtonElement>('[data-c],[data-where],[data-away],[data-app],[data-ig],[data-b=wifi],[data-home],[data-b=toggle].danger')) c.disabled = true;
     watchLocks(el, () => void b.status().then(draw));
   };
   const paint = (s: BlockerStatus) => {
@@ -162,49 +166,45 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
       return;
     }
     const stalled = ready && s.running === false;
+    const extra = s.extra.split(','), nets = s.homeSsid === '*' ? 0 : homeList(s.homeSsid).length;
+    const what = [s.tiktok ? 'TikTok' : '', s.instagram === 'all' ? 'Instagram' : s.instagram === 'reels' ? 'Reels' : '', s.shorts ? 'Shorts' : '', ...EXTRA_APPS.filter(([p]) => extra.includes(p)).map(([, n]) => n)].filter(Boolean);
     const away = new Set((s.awayDays ?? '1,2,3,4,5').split(',').filter(Boolean).map(Number));
     el.innerHTML = `<p class="status ${s.enabled && ready && !stalled ? 'ok' : 'bad'}">${stalled ? 'O Android parou o bloqueio' : s.enabled && ready ? 'Bloqueio ligado' : 'Bloqueio desligado'}</p>
       ${testBox(s)}
       ${stalled ? '<p class="small">Está ligado nas definições mas não está a correr. Em Acessibilidade, desliga e volta a ligar "Bombado: bloqueio de reels".</p><button class="btn primary" data-b="acc">Abrir acessibilidade</button>' : ''}
       ${ready && s.battery === false ? '<div class="warnbox"><p class="small">A poupança de bateria pode parar o bloqueio. Escolhe <b>Sem restrições</b> para a Bombado.</p><button class="btn secondary" data-b="battery">Tirar da poupança de bateria</button></div>' : ''}
+      ${ready ? '' : `<div class="warnbox"><b>Falta dar acesso</b><p class="small">Acessibilidade → Apps transferidas → "Bombado: bloqueio de reels" → Ativar. Se aparecer "Definição restrita": Info da app → ⋮ → "Permitir definições restritas".</p>
+          <button class="btn primary" data-b="acc">Abrir acessibilidade</button><button class="btn secondary" data-b="info">Info da app</button></div>`}
       ${lockLine(state.settings.blockAt)}
-      <div class="steps">
-        <div class="step">${tick(ready)}<div><b>1. Acesso</b>
-          ${ready ? '<p class="small muted">Dado.</p>' : `<p class="small muted">Acessibilidade → Apps transferidas → "Bombado: bloqueio de reels" → Ativar. Se aparecer "Definição restrita": Info da app → ⋮ → "Permitir definições restritas".</p>
-          <div class="row2"><button class="btn primary" data-b="acc">Abrir acessibilidade</button><button class="btn secondary" data-b="info">Info da app</button></div>`}</div></div>
-        <div class="step">${tick(s.where === 'always' || !!s.homeSsid)}<div><b>2. Onde</b>
+      <div class="folds">
+        ${fold('where', 'Onde bloqueia', s.where === 'always' ? 'Em qualquer sítio' : nets ? `Em casa, ${nets === 1 ? '1 Wi-Fi' : `${nets} Wi-Fi`}` : s.homeSsid === '*' ? 'Em casa, com qualquer Wi-Fi' : 'Em casa. Falta dizer qual é o Wi-Fi', `
           <div class="seg"><button class="${s.where === 'home' ? 'on' : ''}" data-where="home">Só em casa</button><button class="${s.where === 'always' ? 'on' : ''}" data-where="always">Sempre</button></div>
           ${
             s.where === 'home'
-              ? `<p class="small muted">Quem manda é o Wi-Fi: numa das redes de casa bloqueia, fora delas não. O horário só conta com o Wi-Fi desligado, para que desligá-lo não chegue.</p>
-                 <label class="toggle"><input type="checkbox" data-c="sched" ${s.sched ? 'checked' : ''}> Horário de casa</label>
-                 ${s.sched ? `<p class="small muted">Dias em que sais de casa (toca para mudar). Nos outros e nos feriados bloqueia o dia todo.</p>
-                 <div class="chips days-away">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button class="chip-btn ${away.has(d) ? 'on' : ''}" data-away="${d}">${'DSTQQSS'[d]}</button>`).join('')}</div>
-                 <p class="small muted">Nesses dias, só antes das <select data-c="freeFrom" class="mini">${hours(s.freeFrom)}</select> e depois das <select data-c="freeTo" class="mini">${hours(s.freeTo)}</select>.</p>` : ''}
-                 ${homesBox(s)}`
+              ? `<h4>Wi-Fi de casa</h4>${homesBox(s)}
+                 <h4>Com o Wi-Fi desligado</h4><label class="toggle"><input type="checkbox" data-c="sched" ${s.sched ? 'checked' : ''}> Usar o horário de casa</label>
+                 ${s.sched ? `<p class="small muted">Dias em que sais de casa. Nos outros e nos feriados bloqueia o dia todo.</p>
+                 <div class="chips days-away">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button class="chip-btn ${away.has(d) ? 'on' : ''}" data-away="${d}" aria-label="${DAY_NAMES[d]}">${'DSTQQSS'[d]}</button>`).join('')}</div>
+                 <p class="small muted">Nesses dias, só antes das <select data-c="freeFrom" class="mini" aria-label="Hora a que sais">${hours(s.freeFrom)}</select> e depois das <select data-c="freeTo" class="mini" aria-label="Hora a que chegas">${hours(s.freeTo)}</select>.</p>` : '<p class="small muted">Sem horário, desligar o Wi-Fi chega para abrir os reels.</p>'}`
               : ''
-          }</div></div>
-        <div class="step">${tick(s.tiktok || s.instagram !== 'off' || s.shorts)}<div><b>3. O quê</b>
+          }`, s.where === 'home' && !s.homeSsid)}
+        ${fold('what', 'O que bloqueia', what.join(', ') || 'Nada escolhido', `
           <label class="toggle"><input type="checkbox" data-c="tiktok" ${s.tiktok ? 'checked' : ''}> TikTok</label>
-          <label class="field small">Instagram<select data-c="instagram">
-            <option value="reels" ${s.instagram === 'reels' ? 'selected' : ''}>Só os Reels</option>
-            <option value="all" ${s.instagram === 'all' ? 'selected' : ''}>A app toda</option>
-            <option value="off" ${s.instagram === 'off' ? 'selected' : ''}>Não bloquear</option></select></label>
           <label class="toggle"><input type="checkbox" data-c="shorts" ${s.shorts ? 'checked' : ''}> Shorts do YouTube</label>
-          <details class="more-apps"><summary>Outras apps (bloqueadas inteiras)</summary>
-            ${EXTRA_APPS.map(([p, n]) => `<label class="toggle"><input type="checkbox" data-app="${p}" ${s.extra.split(',').includes(p) ? 'checked' : ''}> ${n}</label>`).join('')}
-          </details></div></div>
-        <div class="step">${tick(!!s.pause)}<div><b>4. Pausa antes de abrir</b>
+          <h4>Instagram</h4><div class="seg three">${([['reels', 'Só os Reels'], ['all', 'A app toda'], ['off', 'Nada']] as const).map(([v, t]) => `<button class="${s.instagram === v ? 'on' : ''}" data-ig="${v}">${t}</button>`).join('')}</div>
+          <h4>Outras apps, bloqueadas inteiras</h4>
+          ${EXTRA_APPS.map(([p, n]) => `<label class="toggle"><input type="checkbox" data-app="${p}" ${extra.includes(p) ? 'checked' : ''}> ${n}</label>`).join('')}`, !what.length)}
+        ${fold('pause', 'Pausa antes de abrir', s.pause ? 'Ligada, 10 s' : 'Desligada', `
           <label class="toggle"><input type="checkbox" data-c="pause" ${s.pause ? 'checked' : ''}> Esperar 10 s</label>
-          <p class="small muted">Mesmo com saldo, a app pergunta se queres mesmo abrir. Só aparece se já não vias há 5 min.${s.pauseAsked ? ` Desististe ${s.pauseQuit ?? 0} de ${s.pauseAsked} vezes.` : ''}</p></div></div>
+          <p class="small muted">Mesmo com saldo, a app pergunta se queres mesmo abrir. Só aparece se já não vias há 5 min.${s.pauseAsked ? ` Desististe ${s.pauseQuit ?? 0} de ${s.pauseAsked} vezes.` : ''}</p>`)}
+        <a class="fold-link" href="#/sleep/bed"><span><b>À noite</b><small>${s.bed >= 0 ? `Tudo fechado das ${hm(s.bed)} às ${hm(s.wake)}` : 'Sem bloqueio à noite'}</small></span>${icon('chevron')}</a>
       </div>
       ${s.testPhase ? '' : `<div class="testbox"><b>Emergência de 5 min</b>
         <p class="small muted">${s.emergUntil > Date.now() ? `Tudo aberto até às ${hhmm(s.emergUntil)}.` : s.emergUsedToday ? 'Já a usaste hoje. Volta amanhã.' : s.strict ? 'Faltaste ao treino de ontem: hoje não há.' : 'Uma vez por dia, sem gastar minutos. Não há à noite nem no dia a seguir a faltares a um treino.'}</p>
         ${s.emergencyLeft && s.emergUntil < Date.now() ? '<button class="btn secondary" data-b="emergency">Abrir 5 min</button>' : ''}</div>`}
       <button class="btn ${s.enabled ? 'danger' : 'primary'}" data-b="toggle" ${ready ? '' : 'disabled'}>${s.enabled ? 'Desligar bloqueio' : 'Ligar bloqueio'}</button>
-      <details class="diag"><summary>Diagnóstico</summary>
-        <ul class="small">
-          <li>Acesso de acessibilidade: ${s.service ? '✓ dado' : '✗ falta (passo 1)'} · a correr: ${s.running ? '✓' : '✗'}${s.connectedAt ? ` · arrancou ${ago(s.connectedAt)}` : ''}</li>
+      ${fold('diag', 'Diagnóstico', 'Para quando algo falha: manda uma captura disto', `<ul class="small">
+          <li>Acesso de acessibilidade: ${s.service ? '✓ dado' : '✗ falta'} · a correr: ${s.running ? '✓' : '✗'}${s.connectedAt ? ` · arrancou ${ago(s.connectedAt)}` : ''}</li>
           <li>Poupança de bateria: ${s.battery ? '✓ sem restrições' : '✗ pode parar o bloqueio'}</li>
           <li>Bloqueio: ${s.enabled ? '✓ ligado' : '✗ desligado'}</li>
           <li>Agora conta como casa: ${s.where === 'always' ? 'sempre' : s.homeNow ? '✓ sim' : '✗ não'} · Wi-Fi: ${s.onWifi ? esc(s.ssid ?? 'nome escondido') : 'não'}</li>
@@ -216,8 +216,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
           ${s.igIds ? `<li>Ecrãs do Instagram: <code>${esc(s.igIds.slice(0, 300))}</code></li>` : ''}
         </ul>
         ${localStorage.getItem('bombado.err') ? `<b class="small">Erros da app</b><pre class="log">${esc(localStorage.getItem('bombado.err')!)}</pre>` : ''}
-        ${s.log ? `<b class="small">O que o bloqueio fez</b><pre class="log">${esc(s.log)}</pre>` : ''}
-      </details>`;
+        ${s.log ? `<b class="small">O que o bloqueio fez</b><pre class="log">${esc(s.log)}</pre>` : ''}`)}`;
   };
   const set = async (c: BlockerConfig) => {
     const tighten = Object.keys(c).length === 1 && c.enabled === true; // voltar a ligar é sempre permitido
@@ -235,7 +234,9 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
     const t = e.target as HTMLElement;
     const act = t.closest<HTMLElement>('[data-b]')?.dataset.b;
     const where = t.closest<HTMLElement>('[data-where]')?.dataset.where as BlockerStatus['where'] | undefined;
-    if (where) return set({ where });
+    if (where) return where === last?.where ? undefined : set({ where }); // tocar no que já está não gasta a mudança
+    const ig = t.closest<HTMLElement>('[data-ig]')?.dataset.ig as BlockerStatus['instagram'] | undefined;
+    if (ig) return ig === last?.instagram ? undefined : set({ instagram: ig });
     const ad = t.closest<HTMLElement>('[data-away]')?.dataset.away;
     if (ad !== undefined) {
       const cur = new Set((last?.awayDays ?? '1,2,3,4,5').split(',').filter(Boolean));
@@ -289,8 +290,11 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
       const cur = new Set(Array.from(el.querySelectorAll<HTMLInputElement>('[data-app]')).filter((i) => i.checked).map((i) => i.dataset.app!));
       void set({ extra: [...cur].join(',') });
     }
-    if (k === 'instagram') void set({ instagram: t.value as BlockerStatus['instagram'] });
   });
+  el.addEventListener('toggle', (e) => {
+    const d = e.target as HTMLDetailsElement;
+    if (d.dataset.f) opened.set(d.dataset.f, d.open);
+  }, true);
   // Volta das definições do Android: atualiza o estado.
   const refresh = () => document.visibilityState === 'visible' && el.isConnected && void b.status().then(draw);
   document.addEventListener('visibilitychange', refresh);

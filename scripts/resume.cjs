@@ -118,9 +118,10 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
     })(),
     (async () => {
       const p = await open('#/reels/block');
-      await p.waitForSelector('[data-c=pause]'); ok(!(await p.isChecked('[data-c=pause]')), 'pausa antes dos reels: desligada por defeito');
+      await p.waitForSelector('.fold'); await p.click('[data-f=pause] summary'); ok(!(await p.isChecked('[data-c=pause]')), 'pausa antes dos reels: desligada por defeito');
       await p.click('label:has([data-c=pause])'); await p.waitForTimeout(400);
       ok(await p.evaluate(() => window.__calls.some((c) => c[1] && c[1].pause === true)), 'pausa: o Android recebe a escolha');
+      ok(await p.isVisible('[data-c=pause]'), 'bloqueio: a secção continua aberta depois de mudar');
       await p.context().close();
     })(),
   ]).catch((e) => ok(false, e.message.split('\n').slice(0, 3).join(' ')));
