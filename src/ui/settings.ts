@@ -157,7 +157,7 @@ export function settingsScreen(section = '') {
         } catch {
           return toast('Este ficheiro não é uma cópia da Bombado');
         }
-        if (await sure('Repor esta cópia?', `Tem ${n} treinos. Substitui tudo o que está agora na app.`, 'Repor')) importData(text);
+        if (await sure('Repor esta cópia?', `Tem ${n} ${n === 1 ? 'treino' : 'treinos'}. Substitui tudo o que está agora na app.`, 'Repor')) importData(text);
       };
       inp.click();
     },

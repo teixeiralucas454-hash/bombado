@@ -3,13 +3,13 @@ import { EX, EXERCISES } from '../data/exercises';
 import { dayOf } from '../data/plan';
 import { strengthTests } from '../game/body';
 import { ensureQuests, QUEST_XP, questLabel } from '../game/quests';
-import { ACHIEVEMENTS, levelInfo, rankFor, streak } from '../game/rewards';
+import { ACHIEVEMENTS, checkAchievements, levelInfo, nearest, rankFor, streak } from '../game/rewards';
 import { exerciseLog, muscleSets, weeklyReps, weeksToGoal } from '../game/stats';
 import { save, state } from '../store';
 import { avatarSvg } from './avatar';
 import { bossCard } from './cards';
 import { barChart } from './charts';
-import { app, bind, esc, fmtTime } from './dom';
+import { app, bind, esc, fmtTime, repsText, toast } from './dom';
 import { daySheet, discOf, sessionLine, sessionName, sessionSheet } from './day';
 import { icon } from './icons';
 import { dayText, dec, empty, head, help, monthGrid, nav, shift, today } from './shell';
@@ -104,18 +104,37 @@ function history() {
     ].sort((a, b) => b.d.localeCompare(a.d)).map((x) => x.t).join('')}</div>` : empty('dumbbell', 'Nenhum treino neste mês', 'Os treinos com a câmara entram aqui sozinhos. Os outros registas tocando no dia.')}`;
 }
 
+/** Primeiro o que está quase, depois o que já ganhou; o resto fica arrumado. */
+function medals() {
+  const got = ACHIEVEMENTS.filter((a) => state.achievements[a.id]).sort((a, b) => state.achievements[b.id]! - state.achievements[a.id]!);
+  const near = nearest(state).slice(0, 3), rest = ACHIEVEMENTS.filter((a) => !state.achievements[a.id] && !near.some((x) => x.a === a));
+  const row = (a: (typeof ACHIEVEMENTS)[number], end: string, extra = '', won = false) =>
+    `<div class="medal ${won ? 'won' : ''}"><span class="coin" aria-hidden="true">${won ? a.icon : icon('lock', 18)}</span><div><b>${a.name}</b><small>${a.desc}</small>${extra}</div><small class="when">${end}</small></div>`;
+  return `<h3>Conquistas, ${got.length} de ${ACHIEVEMENTS.length}</h3>
+    ${near.length ? `<p class="muted small">As que estão mais perto</p><div class="medals">${near.map(({ a, n, goal }) => row(a, `${n} de ${goal}`, `<div class="qbar"><i style="width:${(n / goal) * 100}%"></i></div>`)).join('')}</div>` : ''}
+    ${got.length ? `<h3>Já ganhas</h3><div class="medals">${got.map((a) => row(a, dayText(dayOf(new Date(state.achievements[a.id]!).toISOString())), '', true)).join('')}</div>` : ''}
+    ${rest.length ? `<details class="fold"><summary><span><b>As outras ${rest.length}</b><small>O que ainda há para ganhar</small></span>${icon('chevron')}</summary><div class="medals">${rest.map((a) => row(a, a.xp ? `${a.xp} XP` : '')).join('')}</div></details>` : ''}`;
+}
+
 function awards() {
   const lv = levelInfo(state.xp), titles = [rankFor(lv.level), ...state.titles];
   const bests = EXERCISES.filter((e) => state.bests[e.id]);
-  return `<h3>Recordes</h3>${bests.length ? `<div class="list-card">${bests.map((e) => `<a class="li" href="#/train/ex/${e.id}"><span>${e.name}</span><b>${e.detect.kind === 'hold' ? fmtTime(state.bests[e.id]!) : `${state.bests[e.id]} reps`}</b></a>`).join('')}</div>` : empty('trophy', 'Ainda sem recordes', 'A melhor série de cada exercício fica aqui.')}
+  return `<h3>Recordes</h3>${bests.length ? `<div class="list-card">${bests.map((e) => `<a class="li" href="#/train/ex/${e.id}"><span>${e.name}</span><b>${e.detect.kind === 'hold' ? fmtTime(state.bests[e.id]!) : repsText(state.bests[e.id]!)}</b></a>`).join('')}</div>` : empty('trophy', 'Ainda sem recordes', 'A melhor série de cada exercício fica aqui.')}
     <h3>Título</h3><p class="muted small">Aparece ao lado do teu nível. Os baús raros dão títulos novos.</p>
     <div class="chips">${titles.map((t, i) => `<button class="chip-btn ${(state.title ?? titles[0]) === t ? 'on' : ''}" data-action="title" data-i="${i}">${esc(t)}</button>`).join('')}</div>
-    <h3>Conquistas, ${Object.keys(state.achievements).length} de ${ACHIEVEMENTS.length}</h3>
-    <section class="badges grid">${ACHIEVEMENTS.map((a) => `<div class="badge ${state.achievements[a.id] ? '' : 'locked'}"><span>${a.icon}</span><small>${a.name}</small><em>${a.desc}</em></div>`).join('')}</section>`;
+    ${medals()}`;
 }
 
 export function progressScreen(tab = '') {
   const redraw = () => progressScreen(tab);
+  // As do ginásio e as de registos à mão não passam pelo fim de um treino: contam-se aqui.
+  if (tab === 'awards') {
+    const fresh = checkAchievements(state);
+    if (fresh.length) {
+      save();
+      toast(fresh.length === 1 ? `Nova conquista: ${fresh[0]!.name}` : `${fresh.length} conquistas novas`);
+    }
+  }
   app.innerHTML = `<main class="screen">${head({ title: 'Progresso', tabs: [['#/progress', 'Resumo', tab !== 'history' && tab !== 'awards'], ['#/progress/history', 'Histórico', tab === 'history'], ['#/progress/awards', 'Conquistas', tab === 'awards']] })}
     ${tab === 'history' ? history() : tab === 'awards' ? awards() : summary()}</main>${nav('#/progress')}`;
   bind(app, {

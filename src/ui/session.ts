@@ -11,7 +11,7 @@ import { countsReps, GapCounter, HoldTimer, RepCounter, type Grade, type Landmar
 import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
 import { save, state } from '../store';
 import type { SetLog, WorkoutKind } from '../types';
-import { $, app, bind, fmtTime, goHome, modal, report, toast } from './dom';
+import { $, app, bind, fmtTime, goHome, modal, repsText, report, toast } from './dom';
 import { frameGuide } from './guide';
 import { exFigure } from './figure';
 import { isNative } from '../native/blocker';
@@ -207,7 +207,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       <small class="tag">Exercício ${items.indexOf(it) + 1} de ${items.length}</small>
       <h2>${e.name}</h2>
       ${exFigure(e, 'big')}
-      <p class="target">${it.sets} série${it.sets > 1 ? 's' : ''} × ${it.hold ? fmtTime(it.target) : `${it.target} reps`}</p>
+      <p class="target">${it.sets} série${it.sets > 1 ? 's' : ''} × ${it.hold ? fmtTime(it.target) : repsText(it.target)}</p>
       <ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul>
       <p class="cam">${e.camera}</p>
       <button class="btn big" data-action="ready">Começar série</button>
@@ -401,7 +401,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         ${fixBar()}${effortBar()}
         <div class="row"><button class="btn secondary" data-action="less" aria-label="Tirar 15 segundos">−15 s</button><button class="btn secondary" data-action="more" aria-label="Juntar 15 segundos">+15 s</button></div>
         <button class="btn big" data-action="skipRest">Começar já</button>
-        <div class="next">${exFigure(ne, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : `${next.it.target} reps`}</small></div></div>
+        <div class="next">${exFigure(ne, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : repsText(next.it.target)}</small></div></div>
         ${move && known ? `<p class="small muted">${ne.camera}</p>` : ''}
         ${musicBar()}
       </div>`);

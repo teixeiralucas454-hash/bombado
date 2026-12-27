@@ -6,6 +6,7 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
 const routes = ['', 'train', 'train/exercises', 'train/ex/pushup', 'train/levels', 'train/plan', 'train/pause', 'food', 'body', 'body/tape', 'body/photos', 'progress', 'progress/history', 'progress/awards', 'reels', 'reels/block', 'reels/rules', 'sleep', 'sleep/alarm', 'sleep/bed', 'settings', 'settings/session', 'settings/reminders', 'settings/ai', 'settings/data', 'settings/help', 'workout/push', 'workout/legs', 'unlock/TikTok'];
 const check = () => {
   document.querySelectorAll('details').forEach((d) => (d.open = true));
+  document.getAnimations().forEach((a) => { try { a.finish(); } catch { /* sem fim */ } }); // medir a meio de uma entrada dava falsos avisos
   const rgb = (s) => { const m = s.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0]; const v = s.startsWith('color(') ? m.slice(0, 3).map((x) => x * 255) : m.slice(0, 3); return [...v, m[3] ?? 1]; };
   const lum = (c) => c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
   const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);

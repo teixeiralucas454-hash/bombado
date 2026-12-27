@@ -4,7 +4,7 @@ import '@fontsource/barlow-condensed/latin-800.css';
 import './styles.css';
 import type { Summary } from './game/finish';
 import { applyShields } from './game/rewards';
-import { save, state } from './store';
+import { onFull, save, state } from './store';
 import type { WorkoutKind } from './types';
 import { app, goHome, modal, report, toast } from './ui/dom';
 import { openDraft, recoverDraft } from './game/draft';
@@ -31,6 +31,7 @@ if (isNative()) {
   void initMusic();
 } else initUpdates();
 // Com conta: sincroniza em segundo plano depois do primeiro ecrã aparecer.
+onFull(() => toast('Não há espaço no telemóvel para gravar. Liberta algum e volta a abrir a app.', 6000));
 if (cloudEnabled() && hasSession()) setTimeout(() => void import('./cloud/sync').then((c) => c.start()).catch(() => {}), 800);
 
 let lastSummary: Summary | null = null;

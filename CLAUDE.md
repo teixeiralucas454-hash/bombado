@@ -13,6 +13,7 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 ## O que não se vê no código
 
 - **Apagar registos:** passa por `src/game/records.ts`, que deixa uma marca em `state.deleted`. Sem ela, a cópia na nuvem traz o registo de volta.
+- **Dados guardados:** tudo o que se lê passa por `cleanState` (`src/game/clean.ts`), que tira os registos partidos; um campo novo em `State` que seja lista ou mapa entra lá. O original vai para `bombado.bad`.
 - **IA (Gemini):** a chave é do Lucas e vive só em `localStorage['bombado.gemini']`: nunca no estado, na nuvem, nas cópias, nos registos de erros ou no repo. A foto do corpo pede confirmação a cada envio. Sem chave, tudo tem alternativa. Os nomes dos modelos estão em `src/ai/gemini.ts` e a Google muda-os.
 - **Alternar exercícios:** a ordem das séries sai de `sequence()` (`src/game/sequence.ts`), nunca de `items` em fila; o rascunho guarda `alternate` para continuar na série certa.
 - **Pausa de 10 s antes dos reels:** é desenhada pelo serviço (`BlockOverlay.showPause`) e cala o som do telemóvel; qualquer caminho que a feche tem de passar por `hide()`, que o devolve.
@@ -36,6 +37,6 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 
 ## Verificar
 
-`npm test`, `npm run test:android`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, alternar, férias), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `a11y.cjs` (contraste, letra mínima de 12 px, alvos de toque), `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
+`npm test`, `npm run test:android`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, alternar, férias), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `scale.cjs` (dois anos de uso, dados estragados, telemóvel sem espaço), `a11y.cjs` (contraste, letra mínima de 12 px, alvos de toque), `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
 
 APK: `npm run android` com o JDK 21 em `JAVA_HOME`. A versão muda em `package.json`, `package-lock.json` e `android/app/build.gradle`.

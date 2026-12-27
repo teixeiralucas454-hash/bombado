@@ -103,3 +103,4 @@ export function countUp(el: HTMLElement, a: number, b: number, ms = 900) {
   };
   requestAnimationFrame(f);
 }
+export const repsText = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`;

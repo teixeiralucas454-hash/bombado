@@ -131,13 +131,10 @@ small { font-size: 12px; }
 .ok { color: var(--ok); font-weight: 700; }
 
 .badges { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
-.badges.grid { display: grid; grid-template-columns: repeat(3, 1fr); }
 .badge { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 8px; text-align: center; min-width: 92px; display: flex; flex-direction: column; gap: 4px; }
 .badge span { font-size: 30px; }
 .badge small { font-weight: 700; }
 .badge em { font-style: normal; font-size: 12px; color: var(--muted); }
-.badge.locked span { filter: grayscale(1) opacity(0.3); }
-.badge.locked small { color: var(--muted); }
 .badge.new { border-color: var(--gold); animation: pop-in 0.5s both; }
 @keyframes pop-in { from { transform: scale(0.6); opacity: 0; } }
 
@@ -968,3 +965,14 @@ article.ex .target { margin: 2px 0 0; }
 .tabs a { min-width: 40px; text-align: center; }
 .streak-pill { min-height: 44px; }
 .tabs + .group, .tabs + #blocker { border-top: 0; }
+
+/* 2.5: conquistas em lista, com o caminho que falta */
+.medals { border-top: 1px solid var(--line); margin-bottom: 8px; }
+.medal { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.medal > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.medal small { color: var(--muted); font-size: 14px; }
+.medal .qbar { margin-top: 6px; }
+.medal .when { flex: none; font-variant-numeric: tabular-nums; }
+.coin { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: var(--card); color: var(--muted); }
+.medal.won .coin { background: var(--card2); box-shadow: inset 0 0 0 2px var(--gold); }
+.fold .medals { border-top: 0; }
