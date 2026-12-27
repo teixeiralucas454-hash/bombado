@@ -46,7 +46,7 @@ public class AlarmService extends Service {
     private boolean volumeFailed;
 
     static void quiet(long ms) {
-        quietUntil = System.currentTimeMillis() + Math.min(ms, 20_000);
+        quietUntil = Now.ms() + Math.min(ms, 20_000);
     }
 
     private static volatile AlarmService live;
@@ -85,7 +85,7 @@ public class AlarmService extends Service {
     static void done(Context c) {
         boolean test = Alarms.prefs(c).getBoolean(Alarms.TEST, false), was = Alarms.shouldRing(c);
         stop(c);
-        if (was && !test && Alarms.prefs(c).getBoolean(Alarms.CHECK, false)) Alarms.clock(c, System.currentTimeMillis() + Alarms.CHECK_MS, Alarms.ACTION_CHECK);
+        if (was && !test && Alarms.prefs(c).getBoolean(Alarms.CHECK, false)) Alarms.comeBack(c, Now.ms() + Alarms.CHECK_MS, Alarms.ACTION_CHECK);
     }
 
     /** Adia 5 min. Devolve false se já não há mais. */
@@ -93,7 +93,7 @@ public class AlarmService extends Service {
         android.content.SharedPreferences sp = Alarms.prefs(c);
         int n = sp.getInt(Alarms.SNOOZED, 0);
         if (!Alarms.shouldRing(c) || n >= sp.getInt(Alarms.SNOOZES, 0)) return false;
-        Alarms.clock(c, System.currentTimeMillis() + Alarms.SNOOZE_MS, Alarms.ACTION_SNOOZE); // primeiro garante que volta
+        Alarms.comeBack(c, Now.ms() + Alarms.SNOOZE_MS, Alarms.ACTION_SNOOZE); // primeiro garante que volta
         stop(c);
         sp.edit().putInt(Alarms.SNOOZED, n + 1).commit();
         return true;
@@ -183,7 +183,7 @@ public class AlarmService extends Service {
     private synchronized void begin() {
         ringing = true;
         live = this;
-        startedAt = System.currentTimeMillis();
+        startedAt = Now.ms();
         log(this, "alarme: a tocar");
         quietUntil = 0;
         loud = null;
@@ -218,7 +218,7 @@ public class AlarmService extends Service {
                 return;
             }
             try {
-                step(System.currentTimeMillis());
+                step(Now.ms());
             } catch (RuntimeException e) {
                 Log.e("Bombado", "alarme", e);
             }
@@ -265,7 +265,7 @@ public class AlarmService extends Service {
 
     /** Traz a app para a frente. O serviço de acessibilidade pode abrir ecrãs em segundo plano; sem ele fica a notificação. */
     private void launch() {
-        lastLaunch = System.currentTimeMillis();
+        lastLaunch = Now.ms();
         try {
             Context c = BlockerService.context();
             (c != null ? c : this).startActivity(screen());

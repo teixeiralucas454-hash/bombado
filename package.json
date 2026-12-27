@@ -1,7 +1,7 @@
 {
   "name": "app-treino",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.4.1",
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/setup-assets.mjs",
@@ -11,6 +11,7 @@
     "preview": "vite preview --host",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "test:android": "cd android && .\\gradlew.bat testDebugUnitTest",
     "android": "npm run build && npx cap sync android && node -e \"require('fs').rmSync('android/app/src/main/assets/public/models/pose_full.task',{force:true})\" && cd android && .\\gradlew.bat assembleRelease"
   },
   "dependencies": {

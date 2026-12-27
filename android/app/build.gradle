@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "pt.bombado.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 22
-        versionName "2.4.0"
+        versionCode 23
+        versionName "2.4.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,6 +22,8 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Testes do bloqueio e do despertador no PC, com o Android simulado (npm run test:android).
+    testOptions { unitTests { includeAndroidResources = true } }
     buildTypes {
         release {
             minifyEnabled true
@@ -40,6 +42,7 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.robolectric:robolectric:4.18.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
 }

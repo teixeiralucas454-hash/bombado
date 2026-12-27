@@ -90,13 +90,13 @@ final class BlockerPrefs {
     static synchronized boolean emergency(Context c) {
         SharedPreferences sp = get(c);
         if (!emergencyLeft(sp)) return false;
-        sp.edit().putLong(EMERG_UNTIL, System.currentTimeMillis() + 5 * 60_000L).putString(EMERG_DAY, HomeNetwork.today()).apply();
+        sp.edit().putLong(EMERG_UNTIL, Now.ms() + 5 * 60_000L).putString(EMERG_DAY, HomeNetwork.today()).apply();
         log(c, "emergência: 5 min");
         return true;
     }
 
     static void testUnlock(Context c, int minutes) {
-        long until = minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0;
+        long until = minutes > 0 ? Now.ms() + minutes * 60_000L : 0;
         get(c).edit().putLong(TEST_UNTIL, until).apply();
         log(c, minutes > 0 ? "desbloqueio de teste: " + minutes + " min" : "desbloqueio de teste terminado");
     }

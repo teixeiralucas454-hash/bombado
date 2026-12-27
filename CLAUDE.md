@@ -31,11 +31,11 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 - **Testes sem DOM:** o que os testes importam não pode importar `src/ui/dom.ts`. É por isso que `refreshScreen` está em `src/ui/refresh.ts`.
 - **Datas:** o histórico guarda ISO em UTC. Para saber o dia, usar `dayOf()` ou `dayKey()`, nunca cortar o texto.
 - **Assinatura do APK:** é a chave de debug deste PC (`~/.android/debug.keystore`). Gerado noutro sítio, o Android recusa instalar por cima.
-- **Código nativo:** não há emulador nem telemóvel ligado aqui. Compilar não prova que funciona: dizer ao Lucas o que ficou por testar.
+- **Código nativo:** não há telemóvel ligado aqui e o emulador não arranca sem um controlador de sistema. `npm run test:android` corre o serviço de bloqueio e o despertador verdadeiros com o Android simulado (Robolectric); as horas vêm de `Now.ms()`, nunca de `System.currentTimeMillis()`. Permissões, marcas de telemóvel, câmara e som a sério ficam por testar: dizer ao Lucas.
 - **Cada push para `main` publica** a versão web (GitHub Pages). O APK entrega-se à parte.
 
 ## Verificar
 
-`npm test`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, alternar, férias), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `a11y.cjs` (contraste, letra mínima de 12 px, alvos de toque), `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
+`npm test`, `npm run test:android`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, alternar, férias), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `a11y.cjs` (contraste, letra mínima de 12 px, alvos de toque), `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
 
 APK: `npm run android` com o JDK 21 em `JAVA_HOME`. A versão muda em `package.json`, `package-lock.json` e `android/app/build.gradle`.

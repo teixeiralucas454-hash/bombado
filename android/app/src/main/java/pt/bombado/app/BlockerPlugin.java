@@ -203,7 +203,7 @@ public class BlockerPlugin extends Plugin {
         long at = sp.getLong(BlockerPrefs.LAST_BLOCKED_AT, 0);
         sp.edit().remove(BlockerPrefs.LAST_BLOCKED).apply();
         JSObject r = new JSObject();
-        r.put("blocked", what != null && System.currentTimeMillis() - at < 20_000 ? what : null);
+        r.put("blocked", what != null && Now.ms() - at < 20_000 ? what : null);
         call.resolve(r);
     }
 
@@ -226,7 +226,7 @@ public class BlockerPlugin extends Plugin {
     @PluginMethod
     public void openApp(PluginCall call) {
         String what = call.getString("what", "");
-        BlockerService.passUntil = System.currentTimeMillis() + 60_000; // acabou de o pedir na Bombado: sem pausa
+        BlockerService.passUntil = Now.ms() + 60_000; // acabou de o pedir na Bombado: sem pausa
         String[] pkgs = "TikTok".equals(what)
             ? new String[] { "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" }
             : "Shorts".equals(what) ? new String[] { "com.google.android.youtube" } : new String[] { "com.instagram.android" };

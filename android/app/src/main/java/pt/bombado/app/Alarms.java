@@ -28,6 +28,8 @@ final class Alarms {
     static final String TEST = "test";
     static final String REPS_NOW = "repsNow";
     static final String SNOOZED = "snoozed";
+    /** Quando voltam o adiado e a pergunta "ainda acordado?": reiniciar o telemóvel apaga os alarmes marcados. */
+    static final String BACK_AT = "backAt", BACK_ACTION = "backAction";
 
     static final long MAX_RING_MS = 45 * 60_000L;
     static final long SNOOZE_MS = 5 * 60_000L;
@@ -70,13 +72,16 @@ final class Alarms {
         return null;
     }
 
-    /** Um alarme sem dias toca uma vez e desliga-se. */
+    /** Um alarme sem dias toca uma vez e desliga-se, e com ele os que estavam para a mesma hora: já tocaram juntos. */
     static void usedOnce(SharedPreferences sp, int id) {
         JSONArray l = list(sp);
+        JSONObject rang = find(sp, id);
+        if (rang == null) return;
+        int min = rang.optInt("minutes", 450);
         for (int i = 0; i < l.length(); i++) {
             JSONObject o = l.optJSONObject(i);
             try {
-                if (o != null && o.optInt("id") == id && o.optString("days").isEmpty()) o.put("on", false);
+                if (o != null && o.optInt("minutes", 450) == min && o.optString("days").isEmpty()) o.put("on", false);
             } catch (JSONException ignored) {
             }
         }
@@ -128,6 +133,25 @@ final class Alarms {
         c.getSystemService(AlarmManager.class).setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), pending(c, action));
     }
 
+    /** Igual a clock, mas sobrevive a reiniciar o telemóvel. */
+    static void comeBack(Context c, long at, String action) {
+        prefs(c).edit().putLong(BACK_AT, at).putString(BACK_ACTION, action).commit();
+        clock(c, at, action);
+    }
+
+    static void forgetBack(Context c) {
+        prefs(c).edit().remove(BACK_AT).remove(BACK_ACTION).commit();
+    }
+
+    /** Depois de reiniciar: volta a marcar o que estava combinado. Se a hora já passou, toca daqui a pouco. */
+    static void restoreBack(Context c) {
+        long at = prefs(c).getLong(BACK_AT, 0), now = Now.ms();
+        String action = prefs(c).getString(BACK_ACTION, null);
+        if (at == 0 || action == null) return;
+        if (now - at > MAX_RING_MS) forgetBack(c); // o telemóvel esteve muito tempo desligado
+        else clock(c, Math.max(at, now + 3000), action);
+    }
+
     static void cancel(Context c, String action) {
         c.getSystemService(AlarmManager.class).cancel(pending(c, action));
     }
@@ -136,24 +160,24 @@ final class Alarms {
     static void schedule(Context c) {
         cancel(c, ACTION_RING);
         SharedPreferences sp = prefs(c);
-        long[] n = next(sp, System.currentTimeMillis());
+        long[] n = next(sp, Now.ms());
         sp.edit().putInt(NEXT_ID, (int) n[1]).commit();
         if (n[0] > 0) clock(c, n[0], ACTION_RING);
     }
 
     static void test(Context c, long inMs) {
-        clock(c, System.currentTimeMillis() + inMs, ACTION_TEST);
+        clock(c, Now.ms() + inMs, ACTION_TEST);
     }
 
     /** Enquanto toca, há sempre um toque de reserva marcado: se o Android matar o serviço, volta. */
     static void revive(Context c, long inMs) {
         cancel(c, ACTION_REVIVE);
-        if (inMs > 0) c.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + inMs, pending(c, ACTION_REVIVE));
+        if (inMs > 0) c.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, Now.ms() + inMs, pending(c, ACTION_REVIVE));
     }
 
     static boolean shouldRing(Context c) {
         long since = prefs(c).getLong(RINGING_SINCE, 0);
-        long ago = System.currentTimeMillis() - since;
+        long ago = Now.ms() - since;
         return since > 0 && ago >= 0 && ago < MAX_RING_MS;
     }
 }

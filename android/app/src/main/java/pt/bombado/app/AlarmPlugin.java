@@ -62,7 +62,7 @@ public class AlarmPlugin extends Plugin {
         SharedPreferences sp = Alarms.prefs(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         JSObject r = new JSObject();
-        long[] next = Alarms.next(sp, System.currentTimeMillis());
+        long[] next = Alarms.next(sp, Now.ms());
         r.put("alarms", Alarms.list(sp).toString());
         r.put("on", next[0] > 0);
         r.put("next", next[0]);

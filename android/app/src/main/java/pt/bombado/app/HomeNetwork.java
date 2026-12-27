@@ -106,7 +106,7 @@ final class HomeNetwork {
      */
     @SuppressWarnings("deprecation")
     static int wifiSays(Context c, String homeSsid) {
-        long now = System.currentTimeMillis();
+        long now = Now.ms();
         boolean on = onWifi(c);
         if (homeSsid == null || homeSsid.isEmpty() || ANY.equals(homeSsid)) return on ? YES : UNKNOWN;
         if (on) {
@@ -127,14 +127,20 @@ final class HomeNetwork {
         return wifiSays(c, homeSsid) == YES;
     }
 
+    private static Calendar clock() {
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(Now.ms());
+        return cal;
+    }
+
     /** Minutos desde a meia-noite. */
     static int minuteOfDay() {
-        Calendar cal = Calendar.getInstance();
+        Calendar cal = clock();
         return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
     }
 
     static String today() {
-        Calendar cal = Calendar.getInstance();
+        Calendar cal = clock();
         return String.format(Locale.ROOT, "%04d-%02d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
     }
 
@@ -166,7 +172,7 @@ final class HomeNetwork {
         int wifi = wifiSays(c, sp.getString(BlockerPrefs.HOME_SSID, null));
         if (wifi != UNKNOWN) return wifi == YES;
         if (!sp.getBoolean(BlockerPrefs.SCHED, true)) return false;
-        Calendar cal = Calendar.getInstance();
+        Calendar cal = clock();
         int dow = cal.get(Calendar.DAY_OF_WEEK);
         // Dias em que não sais de casa (por defeito sábado e domingo): bloqueia o dia todo.
         if (!("," + sp.getString(BlockerPrefs.AWAY_DAYS, "1,2,3,4,5") + ",").contains("," + (dow - 1) + ",")) return true;

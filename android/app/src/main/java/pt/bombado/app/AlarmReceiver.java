@@ -34,7 +34,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                     break;
                 case Alarms.ACTION_CHECK:
                     ask(c);
-                    Alarms.clock(c, System.currentTimeMillis() + Alarms.ANSWER_MS, Alarms.ACTION_ASLEEP);
+                    Alarms.comeBack(c, Now.ms() + Alarms.ANSWER_MS, Alarms.ACTION_ASLEEP);
                     break;
                 case Alarms.ACTION_ASLEEP:
                     c.getSystemService(NotificationManager.class).cancel(ASK);
@@ -43,6 +43,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                 case Alarms.ACTION_AWAKE:
                     c.getSystemService(NotificationManager.class).cancel(ASK);
                     Alarms.cancel(c, Alarms.ACTION_ASLEEP);
+                    Alarms.forgetBack(c);
                     break;
                 case Alarms.ACTION_REVIVE:
                     if (Alarms.shouldRing(c)) start(c);
@@ -50,6 +51,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                 default:
                     // Arranque, atualização ou hora mudada. Se estava a tocar quando desligaram o telemóvel, continua.
                     if (Alarms.shouldRing(c)) Alarms.revive(c, 3000);
+                    else Alarms.restoreBack(c);
                     break;
             }
             Alarms.schedule(c);
@@ -60,10 +62,12 @@ public class AlarmReceiver extends BroadcastReceiver {
 
     private static void ring(Context c, SharedPreferences sp, int reps, boolean test, int snoozed) {
         // commit: o serviço arranca já a seguir e lê isto.
-        sp.edit().putLong(Alarms.RINGING_SINCE, System.currentTimeMillis()).putBoolean(Alarms.TEST, test)
+        sp.edit().putLong(Alarms.RINGING_SINCE, Now.ms()).putBoolean(Alarms.TEST, test)
             .putInt(Alarms.REPS_NOW, reps).putInt(Alarms.SNOOZED, snoozed).commit();
         Alarms.cancel(c, Alarms.ACTION_SNOOZE);
         Alarms.cancel(c, Alarms.ACTION_CHECK);
+        Alarms.cancel(c, Alarms.ACTION_ASLEEP);
+        Alarms.forgetBack(c);
         start(c);
     }
 

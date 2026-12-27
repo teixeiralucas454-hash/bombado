@@ -54,7 +54,7 @@ public class BlockerService extends AccessibilityService {
     private final Runnable bubbleRun = new Runnable() {
         @Override public void run() {
             if (meterAt == 0) { if (bubble != null) bubble.hide(); return; }
-            long now = System.currentTimeMillis();
+            long now = Now.ms();
             if (now - lastTargetAt > GAP_MS) { if (bubble != null) bubble.hide(); return; }
             try {
                 if (bubble == null) bubble = new MeterBubble(BlockerService.this);
@@ -94,7 +94,7 @@ public class BlockerService extends AccessibilityService {
     private long lastLogAt;
 
     private void note(String line) {
-        long now = System.currentTimeMillis();
+        long now = Now.ms();
         if (line.equals(lastLog) && now - lastLogAt < 30_000) return;
         lastLog = line;
         lastLogAt = now;
@@ -105,7 +105,7 @@ public class BlockerService extends AccessibilityService {
     protected void onServiceConnected() {
         running = true;
         instance = this;
-        BlockerPrefs.get(this).edit().putLong(BlockerPrefs.CONNECTED_AT, System.currentTimeMillis()).apply();
+        BlockerPrefs.get(this).edit().putLong(BlockerPrefs.CONNECTED_AT, Now.ms()).apply();
         BlockerPrefs.log(this, "serviço ligado");
         BlockerPrefs.fixMeter(this);
         overlay = new BlockOverlay(this);
@@ -121,6 +121,10 @@ public class BlockerService extends AccessibilityService {
     public void onDestroy() {
         running = false;
         instance = null;
+        // Nem sempre passa pelo onUnbind: sem isto o som ficava calado se o serviço morresse a meio da pausa.
+        stopMeter(BlockerPrefs.get(this), Now.ms());
+        tick.removeCallbacksAndMessages(null);
+        if (overlay != null) overlay.hide();
         super.onDestroy();
     }
 
@@ -138,11 +142,11 @@ public class BlockerService extends AccessibilityService {
         CharSequence p = event.getPackageName();
         if (p == null) return;
         String pkg = p.toString();
-        long now = System.currentTimeMillis();
+        long now = Now.ms();
         // Os eventos de conteúdo chegam dezenas de vezes por segundo: basta verificar de 0,8 em 0,8 s. Os que se saltam
         // marcam uma verificação para a seguir, senão os Reels abertos nesse intervalo só eram vistos no evento seguinte.
         boolean content = event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;
-        if (content && now - lastCheck < 800) {
+        if (content && Math.abs(now - lastCheck) < 800) {
             recheck(850);
             return;
         }
@@ -169,7 +173,7 @@ public class BlockerService extends AccessibilityService {
         try {
             String front = frontApp();
             if (front != null && watched(front)) {
-                lastCheck = System.currentTimeMillis();
+                lastCheck = Now.ms();
                 evaluate(front, lastCheck);
             }
         } catch (Throwable t) {
@@ -243,7 +247,7 @@ public class BlockerService extends AccessibilityService {
         // Evento atrasado do TikTok quando já se está na Bombado a treinar: não bloquear por cima.
         if (MainActivity.inFront) return;
         if (overlay.showing()) return;
-        if (now - lastBlock < 1500) {
+        if (Math.abs(now - lastBlock) < 1500) { // abs: se atrasarem o relógio, continua a bloquear
             recheck(1600);
             return;
         }
@@ -256,7 +260,7 @@ public class BlockerService extends AccessibilityService {
     private void pause(SharedPreferences sp, String pkg, String what, long now) {
         int min = (int) Math.max(1, left(sp, now) / 60_000);
         boolean shown = overlay.showPause(what, min, () -> {
-            passUntil = System.currentTimeMillis() + PASS_MS;
+            passUntil = Now.ms() + PASS_MS;
             note(what + ": abriu depois da pausa");
             recheck(100);
         }, () -> {
@@ -336,7 +340,7 @@ public class BlockerService extends AccessibilityService {
     private void tickBody() {
         if (meterAt == 0) return;
         SharedPreferences sp = BlockerPrefs.get(this);
-        long now = System.currentTimeMillis();
+        long now = Now.ms();
         // Um vídeo longo quase não manda eventos: enquanto estiver à frente, continua a contar.
         String front = frontApp();
         if (front != null && front.equals(meterPkg) && meterWhat.equals(target(sp, front))) lastTargetAt = now;
@@ -450,7 +454,7 @@ public class BlockerService extends AccessibilityService {
     }
 
     private void block(SharedPreferences sp, String pkg, String what, boolean night) {
-        sp.edit().putString(BlockerPrefs.LAST_BLOCKED, what).putLong(BlockerPrefs.LAST_BLOCKED_AT, System.currentTimeMillis()).apply();
+        sp.edit().putString(BlockerPrefs.LAST_BLOCKED, what).putLong(BlockerPrefs.LAST_BLOCKED_AT, Now.ms()).apply();
         performGlobalAction(wholeApp(what) ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
         overlay.show(what, night);
     }
@@ -459,7 +463,7 @@ public class BlockerService extends AccessibilityService {
     public boolean onUnbind(Intent intent) {
         running = false;
         BlockerPrefs.log(this, "serviço desligado pelo Android");
-        stopMeter(BlockerPrefs.get(this), System.currentTimeMillis());
+        stopMeter(BlockerPrefs.get(this), Now.ms());
         if (overlay != null) overlay.hide();
         return super.onUnbind(intent);
     }
