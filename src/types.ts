@@ -205,6 +205,8 @@ export interface Settings {
   vibrate: boolean;
   model: 'lite' | 'full';
   restSec: number;
+  /** Alternar dois exercícios de músculos diferentes, com metade do descanso (game/sequence.ts). */
+  alternate?: boolean;
   warmup: boolean;
   /** Segundos para te preparares antes de cada exercício do aquecimento (0 = sem pausa). */
   prepSec?: number;

@@ -6,6 +6,7 @@ import { canChangeAt, stampChange } from '../game/extras';
 import { primeAudio } from '../game/fx';
 import { awayNext, awayNow, daysBetween, endAway, freeDay, setAway } from '../game/records';
 import { GROUPS, recovery } from '../game/recovery';
+import { pairs, planMinutes } from '../game/sequence';
 import { save, state } from '../store';
 import type { PainArea, Profile, WorkoutKind } from '../types';
 import { $, app, bind, esc, fmtTime, toast } from './dom';
@@ -209,13 +210,16 @@ export function workoutPreview(kind: WorkoutKind) {
   const sore = state.pain.find((x) => x.date === today())?.areas ?? [];
   const light = kind === 'mobility' || kind === 'snack';
   const go = () => (location.hash = `#/session/${kind}`);
+  const ps = light ? [] : pairs(items), alt = !!state.settings.alternate, saved = planMinutes(items, false, state.settings.restSec) - planMinutes(items, true, state.settings.restSec);
+  const mate = (i: (typeof items)[number]) => (alt ? ps.find((p) => p.includes(i))?.find((x) => x !== i) : undefined);
   app.innerHTML = `<main class="screen">${head({ title: w.short, back: ['#/train', 'Treino'] })}<p class="muted">${w.name}</p>
     ${notes.length && !light ? `<ul class="coach-notes">${notes.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}
     ${light ? '' : `<h3>Dói alguma coisa hoje?</h3><div class="chips fill">${AREAS.map((a) => `<button class="chip-btn ${sore.includes(a) ? 'on warn' : ''}" data-action="pain" data-a="${a}">${a}</button>`).join('')}</div><p class="muted small">A app troca os exercícios que usam essa zona.</p>`}
+    ${ps.length ? `<label class="toggle"><input type="checkbox" id="alt" ${alt ? 'checked' : ''}> Alternar exercícios</label><p class="muted small">Uma série de cada, com metade do descanso, porque usam músculos diferentes. ${saved > 0 ? `Poupa cerca de ${saved} min. ` : ''}Tens de mudar o telemóvel de sítio mais vezes.</p>` : ''}
     <h3>${items.length} exercícios</h3>
     ${items.map((i) => {
-      const e = EX[i.ex]!;
-      return `<article class="card ex">${exFigure(e)}<div><h3>${e.name}</h3><p class="muted small">${e.muscles}</p><p class="target">${i.sets} × ${i.hold ? fmtTime(i.target) : `${i.target} reps`}</p>${i.test || i.drop ? `<small class="acc">${i.test ? '1.ª série ao máximo (teste do mês)' : 'Última série em drop set'}</small>` : ''}</div></article>`;
+      const e = EX[i.ex]!, m = mate(i);
+      return `<article class="card ex">${exFigure(e)}<div><h3>${e.name}</h3><p class="muted small">${e.muscles}</p><p class="target">${i.sets} × ${i.hold ? fmtTime(i.target) : `${i.target} reps`}</p>${i.test || i.drop ? `<small class="acc">${i.test ? '1.ª série ao máximo (teste do mês)' : 'Última série em drop set'}</small>` : ''}${m ? `<small class="muted">A alternar com ${EX[m.ex]!.name}</small>` : ''}</div></article>`;
     }).join('')}
     <div class="sticky stack">${state.settings.warmup && kind !== 'mobility'
       ? '<button class="btn primary" data-action="warm">Aquecer 2 min e começar</button><button class="btn secondary" data-action="go">Começar sem aquecer</button>'
@@ -231,6 +235,13 @@ export function workoutPreview(kind: WorkoutKind) {
       workoutPreview(kind);
     },
   });
+  const sw = document.querySelector<HTMLInputElement>('#alt');
+  if (sw)
+    sw.onchange = () => {
+      state.settings.alternate = sw.checked;
+      save();
+      workoutPreview(kind);
+    };
   // Pré-carrega o modelo de pose enquanto se lê o plano: o treino arranca logo.
   const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 300));
   idle(() => void import('../pose/camera').then(({ getLandmarker }) => getLandmarker(state.settings.model)).catch(() => {}));

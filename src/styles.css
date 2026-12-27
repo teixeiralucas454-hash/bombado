@@ -960,3 +960,4 @@ h3 { font-size: 21px; font-weight: 600; letter-spacing: 0; text-transform: none;
 article.ex > .figure { width: 116px; height: 88px; flex: none; }
 article.ex h3 { margin: 0; }
 article.ex .target { margin: 2px 0 0; }
+.bodyvid { display: block; width: 100%; max-height: 56vh; border-radius: 12px; background: #000; margin: 8px 0; }

@@ -10,6 +10,7 @@ import { fmtHours, sleepHours } from '../game/sleep';
 import { isAndroidApp } from '../native/blocker';
 import { state } from '../store';
 import type { WorkoutKind } from '../types';
+import { planMinutes } from '../game/sequence';
 import { payBoss } from './cards';
 import { app, bind, esc, toast } from './dom';
 import { askGymParts, checkGym, daySheet, discOf } from './day';
@@ -65,7 +66,7 @@ export function home() {
 
   // Uma frase só: o aviso do treinador se houver, senão uma frase do dia.
   const line = back.factor < 1 ? `Voltas ao fim de ${back.days} dias: hoje é mais leve para entrares bem.` : coach(state, now).notes[0] ?? MOTTO[(now.getDate() + now.getMonth()) % MOTTO.length]!;
-  const mins = Math.round(items.reduce((a, i) => a + i.sets, 0) * 2.2);
+  const mins = planMinutes(items, state.settings.alternate, state.settings.restSec);
   const go = (label: string, k: WorkoutKind = kind) => `<button class="btn primary" data-action="go" data-kind="${k}">${icon('play', 20)} ${label}</button>`;
   const plan = `<a class="btn text" href="#/workout/${kind}">Ver o plano</a>`;
 

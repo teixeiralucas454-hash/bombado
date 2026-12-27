@@ -10,6 +10,7 @@ import type { PhysiqueLog } from '../types';
 import { lineChart } from './charts';
 import { $, app, bind, esc, report, toast } from './dom';
 import { icon } from './icons';
+import { canFilm, videoSheet } from './bodyvideo';
 import { markPhoto } from './marker';
 import { choose, dayText, dec, editSheet, empty, head, help, nav, shift, sure, today, undoable } from './shell';
 import { dayKey } from '../data/plan';
@@ -136,7 +137,7 @@ function beforeAfter(shots: PhysiqueLog[]) {
   const find = (id: string | undefined) => shots.find((l) => l.photoId === id);
   const a = find(pick?.[0]) ?? shots[0]!, b = find(pick?.[1]) ?? shots[shots.length - 1]!;
   const sel = (i: number, cur: PhysiqueLog) => `<select data-cmp="${i}" aria-label="${i ? 'Foto de depois' : 'Foto de antes'}">${shots.map((l) => `<option value="${l.photoId}" ${l === cur ? 'selected' : ''}>${when(l)}</option>`).join('')}</select>`;
-  return `<h3>Antes e depois</h3><section class="card"><div class="compare"><figure>${veiled(a.photoId)}${sel(0, a)}</figure><figure>${veiled(b.photoId)}${sel(1, b)}</figure></div><button class="btn secondary" data-action="eyeBoth">${icon('eye', 18)} Mostrar as duas</button></section>`;
+  return `<h3>Antes e depois</h3><section class="card"><div class="compare"><figure>${veiled(a.photoId)}${sel(0, a)}</figure><figure>${veiled(b.photoId)}${sel(1, b)}</figure></div><button class="btn secondary" data-action="eyeBoth">${icon('eye', 18)} Mostrar as duas</button>${canFilm() ? `<button class="btn secondary" data-action="video">${icon('play', 18)} Vídeo da evolução</button>` : ''}</section>`;
 }
 
 const pickers = (part: PhotoPart, attr = '') => `<label class="btn ${part === 'upper' && !attr ? 'primary' : 'secondary'} file">${icon('camera', 18)} Tirar foto<input data-part="${part}" ${attr} type="file" accept="image/*" capture="user" hidden></label><label class="btn secondary file">Da galeria<input data-part="${part}" ${attr} type="file" accept="image/*" hidden></label>`;
@@ -281,6 +282,7 @@ export function bodyScreen(tab = '') {
       swap = { id: b.dataset.id!, part: b.dataset.part as PhotoPart };
       $<HTMLInputElement>('#swap').click();
     },
+    video: () => videoSheet(state.physique.filter((l) => l.photoId)),
     eyeBoth: () => {
       const v = [...app.querySelectorAll<HTMLElement>('.compare .veil')], all = v.every((x) => x.classList.contains('shown'));
       v.forEach((x) => (all ? cover(x) : void uncover(x)));

@@ -86,6 +86,9 @@ public class BlockerPlugin extends Plugin {
         r.put("bedtimeNow", HomeNetwork.bedtime(sp));
         r.put("freeTrip", HomeNetwork.freeTrip(sp));
         r.put("extra", sp.getString(BlockerPrefs.EXTRA, ""));
+        r.put("pause", sp.getBoolean(BlockerPrefs.PAUSE, false));
+        r.put("pauseAsked", sp.getInt(BlockerPrefs.PAUSE_ASKED, 0));
+        r.put("pauseQuit", sp.getInt(BlockerPrefs.PAUSE_QUIT, 0));
         r.put("strict", sp.getBoolean(BlockerPrefs.STRICT, false));
         r.put("meterMs", sp.getLong(BlockerPrefs.METER_MS, 0));
         r.put("testPhase", BlockerPrefs.TEST_PHASE);
@@ -114,6 +117,7 @@ public class BlockerPlugin extends Plugin {
         if (call.getData().has("vacation")) e.putString(BlockerPrefs.VACATION, call.getString("vacation", ""));
         if (call.getData().has("vacationFrom")) e.putString(BlockerPrefs.VACATION_FROM, call.getString("vacationFrom", ""));
         if (call.getData().has("vacationFree")) e.putBoolean(BlockerPrefs.VACATION_FREE, Boolean.TRUE.equals(call.getBoolean("vacationFree")));
+        if (call.getData().has("pause")) e.putBoolean(BlockerPrefs.PAUSE, Boolean.TRUE.equals(call.getBoolean("pause")));
         if (call.getData().has("strict")) e.putBoolean(BlockerPrefs.STRICT, Boolean.TRUE.equals(call.getBoolean("strict")));
         e.apply();
         status(call);
@@ -222,6 +226,7 @@ public class BlockerPlugin extends Plugin {
     @PluginMethod
     public void openApp(PluginCall call) {
         String what = call.getString("what", "");
+        BlockerService.passUntil = System.currentTimeMillis() + 60_000; // acabou de o pedir na Bombado: sem pausa
         String[] pkgs = "TikTok".equals(what)
             ? new String[] { "com.zhiliaoapp.musically", "com.ss.android.ugc.trill" }
             : "Shorts".equals(what) ? new String[] { "com.google.android.youtube" } : new String[] { "com.instagram.android" };

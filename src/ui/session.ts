@@ -5,6 +5,7 @@ import { finishSession, type Summary } from '../game/finish';
 import { confetti, fx, speak } from '../game/fx';
 import { comboMult, holdXpPerSec, repXp } from '../game/rewards';
 import { clearDraft, resumeStep, saveDraft, type Draft } from '../game/draft';
+import { halfRest, sequence, swaps } from '../game/sequence';
 import { bankCap, bankRoom, GOOD_FORM, sessionMinutes } from '../game/extras';
 import { countsReps, GapCounter, HoldTimer, RepCounter, type Grade, type Landmark, type Tracker } from '../pose/engine';
 import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
@@ -32,9 +33,10 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   const items: PlannedItem[] = freeEx
     ? [{ slot: 'free', ex: only!, sets: 3, target: Math.max(freeEx.range[0], state.bests[only!] ?? 0) || freeEx.range[0], hold: freeEx.detect.kind === 'hold', noProgress: true }]
     : resume?.items ?? buildWorkout(kind, state);
-  const steps = items.flatMap((it) => Array.from({ length: it.sets }, (_, i) => ({ it, set: i + 1 })));
+  const alternate = resume ? !!resume.alternate : !freeEx && !!state.settings.alternate;
+  const steps = sequence(items, alternate);
   const logs: SetLog[] = [...(resume?.logs ?? [])];
-  let stepIdx = resumeStep(items, logs);
+  let stepIdx = resumeStep(items, logs, alternate);
   let phase: Phase = 'loading';
   let tracker: Tracker | null = null;
   let xp = resume?.xp ?? 0, combo = 0, bestCombo = resume?.bestCombo ?? 0;
@@ -116,7 +118,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const tag = $('#full');
     if (full && tag.hidden) showHint(`Saldo cheio: ${fmtBank(bankCap(state))}. A partir daqui ganhas só XP`, 2600, 'gold');
     tag.hidden = !full;
-    if (sets.length) saveDraft({ kind, items, logs: sets, xp, bestCombo });
+    if (sets.length) saveDraft({ kind, items, logs: sets, xp, bestCombo, alternate });
   }
   const guide = $('#guide');
   let guideKey = '';
@@ -383,11 +385,14 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     phase = 'rest';
     const next = cur();
     const ne = EX[next.it.ex]!;
-    const sameEx = next.set > 1;
+    const before = steps[stepIdx - 1]!, swap = swaps(before, next);
+    const known = next.set > 1; // já viu a explicação deste exercício
+    const move = before.it !== next.it && EX[before.it.ex]!.camera !== ne.camera;
     // Descanso adaptado: mais quando a série falhou o alvo por muito, menos para isometrias e mobilidade.
     const prev = logs[logs.length - 1];
     const short = prev && prev.target > 0 && prev.done < prev.target * 0.7;
-    let left = next.it.hold || EX[steps[stepIdx - 1]!.it.ex]!.detect.kind === 'hold' ? Math.min(60, state.settings.restSec) : state.settings.restSec + (short ? 30 : 0);
+    const full = next.it.hold || EX[before.it.ex]!.detect.kind === 'hold' ? Math.min(60, state.settings.restSec) : state.settings.restSec + (short ? 30 : 0);
+    let left = swap ? halfRest(full) : full;
     const render = () =>
       showPanel(`<div class="rest">
         <small class="tag">${hit ? 'Alvo cumprido' : 'Série registada'}</small>
@@ -397,6 +402,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         <div class="row"><button class="btn secondary" data-action="less" aria-label="Tirar 15 segundos">−15 s</button><button class="btn secondary" data-action="more" aria-label="Juntar 15 segundos">+15 s</button></div>
         <button class="btn big" data-action="skipRest">Começar já</button>
         <div class="next">${exFigure(ne, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : `${next.it.target} reps`}</small></div></div>
+        ${move && known ? `<p class="small muted">${ne.camera}</p>` : ''}
         ${musicBar()}
       </div>`);
     // Conta pelo relógio: com a app atrás (no Spotify, por exemplo) o Android atrasa os temporizadores.
@@ -413,7 +419,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     setTimeout(() => phase === 'rest' && speak(restLine), 1400);
     const done = () => {
       clearInterval(timer);
-      if (sameEx) {
+      if (known) {
         prepareHud(next.it, next.set);
         countdown();
       } else intro();
@@ -487,9 +493,12 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
 
   function skipExercise() {
     const { it } = cur();
-    while (stepIdx < steps.length && cur().it === it) stepIdx++;
+    // A alternar, as séries dele estão intercaladas com as do par.
+    for (let i = steps.length - 1; i >= stepIdx; i--) if (steps[i]!.it === it) steps.splice(i, 1);
     if (stepIdx >= steps.length) return finish();
-    intro();
+    if (cur().set === 1) return intro();
+    prepareHud(cur().it, cur().set);
+    countdown();
   }
 
   // ---------- frames ----------

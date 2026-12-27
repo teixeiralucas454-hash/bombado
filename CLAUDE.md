@@ -2,7 +2,7 @@
 
 App pessoal do Lucas para ganhar músculo a treinar em casa: a câmara conta as reps, as reps dão minutos de TikTok e Reels, e o Android bloqueia essas apps quando o saldo acaba. TypeScript sem framework (Vite) + Capacitor para o APK. Só ele a usa, num Android; a versão web é a mesma app sem bloqueio nem despertador.
 
-Textos em português de Portugal, curtos e sem travessões. Sem APIs pagas. As fotos do físico ficam no telemóvel; só saem quando o Lucas as manda avaliar pela IA, depois do aviso.
+Textos em português de Portugal, curtos e sem travessões. Sem APIs pagas. As fotos do físico ficam no telemóvel; só saem quando o Lucas as manda avaliar pela IA, depois do aviso, ou partilha o vídeo da evolução.
 
 ## Onde está cada coisa
 
@@ -14,6 +14,8 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 
 - **Apagar registos:** passa por `src/game/records.ts`, que deixa uma marca em `state.deleted`. Sem ela, a cópia na nuvem traz o registo de volta.
 - **IA (Gemini):** a chave é do Lucas e vive só em `localStorage['bombado.gemini']`: nunca no estado, na nuvem, nas cópias, nos registos de erros ou no repo. A foto do corpo pede confirmação a cada envio. Sem chave, tudo tem alternativa. Os nomes dos modelos estão em `src/ai/gemini.ts` e a Google muda-os.
+- **Alternar exercícios:** a ordem das séries sai de `sequence()` (`src/game/sequence.ts`), nunca de `items` em fila; o rascunho guarda `alternate` para continuar na série certa.
+- **Pausa de 10 s antes dos reels:** é desenhada pelo serviço (`BlockOverlay.showPause`) e cala o som do telemóvel; qualquer caminho que a feche tem de passar por `hide()`, que o devolve.
 - **Férias:** `state.away` tem `from` e `until`, e pode começar no futuro: usar `awayNow()`. Nesses dias os reels ficam livres, a não ser que ele ligue `away.block`; abri-los já hoje conta como mudar o bloqueio (24 h). O Android recebe as datas e `vacationFree`, e o tempo visto em dias livres não se mede.
 
 - **WebView do Android:** não tem `speechSynthesis` nem outras APIs do Chrome. Um erro ao fechar a sessão já prendeu a app duas versões seguidas. Os scripts de teste apagam essa API de propósito.
@@ -34,6 +36,6 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 
 ## Verificar
 
-`npm test`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, férias), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
+`npm test`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, alternar, férias), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
 
 APK: `npm run android` com o JDK 21 em `JAVA_HOME`. A versão muda em `package.json`, `package-lock.json` e `android/app/build.gradle`.

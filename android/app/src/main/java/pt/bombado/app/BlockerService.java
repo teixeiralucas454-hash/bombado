@@ -48,6 +48,9 @@ public class BlockerService extends AccessibilityService {
     private final Handler tick = new Handler(Looper.getMainLooper());
     private final Runnable tickRun = this::onTick;
     private MeterBubble bubble;
+    /** Até quando se abre sem a pausa de 10 s: renova-se enquanto vê. */
+    static volatile long passUntil;
+    private static final long PASS_MS = 5 * 60_000;
     private final Runnable bubbleRun = new Runnable() {
         @Override public void run() {
             if (meterAt == 0) { if (bubble != null) bubble.hide(); return; }
@@ -106,6 +109,7 @@ public class BlockerService extends AccessibilityService {
         BlockerPrefs.log(this, "serviço ligado");
         BlockerPrefs.fixMeter(this);
         overlay = new BlockOverlay(this);
+        overlay.unmute(); // se o serviço morreu a meio de uma pausa
         try {
             HomeNetwork.watch(this);
         } catch (Throwable t) {
@@ -224,6 +228,11 @@ public class BlockerService extends AccessibilityService {
                 return;
             }
             if (left(sp, now) > 0) {
+                if (meterAt == 0 && now > passUntil && sp.getBoolean(BlockerPrefs.PAUSE, false)) {
+                    if (overlay == null) overlay = new BlockOverlay(this);
+                    if (!MainActivity.inFront && !overlay.showing()) pause(sp, pkg, what, now);
+                    return;
+                }
                 if (meterAt == 0) note(what + ": a gastar saldo (" + left(sp, now) / 60_000 + " min)");
                 startMeter(sp, pkg, what, now);
                 return;
@@ -241,6 +250,36 @@ public class BlockerService extends AccessibilityService {
         note(what + (night ? ": bloqueado (noite)" : ": bloqueado, sem saldo"));
         lastBlock = now;
         block(sp, pkg, what, night);
+    }
+
+    /** Com saldo: 10 s para pensar antes de abrir. O tempo só começa a contar depois. */
+    private void pause(SharedPreferences sp, String pkg, String what, long now) {
+        int min = (int) Math.max(1, left(sp, now) / 60_000);
+        boolean shown = overlay.showPause(what, min, () -> {
+            passUntil = System.currentTimeMillis() + PASS_MS;
+            note(what + ": abriu depois da pausa");
+            recheck(100);
+        }, () -> {
+            sp.edit().putInt(BlockerPrefs.PAUSE_QUIT, sp.getInt(BlockerPrefs.PAUSE_QUIT, 0) + 1).apply();
+            note(what + ": desistiu na pausa");
+            performGlobalAction(wholeApp(what) ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
+        }, () -> still(sp, pkg, what));
+        if (shown) sp.edit().putInt(BlockerPrefs.PAUSE_ASKED, sp.getInt(BlockerPrefs.PAUSE_ASKED, 0) + 1).apply();
+        else passUntil = now + PASS_MS; // sem janela não há como perguntar: deixa abrir
+    }
+
+    /** Ainda está na app que a pausa tapou? (Saiu com o gesto de início, ou apagou o ecrã.) */
+    private boolean still(SharedPreferences sp, String pkg, String what) {
+        android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+        if (pm != null && !pm.isInteractive()) return false;
+        String front = frontApp();
+        if (front == null || front.equals(getPackageName()) || front.equals("com.android.systemui")) return !MainActivity.inFront;
+        return front.equals(pkg) && what.equals(target(sp, pkg));
+    }
+
+    /** Reels e Shorts: sai só do vídeo. TikTok ou Instagram inteiro: sai da app. */
+    private static boolean wholeApp(String what) {
+        return !"Reels".equals(what) && !"Shorts".equals(what);
     }
 
     /** O tempo só conta (e o cronómetro só aparece) quando o bloqueio está ligado e ele está em casa. */
@@ -276,6 +315,7 @@ public class BlockerService extends AccessibilityService {
     private void stopMeter(SharedPreferences sp, long now) {
         if (meterAt == 0) return;
         long seen = Math.max(0, Math.min(now, lastTargetAt + GAP_MS) - meterAt);
+        passUntil = now + PASS_MS;
         meterAt = 0;
         tick.removeCallbacks(tickRun);
         tick.removeCallbacks(bubbleRun);
@@ -411,9 +451,7 @@ public class BlockerService extends AccessibilityService {
 
     private void block(SharedPreferences sp, String pkg, String what, boolean night) {
         sp.edit().putString(BlockerPrefs.LAST_BLOCKED, what).putLong(BlockerPrefs.LAST_BLOCKED_AT, System.currentTimeMillis()).apply();
-        // Reels e Shorts: sai só do vídeo. TikTok ou Instagram inteiro: sai da app.
-        boolean whole = !"Reels".equals(what) && !"Shorts".equals(what);
-        performGlobalAction(whole ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
+        performGlobalAction(wholeApp(what) ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
         overlay.show(what, night);
     }
 

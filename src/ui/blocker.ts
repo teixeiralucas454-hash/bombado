@@ -194,6 +194,9 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
           <details class="more-apps"><summary>Outras apps (bloqueadas inteiras)</summary>
             ${EXTRA_APPS.map(([p, n]) => `<label class="toggle"><input type="checkbox" data-app="${p}" ${s.extra.split(',').includes(p) ? 'checked' : ''}> ${n}</label>`).join('')}
           </details></div></div>
+        <div class="step">${tick(!!s.pause)}<div><b>4. Pausa antes de abrir</b>
+          <label class="toggle"><input type="checkbox" data-c="pause" ${s.pause ? 'checked' : ''}> Esperar 10 s</label>
+          <p class="small muted">Mesmo com saldo, a app pergunta se queres mesmo abrir. Só aparece se já não vias há 5 min.${s.pauseAsked ? ` Desististe ${s.pauseQuit ?? 0} de ${s.pauseAsked} vezes.` : ''}</p></div></div>
       </div>
       ${s.testPhase ? '' : `<div class="testbox"><b>Emergência de 5 min</b>
         <p class="small muted">${s.emergUntil > Date.now() ? `Tudo aberto até às ${hhmm(s.emergUntil)}.` : s.emergUsedToday ? 'Já a usaste hoje. Volta amanhã.' : s.strict ? 'Faltaste ao treino de ontem: hoje não há.' : 'Uma vez por dia, sem gastar minutos. Não há à noite nem no dia a seguir a faltares a um treino.'}</p>
@@ -278,7 +281,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
   el.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement | HTMLSelectElement;
     const k = t.dataset.c;
-    if (k === 'tiktok' || k === 'shorts' || k === 'sched') void set({ [k]: (t as HTMLInputElement).checked });
+    if (k === 'tiktok' || k === 'shorts' || k === 'sched' || k === 'pause') void set({ [k]: (t as HTMLInputElement).checked });
     if (k === 'freeFrom' || k === 'freeTo' || k === 'bed' || k === 'wake') void set({ [k]: Number(t.value) }).then(() => (k === 'bed' ? bedReminder() : undefined));
     if (k === 'night') void set({ bed: (t as HTMLInputElement).checked ? 23 * 60 + 30 : -1 }).then(bedReminder);
     const app = t.dataset.app;

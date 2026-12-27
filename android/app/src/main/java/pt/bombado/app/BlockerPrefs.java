@@ -31,6 +31,9 @@ final class BlockerPrefs {
     static final String BED = "bed"; // hora de deitar em minutos desde a meia-noite (-1 = sem bloqueio à noite)
     static final String WAKE = "wake"; // hora de acordar em minutos
     static final String EXTRA = "extra"; // outras apps bloqueadas inteiras: "com.facebook.katana,..."
+    static final String PAUSE = "pause"; // 10 s de espera antes de abrir, mesmo com saldo
+    static final String PAUSE_ASKED = "pauseAsked", PAUSE_QUIT = "pauseQuit";
+    static final String MUTED = "mutedByPause"; // a pausa calou o som e ainda não o devolveu
     static final String STRICT = "strict"; // compromisso: falhou o treino marcado, sem emergência hoje
     static final String VACATION_FROM = "vacationFrom"; // primeiro dia (vazio = já começaram)
     static final String VACATION = "vacation"; // último dia de férias (AAAA-MM-DD): sem bloqueio à noite

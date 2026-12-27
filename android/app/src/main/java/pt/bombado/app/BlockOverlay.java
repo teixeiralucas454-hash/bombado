@@ -7,6 +7,9 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -14,6 +17,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.function.BooleanSupplier;
 
 /**
  * Ecrã de bloqueio desenhado pelo próprio serviço de acessibilidade (TYPE_ACCESSIBILITY_OVERLAY).
@@ -28,6 +32,9 @@ final class BlockOverlay {
 
     private final AccessibilityService svc;
     private View view;
+    private static final int PAUSE_SEC = 10;
+    private final Handler clock = new Handler(Looper.getMainLooper());
+    private Runnable pauseTick;
 
     BlockOverlay(AccessibilityService svc) {
         this.svc = svc;
@@ -110,6 +117,10 @@ final class BlockOverlay {
             hide();
         }));
 
+        attach(box);
+    }
+
+    private boolean attach(View box) {
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -120,12 +131,95 @@ final class BlockOverlay {
         try {
             svc.getSystemService(WindowManager.class).addView(box, lp);
             view = box;
+            return true;
         } catch (RuntimeException e) {
             view = null;
+            return false;
+        }
+    }
+
+    /**
+     * Pausa antes de abrir: 10 s com o vídeo tapado e sem som, e só depois o botão de abrir.
+     * still diz se ele ainda está na app; se saiu, a pausa vai-se embora sozinha.
+     */
+    boolean showPause(String what, int minutes, Runnable go, Runnable quit, BooleanSupplier still) {
+        if (view != null) return false;
+        LinearLayout box = new LinearLayout(svc);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(Color.parseColor("#1C1E22"));
+        box.setPadding(dp(28), dp(48), dp(28), dp(48));
+        TextView count = text(String.valueOf(PAUSE_SEC), 72, ACC, true);
+        box.addView(count);
+        box.addView(text("Queres mesmo abrir " + (what.endsWith("s") ? "os " : "o ") + what + "?", 26, Color.WHITE, true));
+        box.addView(text("Tens " + minutes + " min. Se não abrires, ficam guardados.", 16, MUTED, false));
+        box.addView(button("Afinal não", true, v -> {
+            hide();
+            quit.run();
+        }));
+        Button open = button("Abrir", false, v -> {
+            hide();
+            go.run();
+        });
+        open.setEnabled(false);
+        open.setAlpha(0.4f);
+        box.addView(open);
+        if (!attach(box)) return false;
+        mute();
+        pauseTick = new Runnable() {
+            int left = PAUSE_SEC, gone = 0;
+            @Override public void run() {
+                if (view != box) return;
+                boolean here = true;
+                try {
+                    here = still.getAsBoolean();
+                } catch (RuntimeException ignored) {
+                    // não deu para ler o ecrã: fica
+                }
+                gone = here ? 0 : gone + 1; // duas vezes seguidas, para não piscar numa transição
+                if (gone >= 2) {
+                    hide();
+                    return;
+                }
+                if (left > 0 && --left == 0) {
+                    open.setEnabled(true);
+                    open.setAlpha(1f);
+                }
+                count.setText(left > 0 ? String.valueOf(left) : "Decide");
+                clock.postDelayed(this, 1000);
+            }
+        };
+        clock.postDelayed(pauseTick, 1000);
+        return true;
+    }
+
+    /** Cala o vídeo por baixo da pausa. Se o som já estava desligado, não mexe. */
+    private void mute() {
+        try {
+            AudioManager am = svc.getSystemService(AudioManager.class);
+            if (am.isStreamMute(AudioManager.STREAM_MUSIC)) return;
+            BlockerPrefs.get(svc).edit().putBoolean(BlockerPrefs.MUTED, true).commit();
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
+        } catch (RuntimeException e) {
+            BlockerPrefs.log(svc, "calar: " + e.getClass().getSimpleName());
+        }
+    }
+
+    void unmute() {
+        SharedPreferences sp = BlockerPrefs.get(svc);
+        if (!sp.getBoolean(BlockerPrefs.MUTED, false)) return;
+        try {
+            svc.getSystemService(AudioManager.class).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
+            sp.edit().putBoolean(BlockerPrefs.MUTED, false).apply();
+        } catch (RuntimeException e) {
+            BlockerPrefs.log(svc, "som: " + e.getClass().getSimpleName());
         }
     }
 
     void hide() {
+        if (pauseTick != null) clock.removeCallbacks(pauseTick);
+        pauseTick = null;
+        unmute();
         if (view == null) return;
         try {
             svc.getSystemService(WindowManager.class).removeView(view);

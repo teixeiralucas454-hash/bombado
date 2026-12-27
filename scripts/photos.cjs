@@ -67,6 +67,23 @@ const day = new Date().toISOString();
   const left = await page.evaluate(() => new Promise((r) => { const q = indexedDB.open('bombado-photos', 1); q.onsuccess = () => { const g = q.result.transaction('photos').objectStore('photos').getAllKeys(); g.onsuccess = () => r(g.result); }; }));
   ok(left.length === 1 && !left.includes('pB') && !left.includes('pA'), 'as antigas saíram do telemóvel: ' + left);
   await page.screenshot({ path: `${out}/fotos-substituida.png`, fullPage: true });
+  // Vídeo: duas fotos de meses diferentes
+  await page.evaluate(async () => {
+    const v = JSON.parse(localStorage.getItem('bombado.v1')), one = (date, photoId) => ({ date, vtaper: null, arm: null, thigh: null, shoulderTilt: 0, hipTilt: 0, focus: [], photoId });
+    v.physique = [one('2026-10-10T10:00:00Z', 'v1'), one('2026-11-10T10:00:00Z', 'v2')];
+    localStorage.setItem('bombado.v1', JSON.stringify(v));
+    const db = await new Promise((r) => { const q = indexedDB.open('bombado-photos', 1); q.onsuccess = () => r(q.result); });
+    await new Promise((r) => { const t = db.transaction('photos', 'readwrite'); for (const [id, cor] of [['v1', '#a55'], ['v2', '#5a5']]) { const c = document.createElement('canvas'); c.width = 300; c.height = 400; const g = c.getContext('2d'); g.fillStyle = cor; g.fillRect(0, 0, 300, 400); t.objectStore('photos').put(c.toDataURL('image/jpeg'), id); } t.oncomplete = r; });
+    db.close();
+  });
+  await page.reload(); await page.click('[data-action=video]');
+  await page.waitForSelector('.bodyvid', { timeout: 30000 }).catch(() => {});
+  const vid = await page.evaluate(async () => { const e = document.querySelector('.bodyvid'); if (!e) return null; const b = await (await fetch(e.src)).blob(); await e.play().catch(() => {}); return { size: b.size, type: b.type, w: e.videoWidth, h: e.videoHeight }; });
+  ok(vid && vid.size > 5000 && vid.w === 720 && vid.h === 1280, 'vídeo das fotos: ' + JSON.stringify(vid));
+  await page.waitForTimeout(700); await page.screenshot({ path: `${out}/fotos-video.png` });
+  await page.click('.modal [data-close]'); ok(!(await page.$('.modal')), 'vídeo: fecha');
+  await page.click('[data-action=video]'); await page.click('.modal [data-close]'); await page.waitForTimeout(500);
+  ok(!(await page.$('.modal')), 'vídeo: cancelar a meio não deixa nada preso');
   console.log(fails.length ? 'FALHAS:\n' + fails.join('\n') : 'fotos ok');
   await b.close(); process.exit(fails.length ? 1 : 0);
 })();

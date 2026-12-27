@@ -97,6 +97,7 @@ const SEL = 'button, a[href], summary, input[type=checkbox], .day';
     const fresh = async () => { const p = await fresh0(); await p.addInitScript(() => (window.__bombadoPoseMock = { close() {}, detectForVideo: () => ({ landmarks: [] }) })); return p; };
     let page = await fresh();
     await page.goto(url + r);
+    await page.waitForSelector('button:visible, a:visible', { timeout: 15000 }).catch(() => {}); // o arranque é lento com tudo a correr ao mesmo tempo
     await page.waitForTimeout(r.includes('session') ? 4000 : 900);
     await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
     const n = await page.evaluate(visible);

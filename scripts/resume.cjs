@@ -89,6 +89,40 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
       ok(await p.isDisabled('[data-action=save]'), 'férias: abrir os reels já hoje respeita as 24 h');
       await p.context().close();
     })(),
+    (async () => {
+      const p = await open('#/workout/push');
+      await p.waitForSelector('#alt'); ok(!(await p.isChecked('#alt')), 'alternar: desligado por defeito');
+      await p.click('label:has(#alt)'); ok(/A alternar com/.test(await p.textContent('main')), 'alternar: diz com que exercício');
+      await p.screenshot({ path: `${out}/r6-alternar.png`, fullPage: true });
+      await p.goto(url + '#/session/push'); await p.waitForSelector('.panel.open [data-action=ready]', { timeout: 60000 });
+      const seen = [];
+      for (let i = 0; i < 9; i++) {
+        const name = await p.textContent('#exName');
+        seen.push(name);
+        const tap = await p.isVisible('#tap').catch(() => false);
+        if (await p.$('.panel.open [data-action=ready]')) await p.click('.panel.open [data-action=ready]');
+        await p.waitForFunction(() => !document.querySelector('.panel.open')); await p.waitForTimeout(3600);
+        if (tap || (await p.isVisible('#tap'))) await p.click('#tap');
+        await p.click('#endSet'); await p.waitForSelector('.rest');
+        if (seen.length > 2 && seen.at(-1) === seen.at(-3) && seen.at(-1) !== seen.at(-2)) break;
+        await p.click('[data-action=skipRest]'); await p.waitForTimeout(200);
+      }
+      await p.screenshot({ path: `${out}/r7-descanso-alternar.png` });
+      ok(seen.at(-1) === seen.at(-3) && seen.at(-1) !== seen.at(-2), `alternar: a ordem intercala (${seen.join(', ')})`);
+      ok((await draft(p)).alternate === true, 'alternar: o rascunho lembra-se');
+      const n = await p.textContent('.next b');
+      await p.click('[data-action=skipRest]'); await p.waitForFunction(() => !document.querySelector('.panel.open') || document.querySelector('.panel.open [data-action=ready]')); await p.waitForTimeout(4200);
+      await p.click('[data-action=quit]'); await p.click('#skipEx'); await p.waitForTimeout(600);
+      const now = await p.textContent('#exName'); ok(now !== n, `alternar: saltar ${n} passa a ${now}`);
+      await p.context().close();
+    })(),
+    (async () => {
+      const p = await open('#/reels/block');
+      await p.waitForSelector('[data-c=pause]'); ok(!(await p.isChecked('[data-c=pause]')), 'pausa antes dos reels: desligada por defeito');
+      await p.click('label:has([data-c=pause])'); await p.waitForTimeout(400);
+      ok(await p.evaluate(() => window.__calls.some((c) => c[1] && c[1].pause === true)), 'pausa: o Android recebe a escolha');
+      await p.context().close();
+    })(),
   ]).catch((e) => ok(false, e.message.split('\n').slice(0, 3).join(' ')));
   console.log(bad.length ? `FALHAS:\n${bad.join('\n')}` : 'tudo certo');
   await b.close(); process.exit(bad.length ? 1 : 0);
