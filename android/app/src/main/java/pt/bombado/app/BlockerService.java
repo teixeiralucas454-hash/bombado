@@ -143,6 +143,7 @@ public class BlockerService extends AccessibilityService {
         if (p == null) return;
         String pkg = p.toString();
         long now = Now.ms();
+        TodayWidget.newDay(this);
         // Os eventos de conteúdo chegam dezenas de vezes por segundo: basta verificar de 0,8 em 0,8 s. Os que se saltam
         // marcam uma verificação para a seguir, senão os Reels abertos nesse intervalo só eram vistos no evento seguinte.
         boolean content = event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED;

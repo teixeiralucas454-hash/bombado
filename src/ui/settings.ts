@@ -11,7 +11,7 @@ import { choose, head, menu, nav, row, sure, today } from './shell';
 import { dayNames } from './train';
 
 const s = () => state.settings;
-const tg = (k: 'sound' | 'voice' | 'vibrate' | 'warmup' | 'water', label: string) => `<label class="toggle"><input type="checkbox" data-set="${k}" ${s()[k] ? 'checked' : ''}><span>${label}</span></label>`;
+const tg = (k: 'sound' | 'voice' | 'vibrate' | 'warmup' | 'water' | 'remind', label: string) => `<label class="toggle"><input type="checkbox" data-set="${k}" ${s()[k] ? 'checked' : ''}><span>${label}</span></label>`;
 const sel = (k: string, label: string, opts: [string | number, string][], cur: unknown) => `<label class="field">${label}<select data-set="${k}">${opts.map(([v, l]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
 
 const session = () => `<h3>Voz e sons</h3><section class="group">${tg('voice', 'Treinador por voz')}
@@ -22,9 +22,9 @@ const session = () => `<h3>Voz e sons</h3><section class="group">${tg('voice', '
     ${sel('restSec', 'Descanso entre séries', [45, 60, 90, 120, 150, 180].map((v) => [v, `${v} s`]), s().restSec)}</section>
   <h3>Câmara</h3><section class="group">${sel('model', 'Deteção do corpo', [['lite', 'Rápida (recomendada)'], ['full', 'Precisa, para telemóveis potentes']], s().model)}</section>`;
 
-const reminders = () => `<section class="group">${sel('remindHour', 'Hora do lembrete de treino', [7, 8, 9, 12, 13, 17, 18, 19, 20, 21, 22].map((h) => [h, `${h}:00`]), s().remindHour)}
-    <p class="muted small">Nos dias de treino: ${dayNames()}. <a href="#/train/plan">Mudar os dias</a></p>
-    <button class="btn secondary" data-action="remind">${isNative() ? 'Ativar lembretes' : 'Pôr no calendário'}</button></section>
+const reminders = () => `<section class="group">${isNative() ? tg('remind', 'Lembrar-me de treinar') : ''}${sel('remindHour', 'Hora do lembrete de treino', [7, 8, 9, 12, 13, 17, 18, 19, 20, 21, 22].map((h) => [h, `${h}:00`]), s().remindHour)}
+    <p class="muted small">Nos dias de treino: ${dayNames()}. ${isNative() ? 'Se já treinaste, ou estás de férias, não toca. ' : ''}<a href="#/train/plan">Mudar os dias</a></p>
+    ${isNative() ? '' : '<button class="btn secondary" data-action="remind">Pôr no calendário</button>'}</section>
   ${isNative() ? `<section class="group">${tg('water', 'Beber água, às 11h, 15h e 18h')}</section>` : ''}`;
 
 const ai = () => `<p>Com uma chave da Google, a app lê fotos: vê o que tens no prato e avalia o teu corpo. É opcional. Sem ela, tens a lista de alimentos, a fita métrica e as linhas à mão.</p>
@@ -88,7 +88,7 @@ export function settingsScreen(section = '') {
       const k = el.dataset.set!, v = el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : el.value;
       (s() as unknown as Record<string, unknown>)[k] = k === 'restSec' || k === 'remindHour' || k === 'prepSec' ? Number(v) : v;
       save();
-      if (k === 'remindHour' && isNative()) void remind();
+      if (k === 'remind' && v) void remind(el as HTMLInputElement);
     };
   const vp = document.querySelector<HTMLSelectElement>('#voicePick');
   if (vp) voices(vp);
@@ -167,12 +167,18 @@ export function settingsScreen(section = '') {
   });
 }
 
-async function remind() {
+async function remind(box?: HTMLInputElement) {
   const days = state.profile?.days ?? [], h = s().remindHour;
   if (!days.length) return toast('Escolhe primeiro os dias de treino');
   if (!isNative()) return shareFile(new File([reminderIcs(days, h, location.href.split('#')[0]!)], 'treino-bombado.ics', { type: 'text/calendar' }));
-  const ok = await (await import('../native/device')).scheduleReminders(days, h);
-  toast(ok ? `Lembretes às ${h}:00 nos dias de treino` : 'Autoriza as notificações nas definições do Android', 3500);
+  if (await (await import('../native/device')).askNotify()) {
+    save(); // marca os avisos, agora que há licença
+    return toast(`Aviso às ${h}:00 nos dias de treino`, 3500);
+  }
+  s().remind = false;
+  if (box) box.checked = false;
+  save();
+  toast('Autoriza as notificações nas definições do Android', 3500);
 }
 
 function voices(vp: HTMLSelectElement) {

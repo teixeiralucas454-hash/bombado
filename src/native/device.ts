@@ -1,22 +1,24 @@
 // Funções do telemóvel na app Android: lembretes com notificações e partilha de ficheiros.
-import { DAYS_PT } from './days';
 
-/** Notificações semanais nos dias de treino, à hora escolhida (mesmo com a app fechada). */
-export async function scheduleReminders(days: number[], hour: number) {
+/** Pede licença para avisar. Só quando ele liga um lembrete. */
+export async function askNotify() {
   const { LocalNotifications } = await import('@capacitor/local-notifications');
-  const perm = await LocalNotifications.requestPermissions();
-  if (perm.display !== 'granted') return false;
-  // Só os lembretes de treino (ids 100 a 106): o resumo e o aviso de dormir ficam.
-  await LocalNotifications.cancel({ notifications: [0, 1, 2, 3, 4, 5, 6].map((d) => ({ id: 100 + d })) });
-  await LocalNotifications.schedule({
-    notifications: days.map((d) => ({
-      id: 100 + d,
-      title: 'Hora de treinar',
-      body: `${DAYS_PT[d]}: o treino de hoje está pronto. Um toque e a câmara conta por ti.`,
-      // weekday do Capacitor: 1 = domingo … 7 = sábado
-      schedule: { on: { weekday: d + 1, hour, minute: 0 }, allowWhileIdle: true },
-    })),
-  });
+  return (await LocalNotifications.requestPermissions()).display === 'granted';
+}
+
+const TRAIN = Array.from({ length: 21 }, (_, i) => ({ id: 100 + i }));
+/** Os lembretes semanais das versões até à 2.8 (ids 100 a 106) ainda estão marcados? */
+export async function hadReminders() {
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  return (await LocalNotifications.getPending()).notifications.some((n) => n.id >= 100 && n.id <= 106);
+}
+/** Troca todos os avisos de treino pelos da lista. */
+export async function setReminders(list: { at: Date; body: string }[]) {
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  await LocalNotifications.cancel({ notifications: TRAIN });
+  if (!list.length) return true;
+  if ((await LocalNotifications.checkPermissions()).display !== 'granted') return false;
+  await LocalNotifications.schedule({ notifications: list.slice(0, 21).map((r, i) => ({ id: 100 + i, title: 'Hora de treinar', body: r.body, schedule: { at: r.at, allowWhileIdle: true } })) });
   return true;
 }
 
@@ -33,12 +35,12 @@ export async function shareNative(file: File) {
   await Share.share({ files: [uri] }).catch(() => {});
 }
 
-/** Notificação única num momento (substitui a anterior com o mesmo id). Não pede permissão: só usa se já houver. */
-export async function notifyAt(id: number, title: string, body: string, at: Date) {
+/** Notificação única num momento (substitui a anterior com o mesmo id). Sem data, só a cancela. Não pede permissão: só usa se já houver. */
+export async function notifyAt(id: number, title: string, body: string, at: Date | null) {
   const { LocalNotifications } = await import('@capacitor/local-notifications');
   if ((await LocalNotifications.checkPermissions()).display !== 'granted') return;
   await LocalNotifications.cancel({ notifications: [{ id }] });
-  if (at.getTime() <= Date.now()) return;
+  if (!at || at.getTime() <= Date.now()) return;
   await LocalNotifications.schedule({ notifications: [{ id, title, body, schedule: { at, allowWhileIdle: true } }] });
 }
 

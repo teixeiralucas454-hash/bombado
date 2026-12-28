@@ -35,6 +35,7 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 - **Treino interrompido:** o rascunho (`src/game/draft.ts`) só espera pela resposta no Hoje e durante 2 h. Em qualquer outro ecrã fecha-se logo, porque no de bloqueio os minutos fazem falta.
 - **Testes sem DOM:** o que os testes importam não pode importar `src/ui/dom.ts`. É por isso que `refreshScreen` está em `src/ui/refresh.ts`.
 - **Datas:** o histórico guarda ISO em UTC. Para saber o dia, usar `dayOf()` ou `dayKey()`, nunca cortar o texto.
+- **Avisos e widget:** os lembretes de treino são datas soltas para três semanas (`trainReminders`), refeitas a cada gravação, para não tocarem num dia já treinado ou de férias. O widget leva o texto de sete dias e o Android escolhe o de hoje.
 - **Assinatura do APK:** é a chave de debug deste PC (`~/.android/debug.keystore`). Gerado noutro sítio, o Android recusa instalar por cima.
 - **Código nativo:** não há telemóvel ligado aqui e o emulador não arranca sem um controlador de sistema. `npm run test:android` corre o serviço de bloqueio e o despertador verdadeiros com o Android simulado (Robolectric); as horas vêm de `Now.ms()`, nunca de `System.currentTimeMillis()`. Permissões, marcas de telemóvel, câmara e som a sério ficam por testar: dizer ao Lucas.
 - **Cada push para `main` publica** a versão web (GitHub Pages). O APK entrega-se à parte.

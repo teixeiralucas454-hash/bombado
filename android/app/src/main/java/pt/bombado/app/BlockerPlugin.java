@@ -174,6 +174,7 @@ public class BlockerPlugin extends Plugin {
         BlockerPrefs.get(getContext()).edit()
             .putString(BlockerPrefs.WIDGET_TITLE, call.getString("title", "Bombado"))
             .putString(BlockerPrefs.WIDGET_LINE, call.getString("line", ""))
+            .putString(BlockerPrefs.WIDGET_DAYS, call.getString("days", ""))
             .apply();
         TodayWidget.refresh(getContext());
         call.resolve();

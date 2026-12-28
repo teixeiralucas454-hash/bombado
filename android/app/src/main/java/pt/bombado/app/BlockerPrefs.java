@@ -41,6 +41,7 @@ final class BlockerPrefs {
     static final String BUBBLE_X = "bubbleX", BUBBLE_Y = "bubbleY"; // onde ele deixou o cronómetro
     static final String WIDGET_TITLE = "widgetTitle";
     static final String WIDGET_LINE = "widgetLine";
+    static final String WIDGET_DAYS = "widgetDays"; // JSON: o texto de cada um dos próximos dias
     static final String LOG = "log"; // últimas decisões do serviço (diagnóstico)
     static final String AWAY_DAYS = "awayDays"; // dias em que sais de casa (0 = domingo ... 6 = sábado): "1,2,3,4,5"
 

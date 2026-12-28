@@ -3,8 +3,9 @@ import { EX } from '../data/exercises';
 import { buildWorkout, dayKey, dayOf, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
 import { screenBalance } from '../game/extras';
 import { awayNow } from '../game/records';
+import { photoReminder, trainReminders } from '../game/reminder';
 import { streak } from '../game/rewards';
-import { snapshot } from '../store';
+import { save, snapshot } from '../store';
 import type { State } from '../types';
 
 const GROUPS: [RegExp, string][] = [
@@ -35,18 +36,26 @@ export function missedYesterday(s: State, now = new Date()) {
   return !s.history.some((h) => h.complete && dayOf(h.date) === k) && !s.checkins.includes(k) && !s.usedShields.includes(k);
 }
 
-/** Texto do widget: treino de hoje (ou feito) e minutos ganhos. */
-export function widgetText(s: State, now = new Date()) {
+/** Texto do widget num dia: treino por fazer, feito, descanso ou pausa. */
+function widgetDay(s: State, now: Date) {
   const k = dayKey(now);
   const done = s.history.some((h) => h.complete && dayOf(h.date) === k) || s.checkins.includes(k);
   const kind = s.profile ? nextKind(s.history, s.profile) : 'full';
   const items = s.profile ? buildWorkout(kind, s, now) : [];
-  const st = streak(s, now);
-  return {
-    title: done ? 'Treino de hoje feito' : `Hoje: ${WORKOUTS[kind].short}`,
-    line: `${done ? 'Descansa e come proteína' : items.length ? `${items.length} exercícios · toca para começar` : 'Toca para treinar'}${st ? ` · ${st} dia${st === 1 ? '' : 's'} seguidos` : ''}`,
-    minutes: screenBalance(s),
-  };
+  const st = streak(s, now), away = awayNow(s, k), rest = !!s.profile && !isTrainingDay(s.profile, now);
+  const text = done ? ['Treino de hoje feito', 'Descansa e come proteína']
+    : away ? [away.why === 'ferias' ? 'Férias' : 'Pausa', 'A streak está guardada']
+    : rest ? ['Hoje é descanso', `A seguir: ${WORKOUTS[kind].short}`]
+    : [`Hoje: ${WORKOUTS[kind].short}`, items.length ? `${items.length} exercícios · toca para começar` : 'Toca para treinar'];
+  return { title: text[0]!, line: `${text[1]}${st ? ` · ${st} ${st === 1 ? 'dia seguido' : 'dias seguidos'}` : ''}` };
+}
+/** O widget muda sozinho à meia-noite, mesmo sem abrir a app: leva já o texto dos próximos sete dias. */
+export function widgetText(s: State, now = new Date()) {
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, 12);
+    return { day: dayKey(d), ...widgetDay(s, d) };
+  });
+  return { title: days[0]!.title, line: days[0]!.line, days: JSON.stringify(days), minutes: screenBalance(s) };
 }
 
 const AUTO_KEY = 'bombado.autobak';
@@ -83,6 +92,19 @@ export async function bedReminder(bed: number, vacation = false) {
     .catch(() => {});
 }
 
+let remKey = '';
+async function trainingReminders(s: State) {
+  const { hadReminders, setReminders } = await import('./device');
+  if (s.settings.remind === undefined) {
+    s.settings.remind = await hadReminders();
+    save();
+  }
+  const list = trainReminders(s), key = JSON.stringify(list);
+  if (key === remKey) return;
+  if (!(await setReminders(list))) return; // sem licença: tenta outra vez na próxima gravação
+  remKey = key;
+}
+
 let timer = 0;
 /** Chamado em cada gravação (com atraso, para juntar várias seguidas). */
 export function scheduleDaily(s: State) {
@@ -98,6 +120,7 @@ async function run(s: State) {
   const trip = s.away?.why === 'ferias' && s.away.until >= dayKey(new Date()) ? s.away : null;
   const st = await b.configure({ strict: missedYesterday(s), vacation: trip?.until ?? '', vacationFrom: trip?.from ?? '', vacationFree: !!trip && !trip.block });
   await bedReminder(st.bed, awayNow(s)?.why === 'ferias');
+  await trainingReminders(s).catch(() => {});
   // Resumo às 21h com o que se fez hoje (só se houve treino).
   const m = musclesToday(s);
   const today = s.history.filter((h) => dayOf(h.date) === dayKey(new Date()));
@@ -108,13 +131,6 @@ async function run(s: State) {
   // Água às 11h, 15h e 18h (as horas em que é mais fácil esquecer).
   const water = !!s.settings.water;
   for (const [i, h] of [11, 15, 18].entries()) await notifyDaily(310 + i, 'Bebe um copo de água', 'Músculo é 75% água. Um copo agora.', water ? h * 60 : -1).catch(() => {});
-  // Foto do mês: 4 semanas depois da última, no sábado seguinte às 11h.
-  const lastPhoto = [...s.physique].reverse().find((l) => l.photoId);
-  if (lastPhoto && Date.now() - Date.parse(lastPhoto.date) > 26 * 864e5) {
-    const d = new Date();
-    d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
-    d.setHours(11, 0, 0, 0);
-    await notifyAt(320, 'Foto do mês', 'Tira as fotos do físico (no separador Corpo) para veres o antes e depois.', d).catch(() => {});
-  }
-  if (today.length) await notifyAt(300, 'Resumo de hoje', `Hoje: ${min} min ganhos${m ? `, ${m}` : ''}. Descansa e come proteína.`, at);
+  await notifyAt(320, 'Foto do mês', 'Tira as fotos do físico (no separador Corpo) para veres o antes e depois.', photoReminder(s)).catch(() => {});
+  await notifyAt(300, 'Resumo de hoje', `Hoje: ${min} min ganhos${m ? `, ${m}` : ''}. Descansa e come proteína.`, today.length ? at : null);
 }

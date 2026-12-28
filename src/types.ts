@@ -218,6 +218,8 @@ export interface Settings {
   /** Lembretes de água às 11h, 15h e 18h. */
   water?: boolean;
   remindHour: number;
+  /** Avisos nos dias de treino (Android). Por definir: ativados numa versão antiga, ou nunca. */
+  remind?: boolean;
   /** Minutos de reels por rep verificada (1 a 3). Só pode mudar de 24 em 24 h. */
   minPerRep: number;
   minPerRepAt?: string;

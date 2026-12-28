@@ -10,7 +10,7 @@ const out = process.argv[3];
     delete window.speechSynthesis; delete window.SpeechSynthesisUtterance;
     // O @capacitor/core substitui window.Capacitor ao carregar: o falso fica fixo.
     const cap = { Plugins: {} };
-    const fixed = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: () => new Proxy({}, { get: () => async () => ({ remove() {}, voices: [], current: null, notifications: [], display: 'granted' }) }) };
+    const fixed = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: () => new Proxy({}, { get: (_, k) => async (o) => (k === 'schedule' && window.__calls.push(['notify', o]), { remove() {}, voices: [], current: null, notifications: [], display: 'granted' }) }) };
     for (const [k, v] of Object.entries(fixed)) Object.defineProperty(cap, k, { get: () => v, set: () => {}, enumerable: true });
     Object.defineProperty(window, 'Capacitor', { get: () => cap, set: () => {}, configurable: false });
     const st = { service: true, location: true, onWifi: true, ssid: null, locationOn: false, enabled: true, where: 'home', homeSsid: null, tiktok: true, instagram: 'reels', shorts: false,
@@ -61,6 +61,14 @@ const out = process.argv[3];
   if (Math.abs(s.screenSpent - 2.5) > 0.01) console.log('FALHA desconto repetido', s.screenSpent);
   await page.goto(url + '#/reels/block'); await page.waitForSelector('[data-test="30"]'); await page.click('[data-test="30"]');
   await page.waitForSelector('[data-test="0"]', { timeout: 3000 }).catch(() => console.log('FALHA desbloqueio de teste'));
+  // Lembrete de treino: liga, marca só dias futuros (hoje não, se já treinou) e desliga.
+  await page.goto(url + '#/settings/reminders'); await page.waitForSelector('[data-set=remind]');
+  const train = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'notify' && c[1].notifications[0].id === 100).map((c) => c[1].notifications.length).pop() ?? 0);
+  if (await page.isChecked('[data-set=remind]') || await train()) console.log('FALHA lembrete ligado sem ele pedir');
+  await page.click('.toggle:has([data-set=remind])'); await page.waitForTimeout(2200);
+  if ((await train()) < 5) console.log('FALHA lembretes', await train());
+  await page.click('.toggle:has([data-set=remind])'); await page.waitForTimeout(300);
+  if (await page.evaluate(() => JSON.parse(localStorage.getItem('bombado.v1')).settings.remind) !== false) console.log('FALHA desligar lembrete');
   // botão Wi-Fi
   await page.goto(url + '#/reels/block'); await page.waitForTimeout(1200);
   await page.reload(); await page.waitForSelector('.fold'); await openAll(); await page.waitForSelector('[data-b=wifi]', { timeout: 8000 }).catch(() => console.log('no wifi btn')); const wifi = await page.$('[data-b=wifi]');

@@ -75,7 +75,7 @@ interface BlockerPlugin {
   takeMeter(): Promise<{ ms: number }>;
   testUnlock(o: { minutes: number }): Promise<BlockerStatus>;
   emergency(): Promise<BlockerStatus>;
-  setWidget(o: { title: string; line: string }): Promise<void>;
+  setWidget(o: { title: string; line: string; days: string }): Promise<void>;
   pinWidget(): Promise<{ ok: boolean }>;
   requestBattery(): Promise<void>;
   pending(): Promise<{ blocked: string | null }>;
