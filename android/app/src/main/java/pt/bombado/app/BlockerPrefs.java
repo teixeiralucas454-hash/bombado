@@ -9,6 +9,7 @@ final class BlockerPrefs {
     static final String TIKTOK = "tiktok";
     static final String INSTAGRAM = "instagram"; // "off" | "reels" | "all"
     static final String SHORTS = "shorts";
+    static final String WEB = "web"; // também no browser (só então o serviço ouve os browsers)
     static final String ENABLED = "enabled";
     static final String WHERE = "where"; // "home" | "always"
     static final String HOME_SSID = "homeSsid"; // até 3 redes, uma por linha ("*" = qualquer Wi-Fi)

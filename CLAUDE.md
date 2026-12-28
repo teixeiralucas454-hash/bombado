@@ -25,6 +25,7 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 - **Plugins do Capacitor:** nunca resolver uma Promise com um plugin (o Proxy responde a `then` e ela fica pendurada). Usar `plainPlugin()`, em `src/native/plugin.ts`, e `within()` à volta do que possa não responder.
 - **Números do JavaScript para o Java:** chegam como `Integer`; `call.getLong()` devolve sempre o valor por defeito (deixou o saldo de minutos preso a 0 até à 1.3). Usar `getInt` ou `getDouble`.
 - **Fila única dos plugins:** todas as chamadas do Capacitor passam pela mesma thread; uma presa bloqueia as outras. Por isso o despertador cala-se também por `window.BombadoAlarm` (`stopRinging()` em `src/native/alarm.ts`), que confirma com o Android antes de sair do ecrã. Calar vem sempre antes de festa, voz ou gravação.
+- **Browser:** o serviço só ouve os browsers com a opção `web` ligada (`BlockerService.listen`) e lê a barra de endereço. Lá bloquear é voltar atrás, porque sair deixava o browser preso nessa página. O Robolectric não procura por id: os testes simulam `byId`.
 - **Quando bloqueia:** o Wi-Fi manda. Rede de casa = casa; outra rede, ou Wi-Fi ligado sem rede = fora; só com o Wi-Fi desligado ou o nome escondido é que conta o horário de casa (`HomeNetwork.wifiSays`). Nas férias nunca há bloqueio à noite, e treinar dá minutos na mesma.
 - **Treino do dia:** o que se propõe sai de `todayKind()`, que salta o treino cujo exercício principal está a descansar (ginásio, dores); `nextKind()` é só a rotação. `coach()` recebe o treino, para não falar do que ele não tem.
 - **Mochila:** no topo de uma escada o alvo troca-se por quilos (`slots[].kg`, `SetLog.w`). Reps com pesos diferentes nunca se comparam, e a mini-série e o teste do mês são sem peso. Só entram em `PACK` exercícios em que a mochila não tapa o corpo à câmara.
@@ -43,6 +44,8 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 - **Cada push para `main` publica** a versão web (GitHub Pages). O APK entrega-se à parte.
 
 ## Verificar
+
+O Lucas pediu menos testes: em cada versão corre-se só o que cobre o que mudou, e tudo de três em três (o último completo foi na 2.12).
 
 `npm test`, `npm run test:android`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, alternar, férias), `hands.cjs` (mão no ar, série que fecha sozinha, ecrã ligado), `cloud.cjs` (conta com a nuvem simulada, repor, apagar tudo), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `scale.cjs` (dois anos de uso, dados estragados, telemóvel sem espaço), `a11y.cjs` (contraste, letra mínima de 12 px, alvos de toque), `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
 

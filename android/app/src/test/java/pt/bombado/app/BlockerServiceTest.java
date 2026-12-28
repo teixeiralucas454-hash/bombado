@@ -45,6 +45,13 @@ public class BlockerServiceTest {
             return root;
         }
 
+        /** O Robolectric não procura por id: percorre-se o ecrã simulado. */
+        @Override java.util.List<AccessibilityNodeInfo> byId(AccessibilityNodeInfo from, String id) {
+            java.util.List<AccessibilityNodeInfo> l = new java.util.ArrayList<>();
+            for (int i = 0; i < from.getChildCount(); i++) if (id.equals(from.getChild(i).getViewIdResourceName())) l.add(from.getChild(i));
+            return l;
+        }
+
         void connect() {
             onServiceConnected();
         }
@@ -203,6 +210,71 @@ public class BlockerServiceTest {
         assertNotNull(find("Reels bloqueados"));
         assertTrue(did(AccessibilityService.GLOBAL_ACTION_BACK));
         assertFalse(did(AccessibilityService.GLOBAL_ACTION_HOME));
+    }
+
+    private void browse(String url, boolean typing) {
+        String chrome = "com.android.chrome";
+        AccessibilityNodeInfo root = AccessibilityNodeInfo.obtain();
+        root.setPackageName(chrome);
+        if (url != null) {
+            AccessibilityNodeInfo n = AccessibilityNodeInfo.obtain();
+            n.setPackageName(chrome);
+            n.setViewIdResourceName(chrome + ":id/url_bar");
+            n.setVisibleToUser(true);
+            n.setText(url);
+            n.setFocused(typing);
+            shadowOf(root).addChild(n);
+        }
+        ReflectionHelpers.callInstanceMethod(root, "setSealed", ReflectionHelpers.ClassParameter.from(boolean.class, true));
+        svc.root = root;
+        AccessibilityEvent e = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
+        e.setPackageName(chrome);
+        svc.onAccessibilityEvent(e);
+        pass(0.1);
+    }
+
+    @Test
+    public void tiktokLiteTambemBloqueia() {
+        open("com.zhiliaoapp.musically.go");
+        assertNotNull(find("TikTok bloqueado"));
+    }
+
+    @Test
+    public void noBrowserSoComAOpcaoLigada() {
+        browse("tiktok.com/@alguem", false);
+        assertNull(screen());
+        sp.edit().putBoolean(BlockerPrefs.WEB, true).commit();
+        browse("tiktok.com", true);
+        assertNull("ainda está a escrever", screen());
+        browse("google.com/search?q=tiktok.com", false);
+        assertNull(screen());
+        browse("instagram.com/direct/inbox", false);
+        assertNull(screen());
+        browse("https://www.tiktok.com/@alguem", false);
+        assertNotNull(find("TikTok bloqueado"));
+        assertTrue(did(AccessibilityService.GLOBAL_ACTION_BACK));
+        assertFalse("não fica preso nessa página", did(AccessibilityService.GLOBAL_ACTION_HOME));
+    }
+
+    @Test
+    public void noBrowserContaMesmoComABarraEscondida() {
+        balance(10);
+        sp.edit().putBoolean(BlockerPrefs.WEB, true).commit();
+        browse("m.instagram.com/reels/abc", false);
+        browse(null, false);
+        pass(30);
+        assertEquals(30, seen(), 3);
+        browse("publico.pt", false);
+        long s = seen();
+        pass(30);
+        assertEquals(s, seen());
+    }
+
+    @Test
+    public void wifiDeCasaSemInternetContinuaACasa() throws Exception {
+        field(HomeNetwork.class, "lastSsid").set(null, "Casa");
+        assertEquals(HomeNetwork.YES, HomeNetwork.wifiSays(svc, "Outra\nCasa"));
+        assertNotEquals(HomeNetwork.YES, HomeNetwork.wifiSays(svc, "Trabalho"));
     }
 
     @Test

@@ -118,6 +118,9 @@ final class HomeNetwork {
             }
             return NO;
         }
+        // Ligado ao Wi-Fi de casa, mas o router está sem internet e o Android usa os dados: continua em casa.
+        String near = lastSsid;
+        if (near != null) for (String h : homeSsid.split("\n")) if (near.equals(h)) return YES;
         if (now - lastHomeAt < GRACE_MS) return YES;
         WifiManager wm = c.getApplicationContext().getSystemService(WifiManager.class);
         return wm != null && wm.isWifiEnabled() ? NO : UNKNOWN;

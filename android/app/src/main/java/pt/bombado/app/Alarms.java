@@ -23,7 +23,8 @@ final class Alarms {
     static final String SNOOZES = "snoozes"; // quantas vezes se pode adiar 5 min (0 = nunca)
     static final String CHECK = "check"; // 5 min depois pergunta se está acordado
 
-    static final String NEXT_ID = "nextId";
+    static final String NEXT_ID = "nextId", NEXT_AT = "nextAt";
+    static final String USER_VOLUME = "userVolume"; // o volume que ele tinha, enquanto o alarme o põe alto
     static final String RINGING_SINCE = "ringingSince";
     static final String TEST = "test";
     static final String REPS_NOW = "repsNow";
@@ -152,6 +153,12 @@ final class Alarms {
         else clock(c, Math.max(at, now + 3000), action);
     }
 
+    /** A hora do alarme passou com o telemóvel desligado ou a reiniciar, há pouco tempo. */
+    static boolean missed(SharedPreferences sp) {
+        long at = sp.getLong(NEXT_AT, 0), late = Now.ms() - at;
+        return at > 0 && late >= 0 && late < MAX_RING_MS;
+    }
+
     static void cancel(Context c, String action) {
         c.getSystemService(AlarmManager.class).cancel(pending(c, action));
     }
@@ -161,7 +168,7 @@ final class Alarms {
         cancel(c, ACTION_RING);
         SharedPreferences sp = prefs(c);
         long[] n = next(sp, Now.ms());
-        sp.edit().putInt(NEXT_ID, (int) n[1]).commit();
+        sp.edit().putInt(NEXT_ID, (int) n[1]).putLong(NEXT_AT, n[0]).commit();
         if (n[0] > 0) clock(c, n[0], ACTION_RING);
     }
 

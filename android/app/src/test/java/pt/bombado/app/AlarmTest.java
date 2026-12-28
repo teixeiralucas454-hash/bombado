@@ -269,4 +269,36 @@ public class AlarmTest {
         assertFalse(AlarmService.ringing);
         assertNull(player());
     }
+
+    @Test
+    public void aReiniciarAHoraDoAlarmeTocaNaMesma() {
+        list("[{\"id\":1,\"on\":true,\"minutes\":450,\"days\":\"\",\"reps\":4}]");
+        pass(35 * 60); // desligado das 7:29 às 7:35: ninguém entregou o toque
+        send(Intent.ACTION_LOCKED_BOOT_COMPLETED);
+        assertTrue(Alarms.shouldRing(app));
+        assertEquals(4, sp.getInt(Alarms.REPS_NOW, 0));
+        assertEquals(0, due(Alarms.ACTION_REVIVE));
+        AlarmService.stop(app);
+        send(Intent.ACTION_BOOT_COMPLETED);
+        assertFalse("não toca duas vezes", Alarms.shouldRing(app));
+    }
+
+    @Test
+    public void ligadoHorasDepoisJaNaoToca() {
+        list("[{\"id\":1,\"on\":true,\"minutes\":450,\"days\":\"1,2,3,4,5\",\"reps\":4}]");
+        pass(3 * 3600);
+        send(Intent.ACTION_BOOT_COMPLETED);
+        assertFalse(Alarms.shouldRing(app));
+        assertTrue(due(Alarms.ACTION_RING) > 0);
+    }
+
+    @Test
+    public void servicoMortoAMeioDevolveOVolumeDele() {
+        list("[{\"id\":1,\"on\":true,\"minutes\":450,\"days\":\"1\",\"reps\":3}]");
+        sp.edit().putInt(Alarms.USER_VOLUME, 1).commit(); // o que ficou do serviço que morreu
+        ring();
+        AlarmService.stop(app);
+        assertEquals(1, audio.getStreamVolume(AudioManager.STREAM_ALARM));
+        assertFalse(sp.contains(Alarms.USER_VOLUME));
+    }
 }

@@ -119,7 +119,7 @@ const seed = (full) => ({
   await go(p, '#/food'); await p.click('[data-action=photo]');
   ok(!!(await p.$('.modal a[href="#/settings/ai"]')), 'IA: sem chave explica e leva às definições');
   await go(p, '#/settings/ai'); reply = () => ({ status: 400, body: { error: { message: 'API key not valid.' } } });
-  await p.fill('#aiKey', 'AQ.chave-falsa-0123456789'); await p.click('#keyForm button'); await p.waitForSelector('.toast');
+  await p.fill('#aiKey', 'AQ.chave-falsa-0123456789'); await p.click('#keyForm button'); await p.waitForSelector('#keyForm button:enabled');
   ok(!(await p.evaluate(() => localStorage.getItem('bombado.gemini'))), 'IA: chave errada não se guarda');
   reply = () => ({ status: 200, body: { name: 'm' } }); await p.click('#keyForm button'); await p.waitForSelector('[data-action=keyDel]');
   ok(!JSON.stringify(await st(p)).includes('chave-falsa'), 'IA: a chave fica fora dos dados');

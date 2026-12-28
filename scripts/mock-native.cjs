@@ -13,7 +13,7 @@ const out = process.argv[3];
     const fixed = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: () => new Proxy({}, { get: (_, k) => async (o) => (k === 'schedule' && window.__calls.push(['notify', o]), { remove() {}, voices: [], current: null, notifications: [], display: 'granted' }) }) };
     for (const [k, v] of Object.entries(fixed)) Object.defineProperty(cap, k, { get: () => v, set: () => {}, enumerable: true });
     Object.defineProperty(window, 'Capacitor', { get: () => cap, set: () => {}, configurable: false });
-    const st = { service: true, location: true, onWifi: true, ssid: null, locationOn: false, enabled: true, where: 'home', homeSsid: null, tiktok: true, instagram: 'reels', shorts: false,
+    const st = { service: true, location: true, onWifi: true, ssid: null, locationOn: false, enabled: true, where: 'home', homeSsid: null, tiktok: true, instagram: 'reels', shorts: false, web: false,
       unlockUntil: 0, sched: true, freeFrom: 9, freeTo: 18, homeNow: true, connectedAt: Date.now() - 6e5, lastSeen: 'com.instagram.android', lastSeenAt: Date.now() - 6e4,
       lastBlocked: null, lastBlockedAt: 0, igIds: '', emergUntil: 0, emergUsedToday: false, emergencyLeft: true, restricted: false, bed: 1410, wake: 450, bedtimeNow: false, extra: 'com.facebook.katana', strict: false, meterMs: 150000, balanceMs: 0, testPhase: true, testUntil: 0, running: true, battery: false, log: '21/12 10:00:01 serviço ligado\n21/12 10:02:11 TikTok: bloqueado, sem saldo', awayDays: '1,2,3,4,5' };
     window.__calls = [];

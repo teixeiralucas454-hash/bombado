@@ -17,6 +17,7 @@ import java.util.List;
 public class BlockerService extends AccessibilityService {
     private static final String TIKTOK_A = "com.zhiliaoapp.musically";
     private static final String TIKTOK_B = "com.ss.android.ugc.trill";
+    private static final String TIKTOK_LITE = "com.zhiliaoapp.musically.go";
     private static final String INSTAGRAM = "com.instagram.android";
     private static final String YOUTUBE = "com.google.android.youtube";
 
@@ -31,6 +32,18 @@ public class BlockerService extends AccessibilityService {
         YOUTUBE + ":id/reel_player_page_container",
         YOUTUBE + ":id/reel_watch_player",
     };
+
+    /** Browsers e o id da barra de endereço de cada um. */
+    private static final String[][] BROWSERS = {
+        { "com.android.chrome", "url_bar" },
+        { "com.sec.android.app.sbrowser", "location_bar_edit_text" },
+        { "org.mozilla.firefox", "mozac_browser_toolbar_url_view" },
+        { "com.microsoft.emmx", "url_bar" },
+        { "com.brave.browser", "url_bar" },
+        { "com.opera.browser", "url_field" },
+    };
+    /** O que estava aberto no browser: ao descer a página a barra esconde-se, e o tempo tem de continuar a contar. */
+    private String webWhat;
 
     private long lastCheck;
     private long lastBlock;
@@ -84,6 +97,26 @@ public class BlockerService extends AccessibilityService {
         return instance;
     }
 
+    /** Só ouve os browsers com a opção ligada. Chama-se ao ligar o serviço e ao mudar as definições. */
+    static void listen() {
+        BlockerService s = instance;
+        if (s == null) return;
+        try {
+            android.accessibilityservice.AccessibilityServiceInfo info = s.getServiceInfo();
+            if (info == null || info.packageNames == null) return;
+            java.util.LinkedHashSet<String> pkgs = new java.util.LinkedHashSet<>(java.util.Arrays.asList(info.packageNames));
+            boolean web = BlockerPrefs.get(s).getBoolean(BlockerPrefs.WEB, false);
+            for (String[] b : BROWSERS) {
+                if (web) pkgs.add(b[0]);
+                else pkgs.remove(b[0]);
+            }
+            info.packageNames = pkgs.toArray(new String[0]);
+            s.setServiceInfo(info);
+        } catch (RuntimeException e) {
+            s.note("browsers: " + e.getClass().getSimpleName());
+        }
+    }
+
     static void hideOverlay() {
         BlockerService s = instance;
         if (s != null) s.tick.post(() -> {
@@ -109,6 +142,7 @@ public class BlockerService extends AccessibilityService {
         BlockerPrefs.log(this, "serviço ligado");
         BlockerPrefs.fixMeter(this);
         overlay = new BlockOverlay(this);
+        listen();
         overlay.unmute(); // se o serviço morreu a meio de uma pausa
         try {
             HomeNetwork.watch(this);
@@ -156,7 +190,13 @@ public class BlockerService extends AccessibilityService {
         evaluate(pkg, now);
     }
 
+    private static String urlBar(String pkg) {
+        for (String[] b : BROWSERS) if (b[0].equals(pkg)) return pkg + ":id/" + b[1];
+        return null;
+    }
+
     private static boolean watched(String pkg) {
+        if (urlBar(pkg) != null || TIKTOK_LITE.equals(pkg)) return true;
         if (TIKTOK_A.equals(pkg) || TIKTOK_B.equals(pkg) || INSTAGRAM.equals(pkg) || YOUTUBE.equals(pkg)) return true;
         for (String[] a : EXTRA_APPS) if (a[0].equals(pkg)) return true;
         return false;
@@ -267,7 +307,7 @@ public class BlockerService extends AccessibilityService {
         }, () -> {
             sp.edit().putInt(BlockerPrefs.PAUSE_QUIT, sp.getInt(BlockerPrefs.PAUSE_QUIT, 0) + 1).apply();
             note(what + ": desistiu na pausa");
-            performGlobalAction(wholeApp(what) ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
+            leave(pkg, what);
         }, () -> still(sp, pkg, what));
         if (shown) sp.edit().putInt(BlockerPrefs.PAUSE_ASKED, sp.getInt(BlockerPrefs.PAUSE_ASKED, 0) + 1).apply();
         else passUntil = now + PASS_MS; // sem janela não há como perguntar: deixa abrir
@@ -280,6 +320,12 @@ public class BlockerService extends AccessibilityService {
         String front = frontApp();
         if (front == null || front.equals(getPackageName()) || front.equals("com.android.systemui")) return !MainActivity.inFront;
         return front.equals(pkg) && what.equals(target(sp, pkg));
+    }
+
+    /** No browser volta à página anterior: sair da app deixava-a presa nessa página. */
+    private void leave(String pkg, String what) {
+        webWhat = null;
+        performGlobalAction(wholeApp(what) && urlBar(pkg) == null ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
     }
 
     /** Reels e Shorts: sai só do vídeo. TikTok ou Instagram inteiro: sai da app. */
@@ -379,6 +425,7 @@ public class BlockerService extends AccessibilityService {
         switch (pkg) {
             case TIKTOK_A:
             case TIKTOK_B:
+            case TIKTOK_LITE:
                 return sp.getBoolean(BlockerPrefs.TIKTOK, true) ? "TikTok" : null;
             case INSTAGRAM: {
                 String mode = sp.getString(BlockerPrefs.INSTAGRAM, "reels");
@@ -389,10 +436,38 @@ public class BlockerService extends AccessibilityService {
             case YOUTUBE:
                 return sp.getBoolean(BlockerPrefs.SHORTS, false) && showing(SHORTS_IDS) ? "Shorts" : null;
             default: {
+                if (urlBar(pkg) != null) return web(sp, urlBar(pkg));
                 String extra = "," + sp.getString(BlockerPrefs.EXTRA, "") + ",";
                 for (String[] a : EXTRA_APPS) if (a[0].equals(pkg) && extra.contains("," + pkg + ",")) return a[1];
                 return null;
             }
+        }
+    }
+
+    private String web(SharedPreferences sp, String bar) {
+        if (!sp.getBoolean(BlockerPrefs.WEB, false)) return webWhat = null;
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        List<AccessibilityNodeInfo> found = root == null ? null : byId(root, bar);
+        if (found == null || found.isEmpty() || !found.get(0).isVisibleToUser()) return webWhat; // barra escondida: é a mesma página
+        AccessibilityNodeInfo n = found.get(0);
+        // Enquanto escreve o endereço ainda não abriu nada.
+        return webWhat = n.isFocused() || n.getText() == null ? null : site(sp, n.getText().toString());
+    }
+
+    /** O que este endereço abre, segundo o que está escolhido para bloquear nas apps. */
+    static String site(SharedPreferences sp, String url) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(?:https?://)?(?:[a-z0-9-]+\\.)*(tiktok|instagram|youtube)\\.com(/\\S*)?$").matcher(url.trim().toLowerCase(java.util.Locale.ROOT));
+        if (!m.find()) return null;
+        String path = m.group(2) == null ? "" : m.group(2);
+        switch (m.group(1)) {
+            case "tiktok":
+                return sp.getBoolean(BlockerPrefs.TIKTOK, true) ? "TikTok" : null;
+            case "instagram": {
+                String mode = sp.getString(BlockerPrefs.INSTAGRAM, "reels");
+                return "all".equals(mode) ? "Instagram" : "reels".equals(mode) && path.startsWith("/reel") ? "Reels" : null;
+            }
+            default:
+                return sp.getBoolean(BlockerPrefs.SHORTS, false) && path.startsWith("/shorts") ? "Shorts" : null;
         }
     }
 
@@ -442,11 +517,15 @@ public class BlockerService extends AccessibilityService {
         return hit;
     }
 
+    List<AccessibilityNodeInfo> byId(AccessibilityNodeInfo root, String id) {
+        return root.findAccessibilityNodeInfosByViewId(id);
+    }
+
     private boolean showing(String[] ids) {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return false;
         for (String id : ids) {
-            List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId(id);
+            List<AccessibilityNodeInfo> found = byId(root, id);
             if (found != null) {
                 for (AccessibilityNodeInfo n : found) if (n.isVisibleToUser()) return true;
             }
@@ -456,7 +535,7 @@ public class BlockerService extends AccessibilityService {
 
     private void block(SharedPreferences sp, String pkg, String what, boolean night) {
         sp.edit().putString(BlockerPrefs.LAST_BLOCKED, what).putLong(BlockerPrefs.LAST_BLOCKED_AT, Now.ms()).apply();
-        performGlobalAction(wholeApp(what) ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
+        leave(pkg, what);
         overlay.show(what, night);
     }
 

@@ -74,6 +74,7 @@ public class BlockerPlugin extends Plugin {
         r.put("tiktok", sp.getBoolean(BlockerPrefs.TIKTOK, true));
         r.put("instagram", sp.getString(BlockerPrefs.INSTAGRAM, "reels"));
         r.put("shorts", sp.getBoolean(BlockerPrefs.SHORTS, false));
+        r.put("web", sp.getBoolean(BlockerPrefs.WEB, false));
         r.put("unlockUntil", sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0));
         r.put("sched", sp.getBoolean(BlockerPrefs.SCHED, true));
         r.put("awayDays", sp.getString(BlockerPrefs.AWAY_DAYS, "1,2,3,4,5"));
@@ -121,6 +122,7 @@ public class BlockerPlugin extends Plugin {
         if (call.getData().has("awayDays")) e.putString(BlockerPrefs.AWAY_DAYS, call.getString("awayDays"));
         if (call.getData().has("holidays")) e.putString(BlockerPrefs.HOLIDAYS, call.getString("holidays"));
         if (call.getData().has("shorts")) e.putBoolean(BlockerPrefs.SHORTS, Boolean.TRUE.equals(call.getBoolean("shorts")));
+        if (call.getData().has("web")) e.putBoolean(BlockerPrefs.WEB, Boolean.TRUE.equals(call.getBoolean("web")));
         if (call.getData().has("bed")) e.putInt(BlockerPrefs.BED, call.getInt("bed", -1));
         if (call.getData().has("wake")) e.putInt(BlockerPrefs.WAKE, call.getInt("wake", 7 * 60));
         if (call.getData().has("extra")) e.putString(BlockerPrefs.EXTRA, call.getString("extra"));
@@ -130,6 +132,7 @@ public class BlockerPlugin extends Plugin {
         if (call.getData().has("pause")) e.putBoolean(BlockerPrefs.PAUSE, Boolean.TRUE.equals(call.getBoolean("pause")));
         if (call.getData().has("strict")) e.putBoolean(BlockerPrefs.STRICT, Boolean.TRUE.equals(call.getBoolean("strict")));
         e.apply();
+        BlockerService.listen();
         status(call);
     }
 

@@ -167,7 +167,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
     }
     const stalled = ready && s.running === false;
     const extra = s.extra.split(','), nets = s.homeSsid === '*' ? 0 : homeList(s.homeSsid).length;
-    const what = [s.tiktok ? 'TikTok' : '', s.instagram === 'all' ? 'Instagram' : s.instagram === 'reels' ? 'Reels' : '', s.shorts ? 'Shorts' : '', ...EXTRA_APPS.filter(([p]) => extra.includes(p)).map(([, n]) => n)].filter(Boolean);
+    const what = [s.tiktok ? 'TikTok' : '', s.instagram === 'all' ? 'Instagram' : s.instagram === 'reels' ? 'Reels' : '', s.shorts ? 'Shorts' : '', s.web ? 'Browser' : '', ...EXTRA_APPS.filter(([p]) => extra.includes(p)).map(([, n]) => n)].filter(Boolean);
     const away = new Set((s.awayDays ?? '1,2,3,4,5').split(',').filter(Boolean).map(Number));
     el.innerHTML = `<p class="status ${s.enabled && ready && !stalled ? 'ok' : 'bad'}">${stalled ? 'O Android parou o bloqueio' : s.enabled && ready ? 'Bloqueio ligado' : 'Bloqueio desligado'}</p>
       ${testBox(s)}
@@ -192,6 +192,8 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
           <label class="toggle"><input type="checkbox" data-c="tiktok" ${s.tiktok ? 'checked' : ''}> TikTok</label>
           <label class="toggle"><input type="checkbox" data-c="shorts" ${s.shorts ? 'checked' : ''}> Shorts do YouTube</label>
           <h4>Instagram</h4><div class="seg three">${([['reels', 'Só os Reels'], ['all', 'A app toda'], ['off', 'Nada']] as const).map(([v, t]) => `<button class="${s.instagram === v ? 'on' : ''}" data-ig="${v}">${t}</button>`).join('')}</div>
+          <label class="toggle"><input type="checkbox" data-c="web" ${s.web ? 'checked' : ''}> Também no browser</label>
+          <p class="muted small">Bloqueia no Chrome e noutros browsers o TikTok, os Reels e os Shorts que escolheste aqui em cima. Para isso, a app lê o endereço da página aberta. Não o guarda nem o envia.</p>
           <h4>Outras apps, bloqueadas inteiras</h4>
           ${EXTRA_APPS.map(([p, n]) => `<label class="toggle"><input type="checkbox" data-app="${p}" ${extra.includes(p) ? 'checked' : ''}> ${n}</label>`).join('')}`, !what.length)}
         ${fold('pause', 'Pausa antes de abrir', s.pause ? 'Ligada, 10 s' : 'Desligada', `
@@ -282,7 +284,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
   el.addEventListener('change', (e) => {
     const t = e.target as HTMLInputElement | HTMLSelectElement;
     const k = t.dataset.c;
-    if (k === 'tiktok' || k === 'shorts' || k === 'sched' || k === 'pause') void set({ [k]: (t as HTMLInputElement).checked });
+    if (k === 'tiktok' || k === 'shorts' || k === 'web' || k === 'sched' || k === 'pause') void set({ [k]: (t as HTMLInputElement).checked });
     if (k === 'freeFrom' || k === 'freeTo' || k === 'bed' || k === 'wake') void set({ [k]: Number(t.value) }).then(() => (k === 'bed' ? bedReminder() : undefined));
     if (k === 'night') void set({ bed: (t as HTMLInputElement).checked ? 23 * 60 + 30 : -1 }).then(bedReminder);
     const app = t.dataset.app;

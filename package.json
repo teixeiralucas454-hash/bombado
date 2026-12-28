@@ -1,7 +1,7 @@
 {
   "name": "app-treino",
   "private": true,
-  "version": "2.11.0",
+  "version": "2.12.0",
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/setup-assets.mjs",

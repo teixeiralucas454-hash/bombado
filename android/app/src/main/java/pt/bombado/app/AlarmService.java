@@ -119,6 +119,7 @@ public class AlarmService extends Service {
         } catch (RuntimeException e) {
             Log.w("Bombado", "volume: " + e);
         }
+        if (userVolume >= 0) Alarms.prefs(this).edit().remove(Alarms.USER_VOLUME).commit();
         userVolume = -1;
         if (audio != null && focus != null) audio.abandonAudioFocusRequest(focus);
         focus = null;
@@ -194,7 +195,9 @@ public class AlarmService extends Service {
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attrs).build();
         audio.requestAudioFocus(focus);
         try {
-            userVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM);
+            // Se o Android matou o serviço a meio, o volume de agora é o do alarme e não o dele.
+            userVolume = Alarms.prefs(this).getInt(Alarms.USER_VOLUME, audio.getStreamVolume(AudioManager.STREAM_ALARM));
+            Alarms.prefs(this).edit().putInt(Alarms.USER_VOLUME, userVolume).commit();
             player = MediaPlayer.create(this, sound(), attrs, audio.generateAudioSessionId());
             player.setLooping(true);
             player.start();
