@@ -32,7 +32,7 @@ export function morningCard() {
 
 function nightSheet(date: string, done: () => void) {
   const n = state.sleep.find((x) => x.date === date);
-  editSheet({
+  const m = editSheet({
     title: n ? 'Corrigir a noite' : 'Registar uma noite',
     text: 'A noite conta para o dia em que acordaste.',
     fields: [
@@ -51,6 +51,17 @@ function nightSheet(date: string, done: () => void) {
     },
     onDelete: n ? () => undoable('Noite apagada', ['sleep', 'deleted'], () => removeNight(state, date), done) : undefined,
   });
+  // As sonecas desse dia corrigem-se aqui, também nos dias que já passaram.
+  const box = document.createElement('div');
+  box.innerHTML = `<h3>Sonecas, ${dayText(date).toLowerCase()}</h3><div class="naps">${(state.naps?.[date] ?? []).map((v, i) => `<button class="chip-btn on" data-nd="${i}" aria-label="Apagar soneca de ${v} min">${v} min ✕</button>`).join('')}<button class="chip-btn" data-nadd>${icon('plus', 16)} Soneca</button></div>`;
+  $('form', m.el).after(box);
+  box.onclick = (e) => {
+    const d = (e.target as HTMLElement).closest<HTMLElement>('[data-nd]'), a = (e.target as HTMLElement).closest('[data-nadd]');
+    if (!d && !a) return;
+    m.close();
+    if (d) undoable('Soneca apagada', ['naps'], () => removeNap(state, Number(d.dataset.nd), date), done);
+    else askNap(date, done);
+  };
 }
 
 function askNap(k: string, done: () => void) {

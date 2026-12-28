@@ -1,5 +1,6 @@
 // Ecrã da conta (nome de utilizador + palavra-passe). Carregado só quando necessário.
-import { cleanUser, onStatus, push, signIn, signOut, signUp, start, status } from '../cloud/sync';
+import { hasSession } from '../cloud/config';
+import { cleanUser, onStatus, signIn, signOut, signUp, start, status } from '../cloud/sync';
 import { state } from '../store';
 import { $, esc, toast } from './dom';
 
@@ -13,6 +14,11 @@ export async function accountCard(el: HTMLElement, initial: 'in' | 'up' = 'up') 
         <p>Entras com <b class="ok">${esc(status.email)}</b>. O nome que aparece na app é o do teu perfil (${esc(state.profile?.name ?? '')}).</p>
         <p class="muted small">${status.error ? esc(status.error) : status.at ? `Progresso guardado na nuvem às ${fmt(status.at)}. Entra com este nome noutro telemóvel e continuas de onde paraste.` : 'A sincronizar…'}</p>
         <div class="row"><button class="btn secondary" data-acc="sync">Sincronizar agora</button><button class="btn secondary" data-acc="out">Sair</button></div>`;
+      return;
+    }
+    if (hasSession()) {
+      el.innerHTML = `<b>Conta</b><p>Tens conta ligada neste telemóvel.</p><p class="muted small">${status.error ? esc(status.error) : 'A sincronizar…'}</p>
+        <div class="row"><button class="btn secondary" data-acc="sync">Tentar agora</button><button class="btn secondary" data-acc="out">Sair</button></div>`;
       return;
     }
     el.innerHTML = `<b>Conta (grátis)</b>
@@ -43,7 +49,7 @@ export async function accountCard(el: HTMLElement, initial: 'in' | 'up' = 'up') 
         if (pass.length < 6) throw new Error('A palavra-passe precisa de pelo menos 6 caracteres.');
         await (mode === 'up' ? signUp(user, pass) : signIn(user, pass));
         toast('Conta ligada. O progresso fica guardado.');
-      } else if (act === 'sync') await push();
+      } else if (act === 'sync') await start();
       else if (act === 'out') await signOut();
     } catch (err) {
       toast(esc((err as Error).message), 3500);

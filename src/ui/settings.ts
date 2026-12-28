@@ -1,6 +1,6 @@
 // Definições: só o que é da app toda. O resto muda-se na área a que pertence.
 import { cleanKey, hasKey, looksLikeKey, setKey, testKey } from '../ai/gemini';
-import { cloudEnabled } from '../cloud/config';
+import { cloudEnabled, hasSession } from '../cloud/config';
 import { speak, voicePlugin } from '../game/fx';
 import { isAndroidApp, isNative } from '../native/blocker';
 import { exportData, importData, resetAll, save, snapshot, state } from '../store';
@@ -162,7 +162,7 @@ export function settingsScreen(section = '') {
       inp.click();
     },
     reset: async () => {
-      if (await sure('Apagar tudo?', 'Perdes XP, níveis, conquistas e histórico neste telemóvel. Não dá para desfazer.', 'Apagar tudo')) resetAll();
+      if (await sure('Apagar tudo?', `Sai tudo deste telemóvel: treinos, níveis, registos, fotos do corpo e a chave da Google. ${hasSession() ? 'Também sais da conta. A cópia na nuvem fica lá e volta se entrares outra vez.' : 'Não dá para desfazer.'}`, 'Apagar tudo')) resetAll();
     },
   });
 }

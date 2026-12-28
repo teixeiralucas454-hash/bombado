@@ -296,7 +296,10 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
     if (d.dataset.f) opened.set(d.dataset.f, d.open);
   }, true);
   // Volta das definições do Android: atualiza o estado.
-  const refresh = () => document.visibilityState === 'visible' && el.isConnected && void b.status().then(draw);
+  const refresh = () => {
+    if (!el.isConnected) return document.removeEventListener('visibilitychange', refresh);
+    if (document.visibilityState === 'visible') void b.status().then(draw);
+  };
   document.addEventListener('visibilitychange', refresh);
   draw(await b.status());
 }

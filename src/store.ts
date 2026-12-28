@@ -1,6 +1,7 @@
 // Persistência local (localStorage). Tudo fica no telemóvel; não há servidor.
 import { capBank, fixChains, fixLedger } from './game/extras';
 import { cleanState } from './game/clean';
+import { FORCE, hasSession } from './cloud/config';
 import type { State } from './types';
 
 const KEY = 'bombado.v1';
@@ -143,8 +144,10 @@ export function replaceState(next: State) {
   save(false);
 }
 
+/** Apaga tudo neste telemóvel. Também sai da conta: com ela ligada, a nuvem trazia logo tudo de volta. */
 export function resetAll() {
-  localStorage.removeItem(KEY);
+  for (const k of Object.keys(localStorage)) if ((k.startsWith('bombado.') && k !== 'bombado.mig11') || k.startsWith('sb-')) localStorage.removeItem(k);
+  indexedDB.deleteDatabase('bombado-photos');
   location.hash = '';
   location.reload();
 }
@@ -156,6 +159,8 @@ export function exportData(): string {
 export function importData(json: string) {
   const s = JSON.parse(json) as State | null;
   if (s?.v !== 1) throw new Error('Formato inválido');
-  localStorage.setItem(KEY, json);
+  write(json);
+  localStorage.removeItem('bombado.draft'); // o treino a meio era dos dados que saíram
+  if (hasSession()) localStorage.setItem(FORCE, '1');
   location.reload();
 }
