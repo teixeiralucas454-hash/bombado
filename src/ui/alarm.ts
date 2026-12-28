@@ -6,7 +6,7 @@ import { finishSession } from '../game/finish';
 import { confetti, fx, speak } from '../game/fx';
 import { daysText, hourText, MAX_ALARMS, newAlarm, parseAlarms, type Alarm } from '../game/alarms';
 import { check, pickPhrase } from '../game/phrase';
-import { alarm, quiet, setRinging, stopRinging, type AlarmStatus } from '../native/alarm';
+import { alarm, quiet, setRinging, settleNap, stopRinging, type AlarmStatus } from '../native/alarm';
 import { isAndroidApp } from '../native/blocker';
 import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
 import { GapCounter, type Landmark } from '../pose/engine';
@@ -49,7 +49,7 @@ export async function alarmScreen() {
     <section class="ring" id="ring">
       <p class="eyebrow">${new Date().toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
       <b class="ring-time" id="bigClock"></b>
-      <p class="lead">${st.test ? 'Isto é um teste' : `Acorda${state.profile?.name ? `, ${esc(state.profile.name)}` : ''}`}</p>
+      <p class="lead">${st.nap ? 'Acabou a soneca' : st.test ? 'Isto é um teste' : `Acorda${state.profile?.name ? `, ${esc(state.profile.name)}` : ''}`}</p>
       <button class="btn big" data-action="begin">${icon('play', 20)} Começar: ${push(goal)}</button>
       ${st.snoozeLeft > 0 && !st.test ? `<button class="btn secondary" data-action="snooze">Adiar 5 min (${st.snoozeLeft === 1 ? 'última vez' : `mais ${st.snoozeLeft}`})</button>` : ''}
     </section>
@@ -58,8 +58,8 @@ export async function alarmScreen() {
     <div class="guide" id="guide"></div>
     <div class="hint" id="hint"></div>
     <footer class="alarm-foot">
-      ${st.test ? '<button class="btn primary" data-action="endTest">Parar o teste</button>' : ''}
-      <button class="btn text" data-action="phrase">Não consigo fazer flexões</button>
+      ${st.test ? `<button class="btn primary" data-action="endTest">${st.nap ? 'Já acordei' : 'Parar o teste'}</button>` : ''}
+      ${st.nap ? '' : '<button class="btn text" data-action="phrase">Não consigo fazer flexões</button>'}
     </footer>
   </main>`;
   const root = app.querySelector<HTMLElement>('.alarm')!;
@@ -123,6 +123,7 @@ export async function alarmScreen() {
     if (over) return;
     await silence();
     let min = 0;
+    if (st.nap) await settleNap().catch((e) => report('soneca', e));
     try {
       const r = finishSession(state, 'snack', items, [log()], 0, count);
       min = r.minutes - r.lost;
@@ -147,6 +148,11 @@ export async function alarmScreen() {
       await silence();
       close();
       clearDraft();
+      if (st.nap) {
+        const min = await settleNap().catch((e) => (report('soneca', e), 0));
+        if (min) toast(`Soneca de ${min} min registada`);
+        return void location.replace('#/sleep');
+      }
       toast('O alarme funciona');
       location.replace('#/sleep/alarm');
     },

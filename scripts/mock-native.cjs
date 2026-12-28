@@ -39,7 +39,8 @@ const out = process.argv[3];
       configure: async (c) => { window.__calls.push(['alarm', c]); Object.assign(al, c); al.on = JSON.parse(al.alarms).some((x) => x.on); al.next = al.on ? Date.now() + 8 * 36e5 : 0; return { ...al, ringing: ring() }; },
       quiet: async (o) => { window.__calls.push(['quiet', o]); }, stop: async () => { window.__calls.push(['stop', {}]); sessionStorage.removeItem('mock.ring'); },
       snooze: async () => { window.__calls.push(['snooze', {}]); sessionStorage.removeItem('mock.ring'); return { ok: true }; },
-      test: async (o) => { window.__calls.push(['alarmTest', o]); }, openSettings: async () => {}, addListener: async () => ({}),
+      test: async (o) => { window.__calls.push(['alarmTest', o]); },
+      nap: async ({ minutes }) => { al.napFrom = minutes ? Date.now() : 0; al.napAt = minutes ? Date.now() + minutes * 60000 : 0; window.__al = al; return { ...al, ringing: ring() }; }, openSettings: async () => {}, addListener: async () => ({}),
     };
     if (localStorage.getItem('bombado.v1')) return; // recarregar a página não apaga o que se fez
     const day = (d) => new Date(Date.now() - d * 864e5).toISOString();
@@ -70,6 +71,17 @@ const out = process.argv[3];
   if (!/Modo foco até/.test(await page.textContent('.unlock')) || await page.$('.spend-grid')) console.log('FALHA desbloqueio em modo foco');
   await page.goto(url + '#/reels'); await page.waitForSelector('[data-focus="0"]'); await page.click('[data-focus="0"]');
   await page.waitForSelector('[data-focus="60"]', { timeout: 3000 }).catch(() => console.log('FALHA cancelar foco'));
+  // Soneca com despertador: marca, acorda antes e fica registada.
+  await page.goto(url + '#/sleep'); await page.waitForSelector('[data-nap-go="20"]'); await page.click('[data-nap-go="20"]'); await page.waitForSelector('[data-nap-end]');
+  await page.screenshot({ path: `${out}/m8-soneca.png`, fullPage: true });
+  await page.evaluate(() => { window.__al.napFrom -= 12 * 60000; window.__al.napAt -= 12 * 60000; }); await page.click('[data-nap-end]'); await page.waitForTimeout(400);
+  if (JSON.stringify(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('bombado.v1')).naps ?? {}))) !== '[[12]]') console.log('FALHA soneca', await page.evaluate(() => localStorage.getItem('bombado.v1')).then((s) => JSON.stringify(JSON.parse(s).naps)));
+  // E a que toca até ao fim: um toque pára o som e regista-a.
+  await page.waitForSelector('[data-nap-go="20"]'); await page.click('[data-nap-go="20"]'); await page.waitForSelector('[data-nap-end]');
+  await page.evaluate(() => { const a = window.__al; a.napFrom -= 1201e3; a.napAt -= 1201e3; a.nap = a.test = true; sessionStorage.setItem('mock.ring', '1'); location.hash = '#/alarm'; });
+  await page.waitForSelector('[data-action=endTest]'); await page.screenshot({ path: `${out}/m9-soneca-toca.png` }); await page.click('[data-action=endTest]'); await page.waitForTimeout(600);
+  await page.evaluate(() => { window.__al.nap = window.__al.test = false; });
+  if (!/#\/sleep$/.test(page.url()) || JSON.stringify(await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('bombado.v1')).naps ?? {}))) !== '[[12,20]]') console.log('FALHA soneca até ao fim', page.url());
   // Lembrete de treino: liga, marca só dias futuros (hoje não, se já treinou) e desliga.
   await page.goto(url + '#/settings/reminders'); await page.waitForSelector('[data-set=remind]');
   const train = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'notify' && c[1].notifications[0].id === 100).map((c) => c[1].notifications.length).pop() ?? 0);

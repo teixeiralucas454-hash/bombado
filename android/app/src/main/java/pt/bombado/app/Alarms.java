@@ -45,6 +45,10 @@ final class Alarms {
     static final String ACTION_ASLEEP = "pt.bombado.app.ALARM_ASLEEP";
     static final String ACTION_AWAKE = "pt.bombado.app.ALARM_AWAKE";
 
+    static final String ACTION_NAP = "pt.bombado.app.ALARM_NAP";
+    /** Soneca: quando começou e quando acaba, se ainda está por tocar, e se é ela que toca agora. */
+    static final String NAP_FROM = "napFrom", NAP_AT = "napAt", NAP_DUE = "napDue", NAP = "nap";
+
     private Alarms() {}
 
     static SharedPreferences prefs(Context c) {
@@ -170,6 +174,26 @@ final class Alarms {
         long[] n = next(sp, Now.ms());
         sp.edit().putInt(NEXT_ID, (int) n[1]).putLong(NEXT_AT, n[0]).commit();
         if (n[0] > 0) clock(c, n[0], ACTION_RING);
+    }
+
+    /** Acorda-o daqui a uns minutos (0 = já não é preciso). A app regista a soneca e limpa isto. */
+    static void nap(Context c, int minutes) {
+        cancel(c, ACTION_NAP);
+        SharedPreferences.Editor e = prefs(c).edit();
+        if (minutes <= 0) {
+            e.remove(NAP_FROM).remove(NAP_AT).remove(NAP_DUE).commit();
+            return;
+        }
+        long now = Now.ms(), at = now + Math.min(180, minutes) * 60_000L;
+        clock(c, at, ACTION_NAP);
+        e.putLong(NAP_FROM, now).putLong(NAP_AT, at).putBoolean(NAP_DUE, true).commit();
+    }
+
+    /** Reiniciar o telemóvel apaga o que estava marcado. */
+    static void restoreNap(Context c) {
+        SharedPreferences sp = prefs(c);
+        long at = sp.getLong(NAP_AT, 0), now = Now.ms();
+        if (sp.getBoolean(NAP_DUE, false) && now - at < MAX_RING_MS) clock(c, Math.max(at, now + 3000), ACTION_NAP);
     }
 
     static void test(Context c, long inMs) {

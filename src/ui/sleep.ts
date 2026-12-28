@@ -5,7 +5,7 @@ import { addNap, fmtHours, napMin, removeNap, sleepHours } from '../game/sleep';
 import { isAndroidApp } from '../native/blocker';
 import { save, state } from '../store';
 import { barChart } from './charts';
-import { $, app, bind, modal, toast } from './dom';
+import { $, app, bind, modal, report, toast } from './dom';
 import { icon } from './icons';
 import { dateOf, dayText, editSheet, empty, head, help, nav, shift, today, undoable } from './shell';
 
@@ -120,6 +120,7 @@ function nights() {
     <h3>Sonecas de hoje</h3>
     <div class="naps">${naps.map((m, i) => `<button class="chip-btn on" data-action="napDel" data-k="${k}" data-i="${i}" aria-label="Apagar soneca de ${m} min">${m} min ✕</button>`).join('')}
       <button class="chip-btn" data-action="nap">${icon('plus', 16)} Soneca</button></div>
+    ${isAndroidApp() ? '<div id="napCard"></div>' : ''}
     ${chart()}
     <div class="h-row"><h3>Registos</h3><button class="btn text" data-action="night" data-k="${shift(k, -1)}">${icon('plus', 16)} Outra noite</button></div>
     ${days.length ? `<div class="list-card">${days.map((d) => {
@@ -127,6 +128,34 @@ function nights() {
       return `<button class="li" data-action="night" data-k="${d}"><span>${dayText(d)}</span><small>${n ? FEEL[n.feel] : 'Só soneca'}${nap ? ` · soneca ${nap} min` : ''}</small><b>${n ? fmtHours(n.h) : '–'}</b></button>`;
     }).join('')}</div>` : empty('moon', 'Ainda sem noites', 'Regista a primeira em cima. Com uma semana já vês a tua média.')}
     ${help('Para que serve', ['Com menos de 6 h ao todo, o treino desse dia fica mais leve.', 'As sonecas somam ao sono do dia.', 'A recuperação junta as horas, como te sentes e se treinaste ontem.'])}`;
+}
+
+/** Soneca com despertador: marca-se, e ao acordar fica registada. */
+async function napCard(el: HTMLElement, redraw: () => void) {
+  const { alarm, settleNap } = await import('../native/alarm');
+  if (await settleNap()) return redraw();
+  const a = await alarm(), s = await a.status(), on = (s.napAt ?? 0) > Date.now();
+  if (!el.isConnected) return;
+  el.innerHTML = `<h3>Dormir agora</h3><section class="card focus">${on
+    ? `<b class="big">Acordas às ${new Date(s.napAt!).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</b><p class="muted small">Pousa o telemóvel. Ao acordares, a soneca fica registada.</p><div class="row"><button class="btn secondary" data-nap-end>Já acordei</button></div>`
+    : `<p class="muted small">O telemóvel acorda-te e regista a soneca. 20 min dão energia sem te deixar pesado; 90 min dão um ciclo inteiro.</p><div class="row">${[15, 20, 30, 90].map((m) => `<button class="btn secondary" data-nap-go="${m}">${m} min</button>`).join('')}</div>`}</section>`;
+  el.onclick = async (e) => {
+    const t = e.target as HTMLElement, go = t.closest<HTMLElement>('[data-nap-go]')?.dataset.napGo;
+    try {
+      if (go) {
+        await a.nap({ minutes: Number(go) });
+        toast(s.notifications ? 'Dorme bem' : 'Dorme bem. Liga as notificações, senão o alarme pode não abrir o ecrã.', 3500);
+        await napCard(el, redraw);
+      } else if (t.closest('[data-nap-end]')) {
+        const min = await settleNap(true);
+        toast(min ? `Soneca de ${min} min registada` : 'Soneca cancelada');
+        redraw();
+      }
+    } catch (err) {
+      report('soneca', err);
+      toast('Não consegui marcar o despertador. Vê os acessos em Sono, Despertador.', 4000);
+    }
+  };
 }
 
 export function sleepScreen(tab = '') {
@@ -141,6 +170,8 @@ export function sleepScreen(tab = '') {
     : on === 'bed' ? '<section class="group" id="sleepNative"><p class="muted small">A carregar…</p></section>'
     : nights()}
   </main>${nav('#/')}`;
+  const nc = document.getElementById('napCard');
+  if (nc) void napCard(nc, redraw).catch((e) => report('soneca', e));
   const al = document.getElementById('alarmCard'), sn = document.getElementById('sleepNative');
   if (al) void import('./alarm').then((m) => m.alarmCard(al)).catch(() => (al.innerHTML = '<p class="bad small">Não consegui abrir o despertador. Fecha a app e volta a abrir.</p>'));
   if (sn) void import('./blocker').then((m) => m.blockerCard(sn, 'sleep')).catch(() => (sn.innerHTML = '<p class="bad small">O Android não respondeu. Fecha a app e volta a abrir.</p>'));

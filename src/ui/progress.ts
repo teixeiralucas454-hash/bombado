@@ -7,7 +7,7 @@ import { ACHIEVEMENTS, checkAchievements, levelInfo, nearest, rankFor, streak } 
 import { exerciseLog, muscleSets, weeklyReps, weeksToGoal } from '../game/stats';
 import { save, state } from '../store';
 import { avatarSvg } from './avatar';
-import { bossCard } from './cards';
+import { bossCard, monthActions, monthCard } from './cards';
 import { barChart } from './charts';
 import { app, bind, esc, fmtTime, repsText, toast } from './dom';
 import { daySheet, discOf, sessionLine, sessionName, sessionSheet } from './day';
@@ -80,7 +80,7 @@ function summary() {
   return `${playerCard()}
     <section class="stats"><div><b>${workouts}</b><small>Treinos</small></div><div><b>${reps}</b><small>Reps boas</small></div><div><b>${state.checkins.length}</b><small>Ginásio</small></div></section>
     ${volumeCard()}${exercisesCard()}
-    <h3>Desafios</h3>${bossCard()}${questsCard()}
+    <h3>Desafios</h3>${monthCard()}${bossCard()}${questsCard()}
     <h3>Reps por semana</h3><section class="card">${reps ? barChart(wk.values, wk.labels, 'repetições') : '<p class="muted small">O gráfico começa com o primeiro treino.</p>'}</section>
     ${goalLine()}${testsCard()}
     ${help('XP, streak e escudos', ['Cada rep boa dá XP, e treinos completos dão um baú.', 'A streak conta os dias em que cumpres o plano. Dias de descanso não a quebram.', `Um escudo tapa sozinho um dia falhado. Tens ${state.shields}. Ganham-se nos baús.`])}`;
@@ -138,6 +138,7 @@ export function progressScreen(tab = '') {
   app.innerHTML = `<main class="screen">${head({ title: 'Progresso', tabs: [['#/progress', 'Resumo', tab !== 'history' && tab !== 'awards'], ['#/progress/history', 'Histórico', tab === 'history'], ['#/progress/awards', 'Conquistas', tab === 'awards']] })}
     ${tab === 'history' ? history() : tab === 'awards' ? awards() : summary()}</main>${nav('#/progress')}`;
   bind(app, {
+    ...monthActions(redraw),
     title: (el) => {
       const i = Number(el.dataset.i);
       state.title = i === 0 ? null : state.titles[i - 1]!;

@@ -27,6 +27,13 @@ public class AlarmReceiver extends BroadcastReceiver {
                     ring(c, sp, 3, true, 0);
                     start(c);
                     break;
+                case Alarms.ACTION_NAP:
+                    sp.edit().putBoolean(Alarms.NAP_DUE, false).commit();
+                    if (Alarms.shouldRing(c)) break; // já há um despertador a tocar
+                    ring(c, sp, 3, true, 0); // como o teste: tem um botão para parar
+                    sp.edit().putBoolean(Alarms.NAP, true).commit();
+                    start(c);
+                    break;
                 case Alarms.ACTION_SNOOZE:
                     ring(c, sp, sp.getInt(Alarms.REPS_NOW, 3), false, sp.getInt(Alarms.SNOOZED, 0));
                     start(c);
@@ -54,6 +61,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                     if (!Alarms.shouldRing(c) && boot && Alarms.missed(sp)) ringNext(c, sp);
                     if (Alarms.shouldRing(c)) Alarms.revive(c, 3000);
                     else Alarms.restoreBack(c);
+                    Alarms.restoreNap(c);
                     break;
             }
         } catch (RuntimeException e) {
@@ -77,7 +85,7 @@ public class AlarmReceiver extends BroadcastReceiver {
 
     private static void ring(Context c, SharedPreferences sp, int reps, boolean test, int snoozed) {
         // commit: o serviço arranca já a seguir e lê isto.
-        sp.edit().putLong(Alarms.RINGING_SINCE, Now.ms()).putBoolean(Alarms.TEST, test)
+        sp.edit().putLong(Alarms.RINGING_SINCE, Now.ms()).putBoolean(Alarms.TEST, test).putBoolean(Alarms.NAP, false)
             .putInt(Alarms.REPS_NOW, reps).putInt(Alarms.SNOOZED, snoozed).commit();
         Alarms.cancel(c, Alarms.ACTION_SNOOZE);
         Alarms.cancel(c, Alarms.ACTION_CHECK);

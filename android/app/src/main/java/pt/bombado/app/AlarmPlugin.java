@@ -74,6 +74,9 @@ public class AlarmPlugin extends Plugin {
         r.put("snoozeLeft", Math.max(0, sp.getInt(Alarms.SNOOZES, 0) - sp.getInt(Alarms.SNOOZED, 0)));
         r.put("ringing", Alarms.shouldRing(c));
         r.put("test", sp.getBoolean(Alarms.TEST, false));
+        r.put("nap", sp.getBoolean(Alarms.NAP, false));
+        r.put("napFrom", sp.getLong(Alarms.NAP_FROM, 0));
+        r.put("napAt", sp.getLong(Alarms.NAP_AT, 0));
         r.put("notifications", nm.areNotificationsEnabled());
         r.put("exact", Build.VERSION.SDK_INT < 31 || c.getSystemService(AlarmManager.class).canScheduleExactAlarms());
         r.put("fullScreen", Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent());
@@ -129,6 +132,17 @@ public class AlarmPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("ok", ok);
         call.resolve(r);
+    }
+
+    /** Soneca: acorda daqui a estes minutos (0 cancela). */
+    @PluginMethod
+    public void nap(PluginCall call) {
+        try {
+            Alarms.nap(getContext(), call.getInt("minutes", 0));
+            status(call);
+        } catch (SecurityException ex) {
+            call.reject("Falta a permissão de alarmes");
+        }
     }
 
     /** Toca daqui a uns segundos, para dar tempo de bloquear o telemóvel. */

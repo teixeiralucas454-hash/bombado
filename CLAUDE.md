@@ -19,6 +19,7 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 - **Código de barras:** lido no telemóvel (`src/pose/barcode.ts`, ZXing) e procurado no Open Food Facts (`src/data/product.ts`), que só recebe o número. Os valores são de voluntários: fichas impossíveis contam como vazias.
 - **Alternar exercícios:** a ordem das séries sai de `sequence()` (`src/game/sequence.ts`), nunca de `items` em fila; o rascunho guarda `alternate` para continuar na série certa.
 - **Pausa de 10 s antes dos reels:** é desenhada pelo serviço (`BlockOverlay.showPause`) e cala o som do telemóvel; qualquer caminho que a feche tem de passar por `hide()`, que o devolve.
+- **Soneca:** `Alarms.nap` toca como um teste (um botão chega) e deixa `napFrom`/`napAt`; quem regista é `settleNap()`, que limpa os dois para não contar duas vezes.
 - **Modo foco:** `BlockerPrefs.focus` fecha tudo até uma hora, com saldo, fora de casa e nas férias. Só se cancela nos primeiros 2 min, e só abre com a emergência ou o desbloqueio de testes. Não conta como mudar o bloqueio (24 h).
 - **Férias:** `state.away` tem `from` e `until`, e pode começar no futuro: usar `awayNow()`. Nesses dias os reels ficam livres, a não ser que ele ligue `away.block`; abri-los já hoje conta como mudar o bloqueio (24 h). O Android recebe as datas e `vacationFree`, e o tempo visto em dias livres não se mede.
 
@@ -47,7 +48,7 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 
 ## Verificar
 
-O Lucas pediu menos testes: em cada versão corre-se só o que cobre o que mudou, e tudo de três em três (o último completo foi na 2.12).
+O Lucas pediu menos testes: em cada versão corre-se só o que cobre o que mudou, e tudo de três em três (o último completo foi na 2.15).
 
 `npm test`, `npm run test:android`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, alternar, férias), `hands.cjs` (mão no ar, série que fecha sozinha, ecrã ligado), `cloud.cjs` (conta com a nuvem simulada, repor, apagar tudo), `own.cjs` (montar um treino, o desafio de 1 minuto e as refeições guardadas), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `scale.cjs` (dois anos de uso, dados estragados, telemóvel sem espaço), `a11y.cjs` (contraste, letra mínima de 12 px, alvos de toque), `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
 

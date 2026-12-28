@@ -288,6 +288,8 @@ export interface State {
   settings: Settings;
   xp: number;
   slots: Record<string, SlotState>;
+  /** Desafio de 30 dias em curso: grupo de exercícios, primeiro dia e meta de reps. */
+  month?: { g: 'push' | 'pull' | 'legs'; from: string; n: number; paid?: boolean };
   /** Treinos montados por ele. */
   routines?: Routine[];
   bests: Record<string, number>;

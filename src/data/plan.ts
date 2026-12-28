@@ -99,7 +99,7 @@ export const WORKOUTS: Record<WorkoutKind, WorkoutDef> = {
 
 const ROTATION: WorkoutKind[] = ['push', 'pull', 'legs'];
 // As escadas vêm dos treinos empurrar/puxar/pernas; corpo inteiro e rápido reutilizam os mesmos slots (e o progresso).
-const SLOT_DEFS: Record<string, SlotDef> = Object.fromEntries(
+export const SLOT_DEFS: Record<string, SlotDef> = Object.fromEntries(
   ROTATION.flatMap((k) => WORKOUTS[k].slots.map((s) => [s.id, s])),
 );
 for (const k of ['full', 'quick', 'snack'] as const)

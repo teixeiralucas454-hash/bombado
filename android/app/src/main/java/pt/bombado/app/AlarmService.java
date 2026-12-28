@@ -65,7 +65,7 @@ public class AlarmService extends Service {
      * um que falhe não deixa o alarme a tocar.
      */
     static void stop(Context c) {
-        Alarms.prefs(c).edit().remove(Alarms.RINGING_SINCE).remove(Alarms.TEST).commit();
+        Alarms.prefs(c).edit().remove(Alarms.RINGING_SINCE).remove(Alarms.TEST).remove(Alarms.NAP).commit();
         AlarmService s = live;
         if (s != null) s.silence();
         try {
@@ -151,10 +151,11 @@ public class AlarmService extends Service {
         nm.createNotificationChannel(ch);
         PendingIntent open = PendingIntent.getActivity(this, 8, screen(), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         int reps = Alarms.prefs(this).getInt(Alarms.REPS_NOW, 3);
+        boolean nap = Alarms.prefs(this).getBoolean(Alarms.NAP, false);
         Notification n = new Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Acorda, Bombado")
-            .setContentText(reps + (reps == 1 ? " flexão" : " flexões") + " para desligar. Toca aqui.")
+            .setContentTitle(nap ? "Acabou a soneca" : "Acorda, Bombado")
+            .setContentText(nap ? "Toca aqui para desligar." : reps + (reps == 1 ? " flexão" : " flexões") + " para desligar. Toca aqui.")
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)

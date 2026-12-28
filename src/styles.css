@@ -1020,3 +1020,6 @@ article.ex .target { margin: 2px 0 0; }
 .dishes .food-row { padding: 8px 0; }
 .dishes .food-row .btn.text { width: auto; padding: 0 12px; font-size: 15px; }
 .gap { margin: 12px 0 0; }
+.month-pick h3 { margin: 16px 0 8px; }
+.month-pick .seg button { display: grid; gap: 2px; padding: 10px 4px; }
+.month-pick .seg small { font-size: 12px; font-weight: 400; }

@@ -1,4 +1,7 @@
 // Despertador (só na app Android). O horário vive no Android, para tocar com a app fechada.
+import { dayKey } from '../data/plan';
+import { addNap } from '../game/sleep';
+import { save, state } from '../store';
 import { isAndroidApp } from './blocker';
 import { within } from '../ui/within';
 import { plainPlugin } from './plugin';
@@ -23,6 +26,10 @@ export interface AlarmStatus {
   ringing: boolean;
   /** É um teste: há um botão para parar. */
   test: boolean;
+  /** É a soneca que toca; e quando começou e acaba a última, até a app a registar. */
+  nap?: boolean;
+  napFrom?: number;
+  napAt?: number;
   notifications: boolean;
   exact: boolean;
   fullScreen: boolean;
@@ -37,6 +44,7 @@ interface AlarmPlugin {
   /** Adia 5 min. */
   snooze(): Promise<{ ok: boolean }>;
   test(o: { ms: number }): Promise<void>;
+  nap(o: { minutes: number }): Promise<AlarmStatus>;
   openSettings(o: { what: 'notifications' | 'fullScreen' | 'exact' }): Promise<void>;
   addListener(ev: 'alarm', cb: () => void): Promise<unknown>;
 }
@@ -44,7 +52,7 @@ interface AlarmPlugin {
 const mock = (globalThis as unknown as { __bombadoAlarmMock?: AlarmPlugin }).__bombadoAlarmMock; // só nos testes do browser
 let plugin: Promise<AlarmPlugin> | null = null;
 export const alarm = () =>
-  (plugin ??= mock ? Promise.resolve(mock) : plainPlugin<AlarmPlugin>('Alarm', ['status', 'configure', 'quiet', 'stop', 'snooze', 'test', 'openSettings', 'addListener']));
+  (plugin ??= mock ? Promise.resolve(mock) : plainPlugin<AlarmPlugin>('Alarm', ['status', 'configure', 'quiet', 'stop', 'snooze', 'test', 'nap', 'openSettings', 'addListener']));
 
 /** Caminho direto ao Android, fora da fila dos plugins (ver AlarmPlugin.Direct). */
 const direct = () => (globalThis as unknown as { BombadoAlarm?: { stop(): void; quiet(ms: number): void; ringing(): boolean } }).BombadoAlarm;
@@ -80,6 +88,18 @@ export async function stopRinging(tries = 4): Promise<boolean> {
   return false;
 }
 
+/** Regista a soneca que já acabou, uma vez só, e devolve os minutos. Com `woke`, acaba agora a que está a decorrer. */
+export async function settleNap(woke = false): Promise<number> {
+  const a = await alarm(), s = await within(a.status(), 3000).catch(() => undefined);
+  if (!s?.napAt || !s.napFrom || s.ringing || (!woke && s.napAt > Date.now())) return 0;
+  const end = Math.min(s.napAt, Date.now()), min = Math.round((end - s.napFrom) / 60_000);
+  await a.nap({ minutes: 0 });
+  if (min < 5) return 0; // desistiu
+  addNap(state, min, dayKey(new Date(end)));
+  save();
+  return min;
+}
+
 let ringing = false;
 /** Enquanto toca, qualquer ecrã vai dar ao do alarme. */
 export const isRinging = () => ringing;
@@ -92,6 +112,7 @@ export function initAlarm() {
       a.status().then((s) => {
         ringing = s.ringing;
         if (s.ringing && location.hash !== '#/alarm') location.hash = '#/alarm';
+        else if (s.napAt && !s.ringing && s.napAt < Date.now() - 60_000) void settleNap().catch(() => {});
       });
     void a.addListener('alarm', () => void check().catch(() => {}));
     void check().catch(() => {});

@@ -4,6 +4,7 @@ import { dayKey, dayOf, progress, type PlannedItem, type Unlock } from '../data/
 import type { Quest, SetLog, State, WorkoutKind } from '../types';
 import { capBank, screenBalance, screenEarned, sessionMinutes } from './extras';
 import { buryGym, burySession, reviveGym, reviveSession } from './records';
+import { MONTH, MONTH_XP, monthState, payMonth } from './month';
 import { challengeBest, compareLast, type ExLine } from './stats';
 import { updateQuests } from './quests';
 import { BONUS, checkAchievements, levelInfo, rollChest, streak, type Chest } from './rewards';
@@ -12,6 +13,8 @@ export interface Summary {
   kind: WorkoutKind;
   name?: string;
   /** Desafio de 1 minuto: o que fez e o recorde que havia. */
+  /** Como ficou o desafio de 30 dias, se este treino contou para ele. */
+  month?: { name: string; done: number; n: number; won: boolean; today: number };
   challenge?: { ex: string; done: number; before: number; manual: boolean };
   reps: number;
   /** Minutos de reels ganhos e o saldo com que se fica. */
@@ -107,10 +110,12 @@ export function finishSession(
     perfect: complete && perfect,
     active: complete,
   }, now);
+  const paid = payMonth(s, now), m = monthState(s, now), ran = m && (paid || (!m.over && !m.paid)) && logs.some((l) => l.done > 0 && MONTH[m.g].ids.includes(l.ex));
+  if (paid) bonuses.push({ label: 'Desafio de 30 dias', xp: MONTH_XP });
   const achievements = checkAchievements(s, { session, unlocked: unlocks.length > 0, chest: chest ?? undefined });
   session.xp = s.xp - xpBefore;
   return {
-    kind, name, challenge, reps, minutes, balance: screenBalance(s), lost, repXp: Math.round(repXp), bonuses, xpBefore, xpAfter: s.xp, unlocks,
+    kind, name, challenge, month: ran ? { name: m.name, done: m.done, n: m.n, won: m.won, today: Math.max(0, m.perDay - m.todayReps) } : undefined, reps, minutes, balance: screenBalance(s), lost, repXp: Math.round(repXp), bonuses, xpBefore, xpAfter: s.xp, unlocks,
     achievements: achievements.map(({ icon, name, desc, xp }) => ({ icon, name, desc, xp })),
     chest, streak: st, complete, perfect, quality, quests: qs.done, dailyChest: qs.chest, lines, goals,
   };

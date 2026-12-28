@@ -61,6 +61,7 @@ export function cleanState(input: unknown, base: State): { state: State; dropped
     shields: orElse(src.shields, base.shields),
     screenSpent: orElse(src.screenSpent, base.screenSpent),
     history: list<SessionLog>(src.history, (o) => when(o.date) && str(o.kind) && o.kind in WORKOUTS, session),
+    month: isObj(src.month) && ['push', 'pull', 'legs'].includes(src.month.g as string) && when(src.month.from) && num(src.month.n) && src.month.n > 0 ? src.month : undefined,
     routines: maybe(src.routines, () => list(src.routines, (o) => str(o.id) && str(o.name) && Array.isArray(o.items), (o) => ({ ...o, items: list(o.items, (i) => str(i.ex) && i.ex in EX && num(i.sets) && i.sets >= 1) })).filter((r) => (r as { items: unknown[] }).items.length)),
     checkins: texts(src.checkins, when),
     usedShields: texts(src.usedShields, when),

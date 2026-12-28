@@ -78,6 +78,14 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
       ok(h.sets[0].c && h.sets[0].done === 7 && h.minutes > 0, `guardado: ${h.sets[0].done} reps, ${h.minutes} min`);
     })(),
     (async () => {
+      const p = await open('#/progress');
+      await p.click('[data-action=month]'); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/o10-30dias.png` });
+      await p.click('[data-g=push][data-n="20"]'); await p.waitForTimeout(200);
+      ok(/0 de 600/.test(await p.textContent('.screen')) && /Hoje faltam 20/.test(await p.textContent('.screen')), 'desafio de 30 dias começado');
+      await p.locator('[data-action=monthOff]').scrollIntoViewIfNeeded(); await p.screenshot({ path: `${out}/o11-progresso.png` });
+      await p.click('[data-action=monthOff]'); await p.waitForTimeout(100); ok(!(await st(p)).month, 'desistir'); await p.click('.toast.undo button'); await p.waitForTimeout(100); ok((await st(p)).month?.n === 600, 'e anular');
+    })(),
+    (async () => {
       const p = await open('#/food'), today = async () => Object.values((await st(p)).food).at(-1);
       for (const x of ['skyr', 'ovos']) { await p.click(`[data-action=add][data-id=${x}]`); await p.waitForTimeout(80); }
       ok(/Faltam \d+ g\. (Chega com|Começa por)/.test(await p.textContent('.gap')), `sugestão: ${await p.textContent('.gap')}`);

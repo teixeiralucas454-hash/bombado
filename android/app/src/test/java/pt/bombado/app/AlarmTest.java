@@ -123,6 +123,40 @@ public class AlarmTest {
     }
 
     @Test
+    public void sonecaTocaUmaVezESobreviveAReiniciar() {
+        list(DAILY);
+        Alarms.nap(app, 20);
+        assertEquals(20, due(Alarms.ACTION_NAP));
+        assertEquals("não mexe no despertador", 30, due(Alarms.ACTION_RING));
+        Alarms.cancel(app, Alarms.ACTION_NAP);
+        send(Intent.ACTION_BOOT_COMPLETED);
+        assertEquals(20, due(Alarms.ACTION_NAP));
+        pass(20 * 60);
+        send(Alarms.ACTION_NAP);
+        startService();
+        assertTrue(player().isPlaying());
+        assertTrue(sp.getBoolean(Alarms.NAP, false));
+        AlarmService.done(app);
+        assertFalse(AlarmService.ringing);
+        assertFalse(sp.getBoolean(Alarms.NAP, false));
+        assertTrue("fica para a app registar", sp.getLong(Alarms.NAP_AT, 0) > 0);
+        Alarms.cancel(app, Alarms.ACTION_NAP);
+        send(Intent.ACTION_BOOT_COMPLETED);
+        assertEquals("não volta a tocar", -1, due(Alarms.ACTION_NAP));
+        Alarms.nap(app, 0);
+        assertEquals(0, sp.getLong(Alarms.NAP_AT, 0));
+    }
+
+    @Test
+    public void sonecaCanceladaNaoToca() {
+        Alarms.nap(app, 20);
+        Alarms.nap(app, 0);
+        assertEquals(-1, due(Alarms.ACTION_NAP));
+        send(Intent.ACTION_BOOT_COMPLETED);
+        assertEquals(-1, due(Alarms.ACTION_NAP));
+    }
+
+    @Test
     public void tocaAltoECalaSeDeVez() {
         list(ONCE);
         pass(30 * 60);
