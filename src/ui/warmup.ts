@@ -3,6 +3,7 @@ import { EX } from '../data/exercises';
 import { fx, primeAudio, speak } from '../game/fx';
 import type { Figure, WorkoutKind } from '../types';
 import { $, app, bind } from './dom';
+import { keepAwake } from '../native/awake';
 import { musicActions, musicBar, startMusic } from '../native/music';
 import { state } from '../store';
 import { ARM_CIRCLES, JACKS } from '../data/exercises';
@@ -47,7 +48,11 @@ export function runWarmup(kind: WorkoutKind, onDone: () => void) {
   let getReady = prep > 0; // pausa para te pores em posição antes de cada exercício
   let left = getReady ? prep : SEC;
   let timer = 0;
-  const stop = () => clearInterval(timer);
+  const release = keepAwake();
+  const stop = () => {
+    clearInterval(timer);
+    release();
+  };
   window.addEventListener('hashchange', stop, { once: true });
 
   const render = () => {

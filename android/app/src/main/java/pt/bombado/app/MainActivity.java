@@ -31,7 +31,21 @@ public class MainActivity extends BridgeActivity {
             if (on) getWindow().addFlags(f);
             else getWindow().clearFlags(f);
         }
-        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        ringing = on;
+        keepScreen();
+    }
+
+    private boolean ringing;
+    /** Está a aquecer ou a treinar: sem isto o ecrã apagava-se a meio, porque ninguém lhe toca. */
+    private static volatile boolean training;
+
+    static void training(android.app.Activity a, boolean on) {
+        training = on;
+        if (a instanceof MainActivity) a.runOnUiThread(((MainActivity) a)::keepScreen);
+    }
+
+    private void keepScreen() {
+        if (ringing || training) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 

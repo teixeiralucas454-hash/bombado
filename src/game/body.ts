@@ -1,4 +1,5 @@
 // O corpo ao longo do tempo: proporções e ponto fraco, tendência do peso, e as metas de proteína e calorias que saem daí.
+import { dayOf } from '../data/plan';
 import type { State } from '../types';
 
 export type Part = 'shoulders' | 'chest' | 'arm' | 'thigh';
@@ -103,6 +104,6 @@ const TESTS: [string, string[]][] = [
 export function strengthTests(s: State) {
   return TESTS.map(([name, ids]) => ({
     name,
-    list: s.history.flatMap((h) => h.sets.filter((x) => x.t && ids.includes(x.ex)).map((x) => ({ month: h.date.slice(0, 7), ex: x.ex, reps: x.done }))).slice(-6),
+    list: s.history.flatMap((h) => h.sets.filter((x) => x.t && ids.includes(x.ex)).map((x) => ({ month: dayOf(h.date).slice(0, 7), ex: x.ex, reps: x.done }))).slice(-6),
   })).filter((t) => t.list.length);
 }

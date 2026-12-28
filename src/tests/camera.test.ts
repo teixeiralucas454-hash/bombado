@@ -86,12 +86,12 @@ function tracker(id: string) {
   return d.kind === 'gap' ? new GapCounter(d, ASPECT) : d.kind === 'hold' ? new HoldTimer(d, ASPECT) : new RepCounter(d, ASPECT);
 }
 /** 3 s parado e depois n reps de 2 s, até à fração `to` da amplitude. */
-function play(id: string, n: number, to = 1, o: { hide?: string; startAtPeak?: boolean } = {}) {
+function play(id: string, n: number, to = 1, o: { hide?: string; startAtPeak?: boolean; wait?: number } = {}) {
   const c = REPS[id]!, t = tracker(id) as GapCounter | RepCounter;
   const ev: string[] = [];
-  const total = (o.startAtPeak ? 0 : 3) + n * 2.6;
+  const wait = o.wait ?? 3, total = (o.startAtPeak ? 0 : wait) + n * 2.6;
   for (let i = 0; i < total * FPS; i++) {
-    const s = i / FPS - (o.startAtPeak ? -1 : 3), k = s / 2.6;
+    const s = i / FPS - (o.startAtPeak ? -1 : wait), k = s / 2.6;
     const p = s < 0 || k >= n + (o.startAtPeak ? 0.5 : 0) ? 0 : Math.min(1, (s % 2.6) / 2) ;
     const lm = shoot(mix(c.rest, c.peak, (to * (1 - Math.cos(2 * Math.PI * p))) / 2), c.cam, (c.hide ?? '') + (o.hide ?? ''), i);
     const f = t.update(lm, (i * 1000) / FPS);
@@ -115,6 +115,23 @@ describe('todos os exercícios, de frente e com o telemóvel na vertical', () =>
   }
   for (const id of ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'archer-pushup', 'decline-pushup'])
     it(`${id}: conta com as mãos tapadas`, () => expect(play(id, 3, 1, { hide: 'we' })).toEqual(['rep', 'rep', 'rep']));
+  // Começar sem esperar pela calibração: era preciso ficar parado, e as primeiras reps perdiam-se.
+  for (const id of ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'archer-pushup', 'decline-pushup', 'squat', 'goblet-squat']) {
+    it(`${id}: começar logo conta desde a primeira`, () => expect(play(id, 5, 1, { wait: 0.2 })).toEqual(Array(5).fill('rep')));
+    it(`${id}: começar logo com um terço do movimento não conta`, () => expect(play(id, 4, 0.33, { wait: 0.2 })).not.toContain('rep'));
+  }
+  it('pôr-se em posição não conta como rep', () => {
+    const kneel = push({ n: [0, 0.95, -0.1], s: [0.19, 0.85, -0.3], e: [0.22, 0.6, -0.2], w: [0.22, 0.45, -0.1], h: [0.12, 0.5, -0.6], k: [0.12, 0.08, -0.6], a: [0.12, 0.1, -1] });
+    for (const [id, path, cam] of [['pushup', [stand, kneel, push()], FLOOR], ['pushup', [stand, kneel, pushLow(), push()], FLOOR], ['squat', [kneel, stand], WALL]] as const) {
+      const t = tracker(id) as GapCounter;
+      let n = 0;
+      for (let i = 0; i < 6 * FPS; i++) {
+        const p = Math.min(path.length - 1.001, i / FPS / 1.2), k = Math.floor(p);
+        if (t.update(shoot(mix(path[k]!, path[k + 1]!, p - k), cam, '', i), (i * 1000) / FPS).event?.type === 'rep') n++;
+      }
+      expect(n, id).toBe(0);
+    }
+  });
   it('negativas: a primeira conta mesmo a começar em cima da cadeira', () => expect(play('pullup-negative', 2, 1, { startAtPeak: true })).toEqual(['rep', 'rep']));
   it('negativas: ficar 3 s com a cabeça acima da barra não estraga a rep', () => {
     const t = tracker('pullup-negative') as RepCounter;

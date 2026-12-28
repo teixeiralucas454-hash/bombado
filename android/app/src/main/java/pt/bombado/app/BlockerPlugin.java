@@ -25,8 +25,18 @@ import com.getcapacitor.annotation.PermissionCallback;
 )
 public class BlockerPlugin extends Plugin {
 
+    /** Direto da página, sem passar pela fila dos plugins. */
+    private final class Screen {
+        @android.webkit.JavascriptInterface
+        public void keepOn(boolean on) {
+            MainActivity.training(getActivity(), on);
+        }
+    }
+
     @Override
     public void load() {
+        MainActivity.training(getActivity(), false);
+        getBridge().getWebView().addJavascriptInterface(new Screen(), "BombadoScreen");
         BlockerPrefs.fixMeter(getContext());
         HomeNetwork.watch(getContext());
     }

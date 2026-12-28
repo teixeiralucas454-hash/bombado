@@ -362,6 +362,7 @@ const CALIB_MAX_MS = 10_000;
 const GAP_MIN_REP_MS = 550;
 const GAP_MAX_REP_MS = 8000;
 const ANCHOR_DRIFT = 0.6; // em larguras: mais do que isto = mexeste os pés
+const EARLY_DRIFT = 0.35; // antes de calibrar é mais apertado
 const DRIFT_FRAMES = 6; // um salto de 1 ou 2 frames é ruído da deteção
 const ARM_WIDTHS = 1.4; // braço esticado ≈ 1,4 larguras de ombros
 
@@ -409,6 +410,8 @@ export class GapCounter {
   /** Alturas em cima: servem para perceber se foi o telemóvel (ou a pessoa toda) que se mexeu. */
   private restY: { mover: number; legs: number | null; hands: number | null } | null = null;
   private shake = 0;
+  /** Rep feita antes de acabar a calibração (ver early). */
+  private first: { hi: number; w: number; x: number; y: number; lo: number; t0: number; seen: number; asym: number; n: number; g: number; mover: number; legs: number | null } | null = null;
 
   /** aspect = largura/altura do vídeo (telemóvel na vertical ≈ 0,75): as coordenadas vêm normalizadas por eixo. */
   constructor(
@@ -437,6 +440,7 @@ export class GapCounter {
     this.restCalib();
     this.moving = this.needTop = false;
     this.restY = null;
+    this.first = null;
   }
   private restCalib() {
     this.calibSamples = [];
@@ -560,6 +564,8 @@ export class GapCounter {
   /** Calibração: parado em cima, com o apoio abaixo do ponto que se move. */
   private calibrate(lm: Landmark[], me: NonNullable<ReturnType<GapCounter['measure']>>, t: number): GapFrame {
     if (this.spec.travel) return this.calibrateTravel(me, t);
+    const quick = this.early(me, t);
+    if (quick) return this.frame(true, null, quick, null);
     const floor = this.pose === 'floor';
     // Sem mãos no ecrã: aceita a prancha pelo tronco e pelas pernas, e estima onde está o chão.
     const virtual = floor && !me.seen;
@@ -593,6 +599,49 @@ export class GapCounter {
       return this.frame(true, 'Pronto! Começa', null, null);
     }
     return this.frame(true, 'Fica quieto em cima: a calibrar…', null, p);
+  }
+
+  /**
+   * Quem começa logo a fazer reps nunca está parado, e a calibração recomeçava sempre: as primeiras reps perdiam-se.
+   * Uma descida e subida completas, com as mãos (ou os pés) no mesmo sítio, mostram onde é o topo e já contam.
+   * Só com os dois apoios à vista e quietos, para não apanhar quem ainda se está a pôr em posição.
+   */
+  private early(me: NonNullable<ReturnType<GapCounter['measure']>>, t: number): RepEvent {
+    const s = this.spec, f = this.first;
+    if (!me.seen?.both || !me.mover.both) {
+      if (f && t - f.seen > 700) this.first = null;
+      return null;
+    }
+    const raw = me.seen.y - me.mover.y;
+    const begin = () => {
+      const ok = raw / me.w >= s.minTop;
+      this.first = ok ? { hi: raw, w: me.w, x: me.seen!.x, y: me.seen!.y, lo: raw, t0: t, seen: t, asym: 0, n: 0, g: raw, mover: me.mover.y, legs: me.legs } : null;
+      return null;
+    };
+    if (!f || Math.hypot(me.seen.x - f.x, me.seen.y - f.y) > EARLY_DRIFT * f.w) return begin();
+    f.seen = t;
+    f.g += SMOOTH * (raw - f.g);
+    if (f.g >= f.hi) Object.assign(f, { hi: f.g, w: me.w, mover: me.mover.y, legs: me.legs });
+    const r = f.g / f.hi;
+    if (r >= s.rest - 0.06 && f.lo / f.hi >= s.rest - 0.06) {
+      Object.assign(f, { t0: t, asym: 0, n: 0 }); // ainda em cima
+      return null;
+    }
+    f.lo = Math.min(f.lo, f.g);
+    f.asym += me.asym;
+    f.n++;
+    const ms = t - f.t0;
+    if (ms > GAP_MAX_REP_MS) return begin();
+    if (r < s.rest) return null;
+    if (f.lo / f.hi > s.peak || ms < GAP_MIN_REP_MS) return begin(); // não foi uma rep inteira
+    this.top = f.hi;
+    this.smooth = f.g;
+    this.scaleW = f.w;
+    this.virtual = false;
+    this.anchor = { x: f.x, y: f.y };
+    this.restY = { mover: f.mover, legs: f.legs, hands: f.y };
+    this.first = null;
+    return { type: 'rep', count: ++this.count, ...gapScore(f.lo / f.hi, s.peak, ms, f.asym / f.n, 0) };
   }
 
   /** Quanto falta para o fim da rep: 1 na posição de partida, spec.peak quando já conta. */
@@ -690,6 +739,48 @@ export function gapScore(minR: number, peak: number, ms: number, asym: number, d
   const still = Math.max(0, 1 - drift / ANCHOR_DRIFT);
   const quality = Math.max(0, Math.min(1, 0.5 * depth + 0.25 * tempo + 0.15 * sym + 0.1 * still));
   return { quality, grade: gradeOf(quality) };
+}
+
+const RAISE_MS = 1000;
+/**
+ * Mão no ar para começar sem ir ao telemóvel: uma só mão acima da cabeça durante um segundo. As duas no ar são
+ * a barra ou um alongamento. Depois de disparar, só volta a contar quando a mão desce.
+ */
+export class HandRaise {
+  private since = 0;
+  private lost = 0;
+  private spent = true; // começa por exigir a mão em baixo: não apanha um movimento que já vinha de trás
+  aspect = 0.75;
+
+  /** 0..1 enquanto a mão está no ar; 1 uma única vez, quando dispara. */
+  update(lm: Landmark[] | null, t: number): number {
+    const up = lm ? this.raised(lm) : null;
+    // Um ou dois frames sem ver a mão não estragam o gesto.
+    if (!up) {
+      if (up === false) this.spent = false;
+      if (this.since && (this.lost ||= t) && t - this.lost < 200) return Math.min(0.99, (t - this.since) / RAISE_MS);
+      this.since = this.lost = 0;
+      return 0;
+    }
+    this.lost = 0;
+    if (this.spent) return 0;
+    this.since ||= t;
+    const p = (t - this.since) / RAISE_MS;
+    if (p < 1) return p;
+    this.spent = true;
+    this.since = 0;
+    return 1;
+  }
+
+  /** null = não dá para saber (cabeça ou ombros fora do ecrã). */
+  private raised(lm: Landmark[]): boolean | null {
+    const w = width(lm, 'shoulder', this.aspect), nose = lm[NOSE];
+    if (!w || vis(nose) < MIN_VIS) return null;
+    const shoulderY = (lm[11]!.y + lm[12]!.y) / 2;
+    if (nose!.y >= shoulderY) return false; // deitado ou de cabeça para baixo
+    const high = IDX.wrist.map((i) => vis(lm[i]) >= MIN_VIS && lm[i]!.y < nose!.y - (0.35 * w * this.aspect));
+    return high[0] !== high[1];
+  }
 }
 
 /** Trackers que contam repetições (os de isometria contam segundos). */

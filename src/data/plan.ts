@@ -336,7 +336,7 @@ export interface Unlock {
 /**
  * Aplica a sobrecarga progressiva depois de um treino:
  * todas as séries cumpridas → +1 rep (ou +5 s), +2 se foi fácil, igual se quase falhou; acima do intervalo → exercício
- * seguinte da escada; muito abaixo do alvo → alvo desce um pouco. O teste do mês sobe o alvo para 65% do máximo.
+ * seguinte da escada; num dia leve só sobe se chegou ao alvo normal; muito abaixo do alvo → alvo desce um pouco. O teste do mês sobe o alvo para 65% do máximo.
  */
 export function progress(slots: Record<string, SlotState>, items: PlannedItem[], logs: SetLog[]): Unlock[] {
   const unlocks: Unlock[] = [];
@@ -350,6 +350,8 @@ export function progress(slots: Record<string, SlotState>, items: PlannedItem[],
     const felt = sets.filter((l) => l.e !== undefined).map((l) => l.e!);
     const effort = felt.length ? felt.reduce<number>((a, b) => a + b, 0) / felt.length : 1;
     if (sets.every((l) => l.done >= l.target)) {
+      // Dia leve (pouco sono, descarga, regresso): cumprir um alvo reduzido não é sinal de estar mais forte.
+      if (it.target < st.target && !sets.every((l) => l.done >= st.target)) continue;
       const easy = effort < 0.5;
       st.target += (it.hold ? 5 : 1) * (easy ? 2 : effort > 1.5 ? 0 : 1);
       const max = sets.find((l) => l.t && !l.manual)?.done ?? 0;

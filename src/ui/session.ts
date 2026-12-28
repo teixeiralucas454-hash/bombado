@@ -7,13 +7,14 @@ import { comboMult, holdXpPerSec, repXp } from '../game/rewards';
 import { clearDraft, resumeStep, saveDraft, type Draft } from '../game/draft';
 import { halfRest, sequence, swaps } from '../game/sequence';
 import { bankCap, bankRoom, GOOD_FORM, sessionMinutes } from '../game/extras';
-import { countsReps, GapCounter, HoldTimer, RepCounter, type Grade, type Landmark, type Tracker } from '../pose/engine';
+import { countsReps, GapCounter, HandRaise, HoldTimer, RepCounter, type Grade, type Landmark, type Tracker } from '../pose/engine';
 import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
 import { save, state } from '../store';
 import type { SetLog, WorkoutKind } from '../types';
 import { $, app, bind, fmtTime, goHome, modal, repsText, report, toast } from './dom';
 import { frameGuide } from './guide';
 import { exFigure } from './figure';
+import { keepAwake } from '../native/awake';
 import { isNative } from '../native/blocker';
 import { musicActions, musicBar, musicEnded, startMusic } from '../native/music';
 
@@ -22,6 +23,8 @@ type Phase = 'loading' | 'intro' | 'countdown' | 'active' | 'rest' | 'done';
 const PR_XP = 25;
 const fmtBank = (m: number) => `${m / 60} h`;
 const AUTO_END_MS = 4000; // fim automático depois de atingir o alvo e parar
+const IDLE_WARN_MS = 12_000, IDLE_END_MS = 17_000; // parou antes do alvo: avisa, e fecha a série sozinha
+const HAND = '<p class="hand">Ou levanta uma mão durante um segundo</p>';
 const GRADE_TEXT: Record<Grade, string> = { A: 'A · Perfeita', B: 'B · Boa', C: 'C · No limite' };
 const GRADE_MULT: Record<Grade, number> = { A: 1.25, B: 1, C: 0.75 };
 let gradeT = 0;
@@ -41,10 +44,12 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   let tracker: Tracker | null = null;
   let xp = resume?.xp ?? 0, combo = 0, bestCombo = resume?.bestCombo ?? 0;
   let setQ = 0, setA = 0, setGood = 0, prShown = false;
+  let lastMoveAt = 0, wasDown = false, idleSaid = 0; // última rep, tentativa ou descida
+  const hand = new HandRaise();
   let lastRepAt = 0, targetHitAt = 0, holdXpSecs = 0, invalidSince = 0;
   let flash = 0;
   let timer: ReturnType<typeof setInterval> | undefined;
-  let wake: WakeLockSentinel | null = null;
+  let release = () => {};
 
   app.innerHTML = `
   <main class="session">
@@ -130,7 +135,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     clearInterval(timer);
     clearInterval(manualTick);
     document.removeEventListener('visibilitychange', onVis);
-    for (const step of [() => cam?.close(), () => void wake?.release().catch(() => {}), () => window.speechSynthesis?.cancel()])
+    for (const step of [() => cam?.close(), () => release(), () => window.speechSynthesis?.cancel()])
       try {
         step();
       } catch (e) {
@@ -139,12 +144,9 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   }
   const onVis = async () => {
     if (document.visibilityState !== 'visible' || phase === 'done') return;
-    keepAwake();
     // O Android desliga a câmara quando a app vai para trás: volta a ligá-la.
     if (cam?.dead) await cam.open(cam.facing).catch((e) => report('câmara', e));
   };
-
-  const keepAwake = () => void navigator.wakeLock?.request('screen').then((w) => (phase === 'done' ? void w.release() : (wake = w))).catch(() => {});
 
   startMusic();
   // ---------- arranque: modelo + câmara ----------
@@ -182,7 +184,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     root.classList.add('manual');
   }
   if (cam) stage.classList.toggle('mirror', cam.facing === 'user');
-  keepAwake();
+  release = keepAwake();
   document.addEventListener('visibilitychange', onVis);
   // Outro ecrã à frente (bloqueio, alarme): pára tudo. O rascunho guarda o que foi feito.
   window.addEventListener('hashchange', () => { phase = 'done'; cleanup(); }, { once: true });
@@ -210,10 +212,12 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       <p class="target">${it.sets} série${it.sets > 1 ? 's' : ''} × ${it.hold ? fmtTime(it.target) : repsText(it.target)}</p>
       <ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul>
       <p class="cam">${e.camera}</p>
-      <button class="btn big" data-action="ready">Começar série</button>
+      <button class="btn big" data-action="ready">Começar série</button>${cam ? HAND : ''}
       ${musicBar()}
       <button class="link" data-action="skip">Saltar exercício</button>
     </div>`);
+    // Quem já está a treinar ficou longe do telemóvel: diz em voz alta o que vem a seguir.
+    if (cam && logs.length) speak(`${e.name}, ${it.hold ? `${it.target} segundos` : repsText(it.target)}. Levanta uma mão quando estiveres pronto.`);
   }
 
   function prepareHud(it: PlannedItem, set: number) {
@@ -230,6 +234,8 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     guide.innerHTML = guideKey = '';
     el.endSet.classList.remove('glow');
     tracker = e.detect.kind === 'hold' ? new HoldTimer(e.detect) : e.detect.kind === 'gap' ? new GapCounter(e.detect) : new RepCounter(e.detect);
+    lastMoveAt = idleSaid = 0;
+    wasDown = false;
     lastRepAt = targetHitAt = holdXpSecs = invalidSince = 0;
     setQ = setA = setGood = 0;
     prShown = false;
@@ -302,7 +308,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       setText(el.count, String(n));
       fx.weak();
       speak(String(n));
-      lastRepAt = t;
+      lastRepAt = lastMoveAt = t;
       hitTarget(n, t);
       progressSaved();
       return;
@@ -323,7 +329,8 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     showHint('Alvo! Mais uma para bónus?', 1500);
   }
 
-  function endSet() {
+  /** idle: segundos já parado quando a série se fechou sozinha, que contam como descanso. */
+  function endSet(idle = 0) {
     if (phase !== 'active' || !tracker) return;
     const { it } = cur();
     clearInterval(manualTick);
@@ -336,7 +343,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     speak(log.done >= it.target ? 'Série concluída!' : 'Série terminada');
     stepIdx++;
     if (stepIdx >= steps.length) return lastEffort();
-    rest(log.done >= it.target);
+    rest(log.done >= it.target, idle);
   }
 
   const FELT = ['Fácil', 'Bom', 'Quase falhei'];
@@ -381,7 +388,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     }, 8000);
   }
 
-  function rest(hit: boolean) {
+  function rest(hit: boolean, idle: number) {
     phase = 'rest';
     const next = cur();
     const ne = EX[next.it.ex]!;
@@ -392,7 +399,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const prev = logs[logs.length - 1];
     const short = prev && prev.target > 0 && prev.done < prev.target * 0.7;
     const full = next.it.hold || EX[before.it.ex]!.detect.kind === 'hold' ? Math.min(60, state.settings.restSec) : state.settings.restSec + (short ? 30 : 0);
-    let left = swap ? halfRest(full) : full;
+    let left = idle ? Math.max(20, (swap ? halfRest(full) : full) - idle) : swap ? halfRest(full) : full;
     const render = () =>
       showPanel(`<div class="rest">
         <small class="tag">${hit ? 'Alvo cumprido' : 'Série registada'}</small>
@@ -400,7 +407,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         <div class="rest-time">${fmtTime(left)}</div>
         ${fixBar()}${effortBar()}
         <div class="row"><button class="btn secondary" data-action="less" aria-label="Tirar 15 segundos">−15 s</button><button class="btn secondary" data-action="more" aria-label="Juntar 15 segundos">+15 s</button></div>
-        <button class="btn big" data-action="skipRest">Começar já</button>
+        <button class="btn big" data-action="skipRest">Começar já</button>${cam ? HAND : ''}
         <div class="next">${exFigure(ne, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : repsText(next.it.target)}</small></div></div>
         ${move && known ? `<p class="small muted">${ne.camera}</p>` : ''}
         ${musicBar()}
@@ -511,6 +518,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const color = t < flash ? BAD : lm ? GOOD : IDLE;
     drawSkeleton(canvas, lm, color);
     stage.classList.toggle('seen', !!lm);
+    if ((phase === 'intro' || phase === 'rest') && !paused && stepIdx < steps.length) return onHand(lm, t);
     if (phase !== 'active' || paused || !tracker) return;
     const { it } = cur();
     if (video.videoWidth) tracker.aspect = video.videoWidth / video.videoHeight;
@@ -525,7 +533,19 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       else if (f.event?.type === 'reject') onReject(f.event.msg, t);
       else if ('calib' in f && typeof f.calib === 'number') showHint(`${f.hint ?? ''} ${Math.round(f.calib * 100)}%`, 400, 'soft');
       else if (f.hint) showHint(f.hint, 400, 'soft');
-      if (targetHitAt && t - lastRepAt > AUTO_END_MS) endSet();
+      const down = f.depth > 0.5;
+      if (f.event || (down && !wasDown)) lastMoveAt = t;
+      wasDown = down;
+      if (targetHitAt && t - lastRepAt > AUTO_END_MS) return endSet();
+      // Falhou antes do alvo: não tem de se levantar para tocar em "Terminar série".
+      const idle = lastRepAt ? t - Math.max(lastRepAt, lastMoveAt) : 0;
+      if (idle > IDLE_END_MS) return endSet(Math.round(idle / 1000));
+      if (idle > IDLE_WARN_MS) {
+        if (!idleSaid) speak('Paraste? Fecho a série em cinco segundos.');
+        const n = Math.ceil((IDLE_END_MS - idle) / 1000);
+        if (n !== idleSaid) showHint(`Série fecha em ${n}. Faz uma rep para continuar`, 1100, 'gold');
+        idleSaid = n;
+      } else idleSaid = 0;
     } else {
       const f = tracker.update(lm, t);
       setText(el.count, fmtTime(f.seconds));
@@ -551,6 +571,17 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       invalidSince = f.valid ? 0 : invalidSince || t;
       if (targetHitAt && invalidSince && t - invalidSince > 1200) endSet();
     }
+  }
+
+  /** Mão no ar: o botão enche e, ao fim de um segundo, começa a série ou salta o resto do descanso. */
+  function onHand(lm: Landmark[] | null, t: number) {
+    if (video.videoWidth) hand.aspect = video.videoWidth / video.videoHeight;
+    const p = hand.update(lm, t);
+    el.panel.querySelector<HTMLElement>('[data-action=ready], [data-action=skipRest]')?.style.setProperty('--hand', String(p));
+    if (p < 1) return;
+    fx.go();
+    if (phase === 'intro') countdown();
+    else restCtl.skip();
   }
 
   function onRep(it: PlannedItem, count: number, grade: Grade, quality: number, t: number) {
@@ -616,7 +647,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   bind(root, {
     ready: countdown,
     skip: skipExercise,
-    endSet,
+    endSet: () => endSet(),
     tap: tapRep,
     inPos: () => {
       if (!(tracker instanceof HoldTimer) || phase !== 'active') return;
@@ -673,6 +704,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         const gap = performance.now() - pausedAt;
         manualT0 += gap;
         if (lastRepAt) lastRepAt += gap;
+        if (lastMoveAt) lastMoveAt += gap;
         invalidSince = 0;
         paused = false;
       });
