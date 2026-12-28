@@ -366,6 +366,21 @@ export function autoTarget(s: State, ex: string): number {
   return clamp(isHold(ex) ? Math.round((best * 0.7) / 5) * 5 : Math.round(best * 0.7), lo, hi);
 }
 
+/** Por que exercícios se pode trocar este, a meio do treino: o mesmo músculo principal, sem repetir nem puxar pelo que dói. */
+export function alternatives(s: State, it: PlannedItem, items: PlannedItem[], now = new Date()): string[] {
+  const main = (ex: string) => EX[ex]!.muscles.split(/[ ,]/)[0], skip = coach(s, now).skip;
+  const defs = Object.values(SLOT_DEFS).filter((d) => !d.id.startsWith('mob-'));
+  return Object.keys(EX).filter((ex) => {
+    if (main(ex) !== main(it.ex) || items.some((x) => x.ex === ex)) return false;
+    if (EX[ex]!.equipment === 'dumbbells' && !s.profile?.dumbbells) return false;
+    const own = defs.filter((d) => d.chain.includes(ex));
+    // Variantes muito acima do nível dele ficam de fora.
+    return own.length > 0 && !own.every((d) => skip.has(d.id)) && own.some((d) => d.chain.indexOf(ex) <= (s.slots[d.id]?.idx ?? 0) + 1);
+  });
+}
+/** Troca só neste treino: não mexe nos níveis do plano. */
+export const swapped = (s: State, it: PlannedItem, ex: string): PlannedItem => ({ slot: it.slot, ex, sets: it.sets, target: autoTarget(s, ex), hold: isHold(ex), noProgress: true });
+
 /** Os exercícios de um treino montado por ele. Não mexe nos níveis do plano. */
 export const routineItems = (s: State, r: Routine): PlannedItem[] =>
   r.items.filter((i) => EX[i.ex]).map((i) => {

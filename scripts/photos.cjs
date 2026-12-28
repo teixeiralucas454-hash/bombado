@@ -4,8 +4,8 @@ const url = process.argv[2] || 'https://localhost:4173/';
 const out = process.argv[3] || 'screens';
 const day = new Date().toISOString();
 (async () => {
-  const b = await chromium.launch();
-  const ctx = await b.newContext({ ...devices['Pixel 7'], ignoreHTTPSErrors: true, serviceWorkers: 'block' });
+  const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const ctx = await b.newContext({ ...devices['Pixel 7'], ignoreHTTPSErrors: true, permissions: ['camera'], serviceWorkers: 'block' });
   const page = await ctx.newPage();
   const fails = [];
   const ok = (c, m) => { console.log(c ? 'ok   ' : 'FALHA', m); if (!c) fails.push(m); };
@@ -67,6 +67,19 @@ const day = new Date().toISOString();
   const left = await page.evaluate(() => new Promise((r) => { const q = indexedDB.open('bombado-photos', 1); q.onsuccess = () => { const g = q.result.transaction('photos').objectStore('photos').getAllKeys(); g.onsuccess = () => r(g.result); }; }));
   ok(left.length === 1 && !left.includes('pB') && !left.includes('pA'), 'as antigas saíram do telemóvel: ' + left);
   await page.screenshot({ path: `${out}/fotos-substituida.png`, fullPage: true });
+  // Tirar com temporizador, com a anterior por cima, e repetir
+  await page.click('details.help summary'); await page.click('[data-action=shoot][data-part=lower]');
+  await page.waitForSelector('[data-s=go]'); ok(!(await page.$('.shoot .ghost')), 'temporizador: a foto anterior só aparece se ele pedir');
+  await page.click('[data-s=ghost]'); await page.waitForSelector('.shoot .ghost'); await page.click('[data-s=wait][data-n="5"]');
+  await page.screenshot({ path: `${out}/fotos-camara.png` });
+  await page.click('[data-s=go]'); await page.waitForTimeout(1200); await page.click('[data-s=stop]'); await page.click('[data-s=go]');
+  await page.waitForSelector('[data-s=use]', { timeout: 9000 }); await page.screenshot({ path: `${out}/fotos-tirada.png` });
+  await page.click('[data-s=again]'); ok(!(await page.$('.taken')), 'temporizador: tirar outra'); await page.click('[data-s=go]');
+  await page.click('[data-s=use]', { timeout: 9000 }); ok(!(await page.$('.shoot')), 'temporizador: usar fecha a câmara');
+  await page.waitForSelector('.marker circle', { timeout: 60000 }).then(() => page.click('[data-mk=ok]')).catch(() => fails.push('temporizador: marcação não abriu'));
+  await page.waitForFunction((old) => JSON.parse(localStorage.getItem('bombado.v1')).physique.some((l) => l.photoIdLower && l.photoIdLower !== old), v2.physique[0].photoIdLower, { timeout: 40000 }).catch(() => fails.push('temporizador: não guardou'));
+  await page.waitForTimeout(500); await page.click('details.help summary'); await page.click('[data-action=shoot][data-part=upper]'); await page.waitForSelector('[data-s=go]');
+  ok(!(await page.$('[data-s=ghost]')), 'temporizador: sem foto anterior não a oferece'); await page.click('[data-s=close]'); ok(!(await page.$('.shoot')), 'temporizador: fechar');
   // Vídeo: duas fotos de meses diferentes
   await page.evaluate(async () => {
     const v = JSON.parse(localStorage.getItem('bombado.v1')), one = (date, photoId) => ({ date, vtaper: null, arm: null, thigh: null, shoulderTilt: 0, hipTilt: 0, focus: [], photoId });

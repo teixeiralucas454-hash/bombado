@@ -1023,3 +1023,13 @@ article.ex .target { margin: 2px 0 0; }
 .month-pick h3 { margin: 16px 0 8px; }
 .month-pick .seg button { display: grid; gap: 2px; padding: 10px 4px; }
 .month-pick .seg small { font-size: 12px; font-weight: 400; }
+/* Foto do corpo com temporizador */
+.shoot { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; gap: 12px; padding: calc(12px + var(--safe-t, 0px)) 16px calc(16px + var(--safe-b)); background: #0b0d10; overflow-y: auto; }
+.shoot header { display: flex; align-items: center; gap: 12px; }
+.shoot-frame { position: relative; flex: none; width: min(100%, max(200px, (100dvh - 340px) * 0.75)); aspect-ratio: 3 / 4; margin: 0 auto; border-radius: 14px; overflow: hidden; background: #000; }
+.shoot-frame video, .shoot-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.shoot-frame .ghost { opacity: 0.4; }
+.shoot-n { position: absolute; inset: 0; display: grid; place-items: center; font: 800 140px/1 var(--disp); color: #fff; text-shadow: 0 4px 30px #000; pointer-events: none; }
+.shoot footer { flex: none; }
+.shoot footer p { margin: 0 0 10px; text-align: center; color: var(--muted); }
+.shoot .seg { margin-bottom: 10px; }

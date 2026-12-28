@@ -12,6 +12,7 @@ import { $, app, bind, esc, report, toast } from './dom';
 import { icon } from './icons';
 import { canFilm, videoSheet } from './bodyvideo';
 import { markPhoto } from './marker';
+import { shoot } from './shoot';
 import { choose, dayText, dec, editSheet, empty, head, help, nav, shift, sure, today, undoable } from './shell';
 import { dayKey } from '../data/plan';
 
@@ -140,7 +141,7 @@ function beforeAfter(shots: PhysiqueLog[]) {
   return `<h3>Antes e depois</h3><section class="card"><div class="compare"><figure>${veiled(a.photoId)}${sel(0, a)}</figure><figure>${veiled(b.photoId)}${sel(1, b)}</figure></div><button class="btn secondary" data-action="eyeBoth">${icon('eye', 18)} Mostrar as duas</button>${canFilm() ? `<button class="btn secondary" data-action="video">${icon('play', 18)} Vídeo da evolução</button>` : ''}</section>`;
 }
 
-const pickers = (part: PhotoPart, attr = '') => `<label class="btn ${part === 'upper' && !attr ? 'primary' : 'secondary'} file">${icon('camera', 18)} Tirar foto<input data-part="${part}" ${attr} type="file" accept="image/*" capture="user" hidden></label><label class="btn secondary file">Da galeria<input data-part="${part}" ${attr} type="file" accept="image/*" hidden></label>`;
+const pickers = (part: PhotoPart) => `<button class="btn ${part === 'upper' ? 'primary' : 'secondary'}" data-action="shoot" data-part="${part}">${icon('camera', 18)} Tirar foto</button><label class="btn secondary file">Da galeria<input data-part="${part}" type="file" accept="image/*" hidden></label><input data-part="${part}" data-cam type="file" accept="image/*" capture="user" hidden>`;
 function photos() {
   const shots = state.physique.filter((l) => l.photoId), rated = state.physique.filter((l) => l.ai);
   const last = rated[rated.length - 1], prev = rated[rated.length - 2]?.ai;
@@ -183,7 +184,7 @@ async function storePhoto(part: PhotoPart, dataUrl: string, replace?: string) {
   return log;
 }
 
-async function newPhoto(file: File, part: PhotoPart, replace?: string) {
+async function newPhoto(file: Blob, part: PhotoPart, replace?: string) {
   const out = $('#result'), busy = (t: string) => (out.innerHTML = `<div class="loading inline"><div class="spinner"></div><p>${t}</p></div>`);
   busy('A abrir a foto…');
   const img = await loadImage(file);
@@ -277,6 +278,13 @@ export function bodyScreen(tab = '') {
     tape: (b) => {
       shown = b.dataset.k as Tape;
       redraw();
+    },
+    shoot: async (b) => {
+      const part = b.dataset.part as PhotoPart, key = part === 'upper' ? 'photoId' : 'photoIdLower';
+      const shot = await shoot(part === 'lower', state.physique.findLast((l) => l[key])?.[key], () => app.querySelector<HTMLInputElement>(`[data-cam][data-part=${part}]`)?.click());
+      if (!shot || !document.getElementById('result')) return;
+      $('#result').scrollIntoView({ block: 'center' });
+      await newPhoto(shot, part).catch(failed);
     },
     swapPhoto: (b) => {
       swap = { id: b.dataset.id!, part: b.dataset.part as PhotoPart };

@@ -1,6 +1,6 @@
 // Ecrã de treino com câmara: cada série só avança com repetições verificadas pela pose.
 import { EX } from '../data/exercises';
-import { buildWorkout, kgText, routineItems, type PlannedItem } from '../data/plan';
+import { alternatives, buildWorkout, kgText, routineItems, swapped, type PlannedItem } from '../data/plan';
 import { finishSession, type Summary } from '../game/finish';
 import { confetti, fx, speak } from '../game/fx';
 import { challengeBest } from '../game/stats';
@@ -241,6 +241,36 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   }
   intro();
 
+  // ---------- trocar de exercício ----------
+  function order(list: PlannedItem[]) {
+    return sequence(list, alternate).map((s) => `${s.it.slot}${s.set}`).join();
+  }
+  /** Só antes da 1.ª série, e só trocas que não baralhem a ordem de quem alterna. */
+  function options() {
+    const { it, set } = cur();
+    if (freeEx || set > 1 || kind === 'mobility' || it.slot.startsWith('mob-')) return [];
+    return alternatives(state, it, items).filter((ex) => !alternate || order(items.map((x) => (x === it ? swapped(state, it, ex) : x))) === order(items));
+  }
+  function change() {
+    if (phase !== 'intro' || paused) return;
+    const { it } = cur(), list = options();
+    paused = true;
+    pausedAt = performance.now();
+    const m = modal(`<h2>Trocar ${EX[it.ex]!.name.toLowerCase()}</h2><p class="muted">Só neste treino. O teu nível fica como está.</p>
+      <div class="list-card">${list.map((ex) => {
+        const n = swapped(state, it, ex);
+        return `<button class="li" data-ex="${ex}"><span>${EX[ex]!.name}</span><small>${it.sets} × ${n.hold ? fmtTime(n.target) : repsText(n.target)}${EX[ex]!.equipment === 'chair' ? ', com cadeira' : EX[ex]!.equipment === 'bar' ? ', na barra' : ''}</small></button>`;
+      }).join('')}</div><button class="btn text" data-close>Cancelar</button>`, () => (paused = false));
+    m.el.addEventListener('click', (e) => {
+      const ex = (e.target as HTMLElement).closest<HTMLElement>('[data-ex]')?.dataset.ex;
+      if (!ex) return;
+      m.close();
+      // O mesmo objeto, porque a ordem das séries aponta para ele.
+      Object.assign(it, { kg: undefined, test: undefined, drop: undefined }, swapped(state, it, ex));
+      intro();
+    });
+  }
+
   // ---------- fases ----------
   function intro() {
     phase = 'intro';
@@ -258,7 +288,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       ${timed ? '<p class="small muted">O relógio só arranca quando a câmara te vir em posição. Podes parar e voltar.</p>' : ''}
       <button class="btn big" data-action="ready">${timed ? 'Começar' : 'Começar série'}</button>${cam ? HAND : ''}
       ${musicBar()}
-      ${timed ? '' : '<button class="link" data-action="skip">Saltar exercício</button>'}
+      ${timed ? '' : `<div class="row">${options().length ? '<button class="link" data-action="change">Trocar exercício</button>' : ''}<button class="link" data-action="skip">Saltar exercício</button></div>`}
     </div>`);
     // Quem já está a treinar ficou longe do telemóvel: diz em voz alta o que vem a seguir.
     if (cam && logs.length) speak(`${e.name}, ${it.hold ? `${it.target} segundos` : repsText(it.target)}${it.kg ? `, com ${kgText(it.kg).replace('kg', 'quilos')} na mochila` : ''}. Levanta uma mão quando estiveres pronto.`);
@@ -709,6 +739,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   bind(root, {
     ready: countdown,
     skip: skipExercise,
+    change,
     endSet: () => endSet(),
     tap: tapRep,
     inPos: () => {

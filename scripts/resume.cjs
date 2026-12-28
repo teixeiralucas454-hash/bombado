@@ -117,6 +117,16 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
       await p.context().close();
     })(),
     (async () => {
+      const p = await open('#/session/push');
+      await p.waitForSelector('[data-action=change]', { timeout: 60000 }); const was = await p.textContent('#exName'), slots = JSON.stringify((await st(p)).slots);
+      await p.screenshot({ path: `${out}/r8-antes.png` }); await p.click('[data-action=change]'); await p.screenshot({ path: `${out}/r9-trocar.png` });
+      const to = await p.textContent('.modal [data-ex] span'); await p.click('.modal [data-ex]');
+      ok(to !== was && (await p.textContent('#exName')) === to && !(await p.$('.modal')), `trocar: ${was} por ${to}`);
+      await serie(p, 3); const d = await draft(p); ok(d.items[0].noProgress === true && d.logs[0].ex === d.items[0].ex, 'trocar: o rascunho lembra-se');
+      ok(JSON.stringify((await st(p)).slots) === slots, 'trocar: o nível não muda');
+      await p.context().close();
+    })(),
+    (async () => {
       const p = await open('#/reels/block');
       await p.waitForSelector('.fold'); await p.click('[data-f=pause] summary'); ok(!(await p.isChecked('[data-c=pause]')), 'pausa antes dos reels: desligada por defeito');
       await p.click('label:has([data-c=pause])'); await p.waitForTimeout(400);
