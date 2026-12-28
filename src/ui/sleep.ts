@@ -9,6 +9,7 @@ import { $, app, bind, modal, report, toast } from './dom';
 import { icon } from './icons';
 import { dateOf, dayText, editSheet, empty, head, help, nav, shift, today, undoable } from './shell';
 
+let more = false; // lista de noites completa
 const FEEL = ['Cansado', 'Normal', 'Com energia'] as const;
 
 /** 0 a 100: sono (50), sensação (20), músculos recuperados (30, menos se treinou ontem). */
@@ -117,16 +118,15 @@ function nights() {
   return `${sl
     ? `<section class="card big-row"><div><b class="score ${r! >= 75 ? 'ok' : r! >= 50 ? '' : 'low'}">${r}</b><small>Recuperação</small></div><div class="grow"><b>${r! >= 75 ? 'Dia para puxar' : r! >= 50 ? 'Dia normal' : 'Dia leve'}</b><small class="muted">${fmtHours(sleepHours(state, k) ?? sl.h)} de sono · ${FEEL[sl.feel]}</small></div><button class="btn text" data-action="night">Corrigir</button></section>`
     : morningCard()}
-    <h3>Sonecas de hoje</h3>
+    <h3>Soneca</h3>${isAndroidApp() ? '<div id="napCard"></div>' : ''}
     <div class="naps">${naps.map((m, i) => `<button class="chip-btn on" data-action="napDel" data-k="${k}" data-i="${i}" aria-label="Apagar soneca de ${m} min">${m} min ✕</button>`).join('')}
-      <button class="chip-btn" data-action="nap">${icon('plus', 16)} Soneca</button></div>
-    ${isAndroidApp() ? '<div id="napCard"></div>' : ''}
+      <button class="chip-btn" data-action="nap">${icon('plus', 16)} Já dormi uma</button></div>
     ${chart()}
     <div class="h-row"><h3>Registos</h3><button class="btn text" data-action="night" data-k="${shift(k, -1)}">${icon('plus', 16)} Outra noite</button></div>
-    ${days.length ? `<div class="list-card">${days.map((d) => {
+    ${days.length ? `<div class="list-card">${days.slice(0, more ? 30 : 7).map((d) => {
       const n = state.sleep.find((x) => x.date === d), nap = napMin(state, d);
       return `<button class="li" data-action="night" data-k="${d}"><span>${dayText(d)}</span><small>${n ? FEEL[n.feel] : 'Só soneca'}${nap ? ` · soneca ${nap} min` : ''}</small><b>${n ? fmtHours(n.h) : '–'}</b></button>`;
-    }).join('')}</div>` : empty('moon', 'Ainda sem noites', 'Regista a primeira em cima. Com uma semana já vês a tua média.')}
+    }).join('')}</div>${days.length > 7 && !more ? '<button class="btn text" data-action="more">Ver mais noites</button>' : ''}` : empty('moon', 'Ainda sem noites', 'Regista a primeira em cima. Com uma semana já vês a tua média.')}
     ${help('Para que serve', ['Com menos de 6 h ao todo, o treino desse dia fica mais leve.', 'As sonecas somam ao sono do dia.', 'A recuperação junta as horas, como te sentes e se treinaste ontem.'])}`;
 }
 
@@ -136,9 +136,9 @@ async function napCard(el: HTMLElement, redraw: () => void) {
   if (await settleNap()) return redraw();
   const a = await alarm(), s = await a.status(), on = (s.napAt ?? 0) > Date.now();
   if (!el.isConnected) return;
-  el.innerHTML = `<h3>Dormir agora</h3><section class="card focus">${on
+  el.innerHTML = `<section class="card focus">${on
     ? `<b class="big">Acordas às ${new Date(s.napAt!).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</b><p class="muted small">Pousa o telemóvel. Ao acordares, a soneca fica registada.</p><div class="row"><button class="btn secondary" data-nap-end>Já acordei</button></div>`
-    : `<p class="muted small">O telemóvel acorda-te e regista a soneca. 20 min dão energia sem te deixar pesado; 90 min dão um ciclo inteiro.</p><div class="row">${[15, 20, 30, 90].map((m) => `<button class="btn secondary" data-nap-go="${m}">${m} min</button>`).join('')}</div>`}</section>`;
+    : `<p class="muted small">Escolhe e dorme: o telemóvel acorda-te e regista-a. Com 20 min acordas leve; 90 min são um ciclo inteiro.</p><div class="row">${[15, 20, 30, 90].map((m) => `<button class="btn secondary" data-nap-go="${m}">${m} min</button>`).join('')}</div>`}</section>`;
   el.onclick = async (e) => {
     const t = e.target as HTMLElement, go = t.closest<HTMLElement>('[data-nap-go]')?.dataset.napGo;
     try {
@@ -177,6 +177,12 @@ export function sleepScreen(tab = '') {
   if (sn) void import('./blocker').then((m) => m.blockerCard(sn, 'sleep')).catch(() => (sn.innerHTML = '<p class="bad small">O Android não respondeu. Fecha a app e volta a abrir.</p>'));
   bind(app, {
     ...sleepActions(redraw),
+    more: () => {
+      const y = window.scrollY;
+      more = true;
+      redraw();
+      window.scrollTo(0, y);
+    },
     nap: () => askNap(today(), redraw),
     napDel: (el) => undoable('Soneca apagada', ['naps'], () => removeNap(state, Number(el.dataset.i), el.dataset.k), redraw),
   });

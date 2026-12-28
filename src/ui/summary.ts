@@ -64,8 +64,8 @@ export function summaryScreen(s: Summary) {
       const lv = levelInfo(s.xpAfter);
       void import('./share').then(({ shareCard }) =>
         shareCard({
-          title: s.perfect ? 'Treino perfeito' : s.complete ? 'Treino completo' : 'Treino feito',
-          sub: `${s.name ?? (s.challenge ? `${EX[s.challenge.ex]!.name} em 1 minuto` : WORKOUTS[s.kind].short)} · ${new Date().toLocaleDateString('pt-PT')}`,
+          title: s.challenge ? `${s.challenge.done} em 1 minuto` : s.perfect ? 'Treino perfeito' : s.complete ? 'Treino completo' : 'Treino feito',
+          sub: `${s.name ?? (s.challenge ? `${EX[s.challenge.ex]!.name}${!s.challenge.manual && s.challenge.done > s.challenge.before ? ', recorde' : ''}` : WORKOUTS[s.kind].short)} · ${new Date().toLocaleDateString('pt-PT')}`,
           xp: s.xpAfter - s.xpBefore,
           reps: s.reps,
           color: getComputedStyle($('.summary')).getPropertyValue('--k').trim(),

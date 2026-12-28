@@ -16,6 +16,8 @@ import { app, bind, esc, toast } from './dom';
 import { askGymParts, checkGym, daySheet, discOf } from './day';
 import { eaten } from './food';
 import { icon } from './icons';
+import { newsRow, newsSeen } from './news';
+import { offered, periodName } from '../game/recap';
 import { menu, nav, row, shortDay } from './shell';
 import { morningCard, recoveryScore, sleepActions } from './sleep';
 
@@ -103,28 +105,37 @@ export function home() {
   const st = streak(state), bal = screenBalance(state), cap = bankCap(state);
   const sl = state.sleep.find((x) => x.date === key), rec = recoveryScore();
   const f = eaten(key), goal = targets(state).protein;
+  const asks = !sl && now.getHours() < 15; // a pergunta da noite já está em cima
+  const past = offered(state, now);
   const bar = (pct: number) => `<i class="ri-bar"><i style="width:${Math.min(100, Math.max(0, pct))}%"></i></i>`;
   app.innerHTML = `
   <main class="screen home">
     <header class="hello">
       <div><p class="eyebrow">${now.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>Olá, ${esc(p.name)}</h1></div>
       <a class="streak-pill ${st ? 'lit' : ''}" href="#/progress" aria-label="${st} dia${st === 1 ? '' : 's'} seguido${st === 1 ? '' : 's'}">${icon('flame', 18)}<b>${st}</b></a>
+      <a class="gear" href="#/search" aria-label="Procurar">${icon('search', 22)}</a>
       <a class="gear" href="#/settings" aria-label="Definições">${icon('gear', 22)}</a>
     </header>
     <div id="health"></div>
     <nav class="week" aria-label="Esta semana">${week}</nav>
     ${hero}
-    ${!sl && now.getHours() < 15 ? morningCard() : ''}
+    ${asks ? morningCard() : ''}
     ${menu([
+      past && localStorage.getItem('bombado.recap') !== past ? row({ ic: 'calendar', href: `#/progress/recap/${past}`, title: past.length === 4 ? `O teu ano de ${past}` : `O teu mês de ${periodName(past)}`, sub: 'A retrospetiva está pronta' }) : '',
       row({ ic: 'phone', href: '#/reels', title: `${bal} min de reels${bal >= cap ? ', cheio' : ''}`, sub: isAndroidApp() ? 'A verificar o bloqueio…' : `Cada rep bem feita vale ${String(state.settings.minPerRep || 1).replace('.', ',')} min`, subId: 'blkState' }),
       row({ ic: 'food', href: '#/food', title: `${f.g} g de proteína`, sub: `${f.g >= goal ? 'Meta cumprida' : `Faltam ${goal - f.g} g`}${bar((f.g / goal) * 100)}` }),
-      row({ ic: 'moon', href: '#/sleep', title: sl ? `${fmtHours(sleepHours(state, key) ?? sl.h)} de sono` : 'Sono', sub: rec !== null ? `Recuperação ${rec} de 100` : now.getHours() < 15 ? 'Por registar' : 'Noite sem registo' }),
+      row({ ic: 'moon', href: '#/sleep', title: sl ? `${fmtHours(sleepHours(state, key) ?? sl.h)} de sono` : 'Sono', sub: rec !== null ? `Recuperação ${rec} de 100` : asks ? 'Sonecas e despertador' : 'Noite sem registo' }),
     ])}
     ${now.getHours() >= 21 ? `<button class="btn text" data-action="go" data-kind="mobility">${icon('stretch', 18)} Rotina antes de dormir, 3 min</button>` : ''}
+    ${newsRow()}
   </main>${nav('#/')}`;
 
   bind(app, {
     go: (el) => startWorkout(el.dataset.kind as WorkoutKind),
+    newsOff: () => {
+      newsSeen();
+      home();
+    },
     gym: () => checkGym(home),
     gymParts: () => askGymParts(key, home),
     swap: () => {

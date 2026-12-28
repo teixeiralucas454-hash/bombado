@@ -1,4 +1,4 @@
-// Progresso: resumo, histórico com calendário e conquistas.
+// Progresso: resumo, desafios com conquistas e recordes, e histórico com calendário.
 import { EX, EXERCISES } from '../data/exercises';
 import { dayOf } from '../data/plan';
 import { strengthTests } from '../game/body';
@@ -11,8 +11,9 @@ import { bossCard, monthActions, monthCard } from './cards';
 import { barChart } from './charts';
 import { app, bind, esc, fmtTime, repsText, toast } from './dom';
 import { daySheet, discOf, sessionLine, sessionName, sessionSheet } from './day';
+import { before, periodName, recap, worth } from '../game/recap';
 import { icon } from './icons';
-import { dayText, dec, empty, head, help, monthGrid, nav, shift, today } from './shell';
+import { dayText, dec, empty, head, help, menu, monthGrid, nav, row, shift, today } from './shell';
 
 function playerCard() {
   const lv = levelInfo(state.xp), st = streak(state);
@@ -73,14 +74,23 @@ function exercisesCard() {
   }).join('')}</div>`;
 }
 
+/** O mês e o ano em curso, e o mês passado. */
+function recapRows() {
+  const m = today().slice(0, 7), cap = (t: string) => t[0]!.toUpperCase() + t.slice(1);
+  const list = [m, before(m), m.slice(0, 4)].filter((p) => worth(recap(state, p)));
+  return list.length ? `<h3>Retrospetiva</h3>${menu(list.map((p) => {
+    const r = recap(state, p);
+    return row({ ic: 'calendar', href: `#/progress/recap/${p}`, title: cap(periodName(p)), sub: `${r.days} ${r.days === 1 ? 'dia' : 'dias'} de treino, ${r.reps} reps` });
+  }))}` : '';
+}
+
 function summary() {
   const workouts = state.history.filter((h) => h.complete).length;
   const reps = Object.values(state.totals).reduce((a, b) => a + b, 0);
   const wk = weeklyReps(state.history);
   return `${playerCard()}
     <section class="stats"><div><b>${workouts}</b><small>Treinos</small></div><div><b>${reps}</b><small>Reps boas</small></div><div><b>${state.checkins.length}</b><small>Ginásio</small></div></section>
-    ${volumeCard()}${exercisesCard()}
-    <h3>Desafios</h3>${monthCard()}${bossCard()}${questsCard()}
+    ${recapRows()}${volumeCard()}${exercisesCard()}
     <h3>Reps por semana</h3><section class="card">${reps ? barChart(wk.values, wk.labels, 'repetições') : '<p class="muted small">O gráfico começa com o primeiro treino.</p>'}</section>
     ${goalLine()}${testsCard()}
     ${help('XP, streak e escudos', ['Cada rep boa dá XP, e treinos completos dão um baú.', 'A streak conta os dias em que cumpres o plano. Dias de descanso não a quebram.', `Um escudo tapa sozinho um dia falhado. Tens ${state.shields}. Ganham-se nos baús.`])}`;
@@ -119,10 +129,11 @@ function medals() {
 function awards() {
   const lv = levelInfo(state.xp), titles = [rankFor(lv.level), ...state.titles];
   const bests = EXERCISES.filter((e) => state.bests[e.id]);
-  return `<h3>Recordes</h3>${bests.length ? `<div class="list-card">${bests.map((e) => `<a class="li" href="#/train/ex/${e.id}"><span>${e.name}</span><b>${e.detect.kind === 'hold' ? fmtTime(state.bests[e.id]!) : repsText(state.bests[e.id]!)}</b></a>`).join('')}</div>` : empty('trophy', 'Ainda sem recordes', 'A melhor série de cada exercício fica aqui.')}
+  return `<h3>Desafios</h3>${questsCard()}${bossCard()}${monthCard()}
+    ${medals()}
+    <h3>Recordes</h3>${bests.length ? `<div class="list-card">${bests.map((e) => `<a class="li" href="#/train/ex/${e.id}"><span>${e.name}</span><b>${e.detect.kind === 'hold' ? fmtTime(state.bests[e.id]!) : repsText(state.bests[e.id]!)}</b></a>`).join('')}</div>` : empty('trophy', 'Ainda sem recordes', 'A melhor série de cada exercício fica aqui.')}
     <h3>Título</h3><p class="muted small">Aparece ao lado do teu nível. Os baús raros dão títulos novos.</p>
-    <div class="chips">${titles.map((t, i) => `<button class="chip-btn ${(state.title ?? titles[0]) === t ? 'on' : ''}" data-action="title" data-i="${i}">${esc(t)}</button>`).join('')}</div>
-    ${medals()}`;
+    <div class="chips">${titles.map((t, i) => `<button class="chip-btn ${(state.title ?? titles[0]) === t ? 'on' : ''}" data-action="title" data-i="${i}">${esc(t)}</button>`).join('')}</div>`;
 }
 
 export function progressScreen(tab = '') {
@@ -135,7 +146,7 @@ export function progressScreen(tab = '') {
       toast(fresh.length === 1 ? `Nova conquista: ${fresh[0]!.name}` : `${fresh.length} conquistas novas`);
     }
   }
-  app.innerHTML = `<main class="screen">${head({ title: 'Progresso', tabs: [['#/progress', 'Resumo', tab !== 'history' && tab !== 'awards'], ['#/progress/history', 'Histórico', tab === 'history'], ['#/progress/awards', 'Conquistas', tab === 'awards']] })}
+  app.innerHTML = `<main class="screen">${head({ title: 'Progresso', tabs: [['#/progress', 'Resumo', tab !== 'history' && tab !== 'awards'], ['#/progress/awards', 'Desafios', tab === 'awards'], ['#/progress/history', 'Histórico', tab === 'history']] })}
     ${tab === 'history' ? history() : tab === 'awards' ? awards() : summary()}</main>${nav('#/progress')}`;
   bind(app, {
     ...monthActions(redraw),

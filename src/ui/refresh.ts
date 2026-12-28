@@ -3,7 +3,7 @@
  * ou de um campo a ser escrito: redesenhar aí apagava o que se estava a fazer.
  */
 export function refreshScreen() {
-  if (document.querySelector('.session, .warmup, .marker, .modal, .alarm, .summary, .onboard, .unlock')) return;
+  if (document.querySelector('.session, .warmup, .marker, .modal, .alarm, .summary, .onboard, .unlock, .shoot, .recap')) return;
   if (document.activeElement instanceof HTMLInputElement) return;
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }

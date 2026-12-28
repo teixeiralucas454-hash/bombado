@@ -56,11 +56,14 @@ const STRETCH = new Set(['deep-squat', 'hip-flexor', 'doorway-stretch']);
  * Séries por músculo nos últimos 7 dias. O músculo principal conta uma série inteira e os outros meia,
  * como nas meta-análises de volume (Pelland et al., Sports Medicine).
  */
-export function muscleSets(history: SessionLog[], now = new Date()) {
+export const muscleSets = (history: SessionLog[], now = new Date()) =>
+  setsPerMuscle(history.filter((h) => {
+    const age = now.getTime() - Date.parse(h.date);
+    return age >= 0 && age <= 7 * DAY;
+  }));
+export function setsPerMuscle(history: SessionLog[]) {
   const out = new Map(MUSCLE.map(([m]) => [m, 0]));
   for (const h of history) {
-    const age = now.getTime() - Date.parse(h.date);
-    if (age < 0 || age > 7 * DAY) continue;
     for (const x of h.sets) {
       if (!x.done || STRETCH.has(x.ex)) continue;
       (EX[x.ex]?.muscles ?? '').split(',').forEach((part, i) => {

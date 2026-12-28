@@ -1,7 +1,7 @@
 // Dois anos de uso, e dados estragados: a app tem de abrir sempre e depressa. Uso: node scripts/scale.cjs [url]
 const { chromium, devices } = require('playwright');
 const url = process.argv[2] || 'https://localhost:4173/';
-const routes = ['', 'train', 'train/exercises', 'train/ex/pushup', 'train/levels', 'food', 'body', 'body/tape', 'body/photos', 'progress', 'progress/history', 'progress/awards', 'reels', 'reels/rules', 'sleep', 'sleep/alarm', 'settings', 'settings/data', 'workout/push'];
+const routes = ['', 'train', 'train/exercises', 'train/ex/pushup', 'train/levels', 'food', 'body', 'body/tape', 'body/photos', 'progress', 'progress/history', 'progress/awards', 'search', 'settings/news', 'progress/recap/2026', 'reels', 'reels/rules', 'sleep', 'sleep/alarm', 'settings', 'settings/data', 'workout/push'];
 const big = () => {
   const iso = (d, h = 18) => { const x = new Date(Date.now() - d * 864e5); x.setHours(h, 5, 0, 0); return x.toISOString(); }, day = (d) => iso(d, 12).slice(0, 10);
   const range = (n) => Array.from({ length: n }, (_, i) => n - i), ex = ['pushup', 'squat', 'plank', 'pullup', 'pikepushup', 'chairdip'];

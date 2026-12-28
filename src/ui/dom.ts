@@ -64,7 +64,8 @@ export function toast(html: string, ms = 2600) {
   t.className = 'toast';
   t.innerHTML = html;
   const box = toasts();
-  while (box.children.length > 1) box.firstElementChild!.remove(); // no máximo dois à vista
+  if (ms >= 6000) t.classList.add('keep');
+  box.querySelectorAll('.toast:not(.undo, .keep)').forEach((x) => x.remove()); // um de cada vez; o de anular e os avisos graves ficam até acabar
   box.append(t);
   requestAnimationFrame(() => t.classList.add('show'));
   setTimeout(() => {

@@ -151,7 +151,7 @@ const seed = (full) => ({
   await p.context().close();
 
   // ---- fotografar tudo, com e sem dados, e procurar o que sai do ecrã
-  const routes = ['', 'train', 'train/exercises', 'train/ex/pushup', 'train/ex/plank', 'train/levels', 'train/plan', 'train/pause', 'food', 'body', 'body/tape', 'body/photos', 'progress', 'progress/history', 'progress/awards', 'reels', 'reels/block', 'reels/rules', 'sleep', 'sleep/alarm', 'sleep/bed', 'settings', 'settings/session', 'settings/reminders', 'settings/ai', 'settings/data', 'settings/help'];
+  const routes = ['', 'train', 'train/exercises', 'train/ex/pushup', 'train/ex/plank', 'train/levels', 'train/plan', 'train/pause', 'food', 'body', 'body/tape', 'body/photos', 'progress', 'progress/history', 'progress/awards', 'search', 'settings/news', 'progress/recap/2026', 'reels', 'reels/block', 'reels/rules', 'sleep', 'sleep/alarm', 'sleep/bed', 'settings', 'settings/session', 'settings/reminders', 'settings/ai', 'settings/data', 'settings/help'];
   await Promise.all([[true, null, 'c'], [false, null, 'v'], [true, { width: 340, height: 700 }, 'p']].map(async ([full, size, tag]) => {
     const q = await open(full, true, size ?? undefined);
     for (const r of routes) {

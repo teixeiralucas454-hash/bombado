@@ -78,7 +78,25 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
       ok(h.sets[0].c && h.sets[0].done === 7 && h.minutes > 0, `guardado: ${h.sets[0].done} reps, ${h.minutes} min`);
     })(),
     (async () => {
-      const p = await open('#/progress');
+      const p = await open('#/'); // procurar, novidades e retrospetiva
+      ok(!!(await p.$('.news')), 'novidades: aparece no Hoje'); await p.click('[data-action=newsOff]'); ok(!(await p.$('.news')), 'novidades: esconde-se');
+      await p.click('a[href="#/search"]'); await p.waitForSelector('#q'); await p.screenshot({ path: `${out}/o12-procurar.png`, fullPage: true });
+      for (const [q, want] of [['sesta', 'Soneca'], ['flexoes', 'Flexões'], ['wifi', 'Wi-Fi de casa'], ['cafe', null], ['calorias', 'Registar comida'], ['apagar tudo', 'Conta, cópias e apagar tudo'], ['agachamento', 'Agachamento']]) {
+        await p.fill('#q', q); const t = await p.textContent('#found'); ok(want ? t.includes(want) : /Não encontrei/.test(t), `procurar "${q}"`);
+      }
+      await p.fill('#q', 'peso'); await p.screenshot({ path: `${out}/o13-encontrado.png` }); await p.click('#found a[href="#/body"]'); await p.waitForTimeout(500); ok(p.url().endsWith('#/body'), 'procurar leva ao sítio');
+      await p.goto(url + '#/progress'); await p.waitForSelector('a[href^="#/progress/recap/"]'); await p.click('a[href^="#/progress/recap/2"]'); await p.waitForSelector('.recap'); await p.waitForTimeout(300);
+      let n = 0; await p.screenshot({ path: `${out}/o14-r0.png` });
+      while (n < 12 && !(await p.$('.rc-end'))) { await p.click('[data-action=next]'); n++; await p.waitForTimeout(900); await p.screenshot({ path: `${out}/o14-r${n}.png` }); }
+      ok(n >= 2 && !!(await p.$('.rc-end')), `retrospetiva: ${n + 1} ecrãs`);
+      await p.evaluate(() => { const f = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (...a) { window.__img = this.toDataURL(); return f.apply(this, a); }; });
+      await p.click('[data-action=share]'); const img = await p.waitForFunction(() => window.__img, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => ''); if (img) fs.writeFileSync(`${out}/o15-partilha.png`, Buffer.from(img.split(',')[1], 'base64')); ok(!!img, 'retrospetiva: imagem');
+      await p.click('[data-action=again]'); await p.click('[data-action=next]'); await p.click('[data-action=prev]'); ok(/retrospetiva/.test(await p.textContent('.recap')), 'retrospetiva: volta atrás');
+      await p.click('[data-action=close]'); await p.waitForTimeout(400); ok(p.url().endsWith('#/progress'), 'retrospetiva: fecha');
+      await p.goto(url + '#/progress/recap/2019-13'); await p.waitForTimeout(400); ok(p.url().endsWith('#/progress'), 'retrospetiva: endereço errado não prende');
+    })(),
+    (async () => {
+      const p = await open('#/progress/awards');
       await p.click('[data-action=month]'); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/o10-30dias.png` });
       await p.click('[data-g=push][data-n="20"]'); await p.waitForTimeout(200);
       ok(/0 de 600/.test(await p.textContent('.screen')) && /Hoje faltam 20/.test(await p.textContent('.screen')), 'desafio de 30 dias começado');

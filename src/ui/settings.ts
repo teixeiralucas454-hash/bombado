@@ -1,4 +1,5 @@
 // Definições: só o que é da app toda. O resto muda-se na área a que pertence.
+import { newsPage } from './news';
 import { cleanKey, hasKey, looksLikeKey, setKey, testKey } from '../ai/gemini';
 import { cloudEnabled, hasSession } from '../cloud/config';
 import { speak, voicePlugin } from '../game/fx';
@@ -62,6 +63,7 @@ const PAGES: Record<string, [string, () => string]> = {
   reminders: ['Lembretes', reminders],
   ai: ['Inteligência artificial', ai],
   data: ['Conta e dados', data],
+  news: ['Novidades', newsPage],
   help: ['Ajuda', () => FAQ.map(([q, a]) => `<details class="help"><summary>${q}</summary><p>${a}</p></details>`).join('')],
 };
 
@@ -74,6 +76,7 @@ export function settingsScreen(section = '') {
       row({ ic: 'camera', href: '#/settings/ai', title: 'Inteligência artificial', sub: hasKey() ? 'Ligada, com a tua chave' : 'Fotos da comida e do corpo' }),
       isAndroidApp() ? row({ ic: 'phone', act: 'data-action="pinWidget"', title: 'Widget no ecrã inicial', sub: 'Treino de hoje e minutos' }) : '',
       row({ ic: 'cloud', href: '#/settings/data', title: 'Conta e dados', sub: 'Conta, cópias, apagar' }),
+      row({ ic: 'bolt', href: '#/settings/news', title: 'Novidades', sub: 'O que mudou nas últimas versões' }),
       row({ ic: 'help', href: '#/settings/help', title: 'Ajuda', sub: 'Respostas rápidas' }),
     ])}
     <h3>Noutras áreas</h3>${menu([

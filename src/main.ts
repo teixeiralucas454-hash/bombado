@@ -18,6 +18,7 @@ import { settingsScreen } from './ui/settings';
 import { sleepScreen } from './ui/sleep';
 import { loginScreen, onboarding } from './ui/start';
 import { ownScreen } from './ui/own';
+import { searchScreen } from './ui/search';
 import { resetTrip, trainScreen, workoutPreview } from './ui/train';
 import { initUpdates } from './ui/pwa';
 import { cloudEnabled, hasSession } from './cloud/config';
@@ -97,7 +98,7 @@ function draw(): unknown {
   if (isRinging() && page !== 'alarm') return void (location.hash = '#/alarm');
   // Um treino que ficou a meio (app fechada pelo Android, outro ecrã à frente): no Hoje pergunta-se se continua,
   // nos outros ecrãs é fechado já, porque os minutos podem fazer falta.
-  const isHome = !['train', 'food', 'body', 'progress', 'reels', 'sleep', 'settings', 'workout', 'session', 'alarm', 'unlock', 'summary', 'start', 'login'].includes(page);
+  const isHome = !['train', 'food', 'body', 'progress', 'reels', 'sleep', 'settings', 'search', 'workout', 'session', 'alarm', 'unlock', 'summary', 'start', 'login'].includes(page);
   const open = isHome && state.profile ? openDraft() : null;
   const resume = page === 'session' && extra === 'resume' ? openDraft() : null;
   if (!open && !resume && page !== 'alarm' && state.profile) closeDraft();
@@ -115,7 +116,10 @@ function draw(): unknown {
       return foodScreen(arg);
     case 'body':
       return import('./ui/body').then(({ bodyScreen }) => bodyScreen(arg));
+    case 'search':
+      return searchScreen();
     case 'progress':
+      if (arg === 'recap') return import('./ui/recap').then((m) => m.recapScreen(extra ?? ''));
       return progressScreen(arg);
     case 'reels':
       return reelsScreen(arg);
@@ -183,6 +187,8 @@ if (isNative())
     App.addListener('backButton', () => {
       const m = document.querySelector<HTMLElement>('.modal');
       if (m) return void m.click();
+      const over = document.querySelector<HTMLElement>('.shoot [data-s=close], .recap [data-action=close]');
+      if (over) return void over.click();
       if (document.querySelector('.warmup')) return goHome();
       if (document.querySelector('.alarm')) return void toast('Só pára com as flexões');
       const quit = document.querySelector<HTMLElement>('.session [data-action=quit]');

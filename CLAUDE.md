@@ -6,7 +6,7 @@ Textos em português de Portugal, curtos e sem travessões. Sem APIs pagas. As f
 
 ## Onde está cada coisa
 
-Cinco áreas (Treino, Comida, Hoje, Corpo, Progresso), mais Reels, Sono e Definições a partir do Hoje. Cada função vive num só sítio; os outros ecrãs só apontam para lá. Uma área por ficheiro em `src/ui/`, e as peças comuns (cabeçalho, folha de edição, anular, calendário) em `shell.ts`. Tudo o que se regista tem de se poder corrigir, apagar e anular.
+Cinco áreas (Treino, Comida, Hoje, Corpo, Progresso), mais Reels, Sono, Procurar e Definições a partir do Hoje. Cada função vive num só sítio; os outros ecrãs só apontam para lá. Uma área por ficheiro em `src/ui/`, e as peças comuns (cabeçalho, folha de edição, anular, calendário) em `shell.ts`. Tudo o que se regista tem de se poder corrigir, apagar e anular.
 
 Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para o que está feito ou bem. A cor forte é a do disco de cada treino (`.k-push` vermelho, `.k-pull` azul, `.k-legs` amarelo, `.k-full` verde, `--k` e `--on`), e só aparece onde quer dizer esse treino. Ícones e abertura saem de `public/icon.svg` com `node scripts/icons.cjs`.
 
@@ -31,6 +31,8 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 - **Quando bloqueia:** o Wi-Fi manda. Rede de casa = casa; outra rede, ou Wi-Fi ligado sem rede = fora; só com o Wi-Fi desligado ou o nome escondido é que conta o horário de casa (`HomeNetwork.wifiSays`). Nas férias nunca há bloqueio à noite, e treinar dá minutos na mesma.
 - **Treino do dia:** o que se propõe sai de `todayKind()`, que salta o treino cujo exercício principal está a descansar (ginásio, dores); `nextKind()` é só a rotação. `coach()` recebe o treino, para não falar do que ele não tem.
 - **Treinos dele e desafio:** `state.routines` (`src/ui/own.ts`) corre com `kind: 'custom'`, sem mexer nos níveis, e só conta como treino do dia com 6 séries. O desafio de 1 minuto marca `SetLog.c`: tem recorde próprio (`challengeBest`) e nunca entra em `bests` nem nas comparações, porque pode ter pausas. O relógio dele só arranca com a calibração feita.
+- **Procurar e Novidades:** uma função nova entra em `ITEMS` (`src/ui/search.ts`), com as palavras por que ele a procuraria. A linha de novidades no Hoje aparece quando `NOW` muda em `src/ui/news.ts`: mudar só quando houver algo que ele precise de encontrar.
+- **Retrospetiva:** `src/game/recap.ts` faz as contas e `src/ui/recap.ts` os ecrãs. Só se oferece no Hoje na passagem de ano e nos primeiros 3 dias do mês. Peso e sono não vão na imagem partilhada.
 - **Mochila:** no topo de uma escada o alvo troca-se por quilos (`slots[].kg`, `SetLog.w`). Reps com pesos diferentes nunca se comparam, e a mini-série e o teste do mês são sem peso. Só entram em `PACK` exercícios em que a mochila não tapa o corpo à câmara.
 - **Escadas de exercícios:** `slots[].idx` fica guardado. Mudar a ordem de uma `chain` exige migração (ver `fixChains`).
 - **Câmara:** o Lucas treina sempre de frente, câmara frontal, telemóvel na vertical e pouco espaço. Mãos, pés ou anca ficam muitas vezes tapados: a deteção não pode depender deles. `src/tests/camera.test.ts` projeta um corpo em 3D para cada exercício: um exercício novo tem de entrar lá.
@@ -48,7 +50,7 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 
 ## Verificar
 
-O Lucas pediu menos testes: em cada versão corre-se só o que cobre o que mudou, e tudo de três em três (o último completo foi na 2.15).
+O Lucas pediu menos testes: em cada versão corre-se só o que cobre o que mudou, e tudo de três em três (o último completo foi na 2.17).
 
 `npm test`, `npm run test:android`, `npx tsc --noEmit` e, com `npm run build` feito e `npx vite preview --port 4173 --strictPort` a correr, os scripts em `scripts/`: `modes.cjs` (minutos em cada modo e despertador, com flexões simuladas, e o plano do dia até ao saldo), `screens.cjs` (registos, férias, IA simulada e fotografia de todos os ecrãs), `resume.cjs` (continuar um treino, corrigir a série, alternar, férias), `hands.cjs` (mão no ar, série que fecha sozinha, ecrã ligado), `cloud.cjs` (conta com a nuvem simulada, repor, apagar tudo), `own.cjs` (montar um treino, o desafio de 1 minuto e as refeições guardadas), `buttons.cjs`, `photos.cjs`, `mock-native.cjs`, `scale.cjs` (dois anos de uso, dados estragados, telemóvel sem espaço), `a11y.cjs` (contraste, letra mínima de 12 px, alvos de toque), `figures.cjs` (fotografa os bonecos), `e2e.cjs` e `crawl.cjs` (todos os botões e exercícios; lento, aceita `botoes`, `exercicios` ou `desbloqueio`).
 

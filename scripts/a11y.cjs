@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
 const fs = require('fs'), url = process.argv[2] || 'https://localhost:4173/';
 const src = fs.readFileSync(__dirname + '/mock-native.cjs', 'utf8'), mark = 'await page.addInitScript(';
 const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('  const url = process.argv[2];')).trim().replace(/\);\s*$/, '') + ')');
-const routes = ['', 'train', 'train/exercises', 'train/ex/pushup', 'train/levels', 'train/plan', 'train/pause', 'food', 'body', 'body/tape', 'body/photos', 'progress', 'progress/history', 'progress/awards', 'reels', 'reels/block', 'reels/rules', 'sleep', 'sleep/alarm', 'sleep/bed', 'settings', 'settings/session', 'settings/reminders', 'settings/ai', 'settings/data', 'settings/help', 'workout/push', 'workout/legs', 'unlock/TikTok'];
+const routes = ['', 'train', 'train/exercises', 'train/ex/pushup', 'train/levels', 'train/plan', 'train/pause', 'food', 'body', 'body/tape', 'body/photos', 'progress', 'progress/history', 'progress/awards', 'search', 'settings/news', 'progress/recap/2026', 'reels', 'reels/block', 'reels/rules', 'sleep', 'sleep/alarm', 'sleep/bed', 'settings', 'settings/session', 'settings/reminders', 'settings/ai', 'settings/data', 'settings/help', 'workout/push', 'workout/legs', 'unlock/TikTok'];
 const check = () => {
   document.querySelectorAll('details').forEach((d) => (d.open = true));
   document.getAnimations().forEach((a) => { try { a.finish(); } catch { /* sem fim */ } }); // medir a meio de uma entrada dava falsos avisos
