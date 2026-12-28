@@ -80,6 +80,7 @@ export function cleanState(input: unknown, base: State): { state: State; dropped
     measures: list(src.measures, (o) => when(o.date)),
     food: record(src.food, isObj, (v) => ({ ...(v as Obj), snacks: Array.isArray((v as Obj).snacks) ? (v as Obj).snacks : [], meals: Array.isArray((v as Obj).meals) ? (v as Obj).meals : [],
       items: maybe((v as Obj).items, () => list((v as Obj).items, (i) => str(i.id) && num(i.n))), custom: maybe((v as Obj).custom, () => list((v as Obj).custom, (c) => str(c.name) && num(c.g) && num(c.kcal))) })),
+    dishes: maybe(src.dishes, () => list(src.dishes, (o) => str(o.id) && str(o.name), (o) => ({ ...o, items: list(o.items, (i) => str(i.id) && num(i.n)), custom: list(o.custom, (c) => str(c.name) && num(c.g) && num(c.kcal)) }))),
     away: isObj(src.away) && when(src.away.until) ? src.away : null,
     scrollDays: maybe(src.scrollDays, () => record(src.scrollDays, num)),
     naps: maybe(src.naps, () => record(src.naps, Array.isArray)),

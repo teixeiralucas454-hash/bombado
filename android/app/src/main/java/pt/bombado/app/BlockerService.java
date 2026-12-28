@@ -251,7 +251,9 @@ public class BlockerService extends AccessibilityService {
             recheck(test - now + 500);
             return;
         }
-        if (HomeNetwork.freeTrip(sp)) {
+        // Modo foco: foi ele que pediu, por isso vale em qualquer sítio, com saldo e nas férias. Só a emergência abre.
+        boolean focus = BlockerPrefs.focusUntil(sp) > 0;
+        if (!focus && HomeNetwork.freeTrip(sp)) {
             note(what + ": livre (férias)");
             stopMeter(sp, now);
             if (overlay != null) overlay.hide();
@@ -260,19 +262,19 @@ public class BlockerService extends AccessibilityService {
         // À noite (depois da hora de deitar) bloqueia sempre: sem minutos, sem emergência, em qualquer sítio.
         boolean night = HomeNetwork.bedtime(sp);
         if (!night) {
-            long free = Math.max(sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0), sp.getLong(BlockerPrefs.EMERG_UNTIL, 0));
+            long free = Math.max(focus ? 0 : sp.getLong(BlockerPrefs.UNLOCK_UNTIL, 0), sp.getLong(BlockerPrefs.EMERG_UNTIL, 0));
             if (now < free) {
                 note(what + ": livre (pausa ou emergência)");
                 stopMeter(sp, now);
                 recheck(free - now + 500); // quando acabar, fecha mesmo que o vídeo esteja parado
                 return;
             }
-            if ("home".equals(sp.getString(BlockerPrefs.WHERE, "home")) && !HomeNetwork.homeNow(this, sp)) {
+            if (!focus && "home".equals(sp.getString(BlockerPrefs.WHERE, "home")) && !HomeNetwork.homeNow(this, sp)) {
                 note(what + ": fora de casa, não bloqueia");
                 stopMeter(sp, now);
                 return;
             }
-            if (left(sp, now) > 0) {
+            if (!focus && left(sp, now) > 0) {
                 if (meterAt == 0 && now > passUntil && sp.getBoolean(BlockerPrefs.PAUSE, false)) {
                     if (overlay == null) overlay = new BlockOverlay(this);
                     if (!MainActivity.inFront && !overlay.showing()) pause(sp, pkg, what, now);
@@ -292,7 +294,7 @@ public class BlockerService extends AccessibilityService {
             recheck(1600);
             return;
         }
-        note(what + (night ? ": bloqueado (noite)" : ": bloqueado, sem saldo"));
+        note(what + (night ? ": bloqueado (noite)" : focus ? ": bloqueado (modo foco)" : ": bloqueado, sem saldo"));
         lastBlock = now;
         block(sp, pkg, what, night);
     }

@@ -1,6 +1,6 @@
 // Comida: proteína e calorias de cada dia, pela lista, pelo código de barras, por foto, à mão ou a olho.
 import { hasKey, photoFood, type PhotoFood } from '../ai/gemini';
-import { FOOD, HALF, ownFoods, searchFoods } from '../data/foods';
+import { closeGap, dishSum, FOOD, HALF, ownFoods, searchFoods } from '../data/foods';
 import { targets } from '../game/body';
 import { save, state } from '../store';
 import { barChart } from './charts';
@@ -110,6 +110,45 @@ function customSheet(k: string, i: number | null, done: () => void, name = '') {
   });
 }
 
+// ---------------------------------------------------------------- refeições guardadas
+/** Guarda o que está no dia (ou parte) como uma refeição com nome. */
+function saveDish(k: string, done: () => void) {
+  const f = state.food[k]!, items = f.items ?? [], custom = f.custom ?? [];
+  const m = modal(`<h2>Guardar refeição</h2><p class="muted">Tira o que não faz parte dela.</p>
+    ${items.map((i, n) => (FOOD[i.id] ? `<label class="toggle"><input type="checkbox" data-it="${n}" checked> ${FOOD[i.id]!.name}${i.n === 1 ? '' : `, ${portions(i.n)} porções`}</label>` : '')).join('')}
+    ${custom.map((c, n) => `<label class="toggle"><input type="checkbox" data-cu="${n}" checked> ${esc(c.name)}</label>`).join('')}
+    <label class="field">Nome<input id="dn" maxlength="30" placeholder="Pequeno-almoço" autocomplete="off"></label>
+    <button class="btn primary" id="dOk">Guardar</button><button class="btn text" data-close>Cancelar</button>`);
+  $('#dOk', m.el).onclick = () => {
+    const on = (a: string) => new Set([...m.el.querySelectorAll<HTMLInputElement>(`[data-${a}]:checked`)].map((x) => Number(x.dataset[a])));
+    const a = on('it'), b = on('cu'), name = $<HTMLInputElement>('#dn', m.el).value.trim();
+    if (!name) return toast('Dá um nome à refeição');
+    if (!a.size && !b.size) return toast('Escolhe pelo menos um alimento');
+    state.dishes = [...(state.dishes ?? []), { id: Date.now().toString(36), name, items: structuredClone(items.filter((_, i) => a.has(i))), custom: structuredClone(custom.filter((_, i) => b.has(i))) }];
+    save();
+    m.close();
+    toast('Refeição guardada');
+    done();
+  };
+}
+
+/** Mudar o nome ou apagar. O que já foi registado nos dias não muda. */
+function dishSheet(id: string, done: () => void) {
+  const d = state.dishes?.find((x) => x.id === id);
+  if (!d) return;
+  editSheet({
+    title: 'Corrigir refeição',
+    fields: [{ name: 'name', label: 'Nome', type: 'text', value: d.name, need: true }],
+    onSave: (v) => {
+      if (!v.name!.trim()) return 'Escreve o nome';
+      d.name = v.name!.trim().slice(0, 30);
+      save();
+      done();
+    },
+    onDelete: () => undoable(`${d.name} apagada`, ['dishes'], () => (state.dishes = state.dishes!.filter((x) => x.id !== id)), done),
+  });
+}
+
 // ---------------------------------------------------------------- foto
 function photoSheet(k: string, done: () => void) {
   if (!hasKey()) {
@@ -175,13 +214,19 @@ export function foodScreen(day?: string) {
   const canCopy = !items.length && !custom.length && (before?.items?.length || before?.custom?.length);
   const week = Array.from({ length: 7 }, (_, i) => shift(k, i - 6)), vals = week.map((d) => eaten(d).g);
   const link = (d: string) => (d === today() ? '#/food' : `#/food/${d}`);
+  const dishes = state.dishes ?? [];
+  // A partir da tarde, ou com o dia começado, diz com que é que se chega à meta.
+  const gap = k === today() && g < goal && (g > 0 || new Date().getHours() >= 15) ? closeGap(state.food, goal - g) : [];
+  const names = gap.map((x) => x.name.toLowerCase());
   app.innerHTML = `<main class="screen">${head({ title: 'Comida' })}
     <nav class="day-nav"><a href="${link(prev)}" data-tab aria-label="Dia anterior">${icon('back')}</a><b>${dayText(k)}</b>${k < today() ? `<a href="${link(shift(k, 1))}" data-tab aria-label="Dia seguinte">${icon('chevron')}</a>` : '<span></span>'}</nav>
     <section class="card protein"><div class="row-between"><b class="big">${g} g</b><span class="muted">de ${goal} g de proteína</span></div>
       <div class="qbar"><i style="width:${Math.min(100, (g / goal) * 100)}%"></i></div>
-      <small class="muted">${kcal ? `Cerca de ${kcal} kcal${t.kcal ? ` de ${t.kcal}` : ''}` : t.kcal ? `Meta de ${t.kcal} kcal` : '<a href="#/train/plan">Põe a altura e a idade</a> para teres a meta de calorias'}</small></section>
+      <small class="muted">${kcal ? `Cerca de ${kcal} kcal${t.kcal ? ` de ${t.kcal}` : ''}` : t.kcal ? `Meta de ${t.kcal} kcal` : '<a href="#/train/plan">Põe a altura e a idade</a> para teres a meta de calorias'}</small>
+      ${gap.length ? `<p class="small gap">${gap.reduce((a, x) => a + x.g, 0) >= goal - g ? `Faltam ${goal - g} g. Chega com ${names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}` : names[0]}.` : `Faltam ${goal - g} g. Começa por ${names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}` : names[0]}.`}</p>` : ''}</section>
     <button class="btn primary" data-action="list">${icon('plus', 18)} Juntar</button>
     <div class="grid2"><button class="btn secondary" data-action="scan">${icon('barcode', 18)} Código</button><button class="btn secondary" data-action="photo">${icon('camera', 18)} Foto</button></div>
+    ${dishes.length ? `<h3>As tuas refeições</h3><div class="list-card dishes">${dishes.map((d) => `<div class="food-row"><span>${esc(d.name)}<small class="muted">${dishSum(d).g} g · ${dishSum(d).kcal} kcal</small></span><button class="btn text" data-action="dishEdit" data-id="${esc(d.id)}" aria-label="Corrigir ${esc(d.name)}">Corrigir</button><button class="btn secondary" data-action="dish" data-id="${esc(d.id)}" aria-label="Juntar ${esc(d.name)}">+</button></div>`).join('')}</div>` : ''}
     <h3>De um toque</h3>
     <div class="chips">${own.map((c, i) => `<button class="chip-btn" data-action="own" data-i="${i}">${esc(c.name)}</button>`).join('')}${quick.map((id) => `<button class="chip-btn" data-action="add" data-id="${id}">${FOOD[id]!.name}</button>`).join('')}</div>
     <h3>${k === today() ? 'O que comeste' : 'O que comeste neste dia'}</h3>
@@ -189,7 +234,7 @@ export function foodScreen(day?: string) {
       ${items.map((i, n) => (FOOD[i.id] ? `<div class="food-row"><span>${FOOD[i.id]!.name}<small class="muted">${portions(i.n)} × ${FOOD[i.id]!.portion} · ${Math.round(FOOD[i.id]!.g * i.n)} g</small></span><button class="btn secondary" data-action="less" data-i="${n}" aria-label="Menos ${FOOD[i.id]!.name}">−</button><button class="btn secondary" data-action="more" data-i="${n}" aria-label="Mais ${FOOD[i.id]!.name}">+</button></div>` : '')).join('')}
       ${custom.map((c, n) => `<div class="food-row"><span>${esc(c.name)}<small class="muted">${c.g} g · ${c.kcal} kcal</small></span><button class="btn text" data-action="custom" data-i="${n}">Corrigir</button></div>`).join('')}
       ${f.snacks.map((id, n) => (SNACKS[id] ? `<div class="food-row"><span>${SNACKS[id][0]}<small class="muted">${SNACKS[id][1]} g</small></span><button class="btn text" data-action="snack" data-i="${n}">Tirar</button></div>` : '')).join('')}
-    </section>` : empty('food', 'Ainda nada', 'Junta da lista, lê o código de barras, tira uma foto ao prato ou marca a refeição a olho.', canCopy ? `<button class="btn secondary" data-action="copy">Repetir ${dayText(prev).toLowerCase()}</button>` : '')}
+    </section>${items.length + custom.length > 1 ? '<button class="btn text" data-action="saveDish">Guardar como refeição</button>' : ''}` : empty('food', 'Ainda nada', 'Junta da lista, lê o código de barras, tira uma foto ao prato ou marca a refeição a olho.', canCopy ? `<button class="btn secondary" data-action="copy">Repetir ${dayText(prev).toLowerCase()}</button>` : '')}
     <h3>Refeições a olho</h3>
     <section class="card"><p class="muted small">Para as refeições que não queres descrever. Não marques aqui o que já juntaste em cima.</p>
       ${MEALS.map((m, i) => `<div class="meal"><span>${m}</span><div class="seg three">${['Pouco', 'Normal', 'Muito'].map((l, v) => `<button class="${f.meals[i] === v ? 'on' : ''}" data-action="meal" data-i="${i}" data-v="${v}">${l}</button>`).join('')}</div></div>`).join('')}</section>
@@ -218,6 +263,17 @@ export function foodScreen(day?: string) {
       if (it.n <= 0.5) return undoable(`${FOOD[it.id]!.name} tirado`, ['food'], () => addFood(k, it.id, -0.5), redraw);
       addFood(k, it.id, -0.5);
       redraw();
+    },
+    saveDish: () => saveDish(k, redraw),
+    dishEdit: (el) => dishSheet(el.dataset.id!, redraw),
+    dish: (el) => {
+      const d = dishes.find((x) => x.id === el.dataset.id);
+      if (!d) return;
+      undoable(`${d.name}: +${dishSum(d).g} g de proteína`, ['food'], () => {
+        for (const i of d.items) addFood(k, i.id, i.n);
+        const x = dayFood(k);
+        if (d.custom.length) x.custom = [...(x.custom ?? []), ...structuredClone(d.custom)];
+      }, redraw);
     },
     custom: (el) => customSheet(k, Number(el.dataset.i), redraw),
     snack: (el) => undoable('Tirado', ['food'], () => (state.food[k]!.snacks = f.snacks.filter((_, j) => j !== Number(el.dataset.i))), redraw),

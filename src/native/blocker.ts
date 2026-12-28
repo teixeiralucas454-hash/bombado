@@ -56,6 +56,9 @@ export interface BlockerStatus {
   bedtimeNow: boolean;
   /** Férias com os reels livres, hoje. */
   freeTrip?: boolean;
+  /** Modo foco: tudo fechado até a esta hora (0 = não está ligado), e se ainda se pode cancelar. */
+  focusUntil?: number;
+  focusFix?: boolean;
   /** Outras apps bloqueadas inteiras (pacotes separados por vírgulas). */
   extra: string;
   /** Pausa de 10 s antes de abrir, mesmo com saldo; quantas vezes apareceu e em quantas ele desistiu. */
@@ -76,6 +79,7 @@ interface BlockerPlugin {
   takeMeter(): Promise<{ ms: number }>;
   testUnlock(o: { minutes: number }): Promise<BlockerStatus>;
   emergency(): Promise<BlockerStatus>;
+  focus(o: { minutes: number }): Promise<BlockerStatus>;
   setWidget(o: { title: string; line: string; days: string }): Promise<void>;
   pinWidget(): Promise<{ ok: boolean }>;
   requestBattery(): Promise<void>;
@@ -96,7 +100,7 @@ const mock = (globalThis as unknown as { __bombadoBlockerMock?: BlockerPlugin })
 export const blocker = () =>
   (plugin ??= mock
     ? Promise.resolve(mock)
-    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'takeMeter', 'testUnlock', 'emergency', 'setWidget', 'pinWidget', 'requestBattery', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
+    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'takeMeter', 'testUnlock', 'emergency', 'focus', 'setWidget', 'pinWidget', 'requestBattery', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
 
 /**
  * Acerta o saldo com o Android: o tempo visto no TikTok/Reels (contado ao segundo pelo serviço)

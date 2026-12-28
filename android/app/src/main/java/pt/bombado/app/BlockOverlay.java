@@ -87,28 +87,32 @@ final class BlockOverlay {
         int balance = (int) Math.max(0, (sp.getLong(BlockerPrefs.BALANCE_MS, 0) - sp.getLong(BlockerPrefs.METER_MS, 0)) / 60_000);
         boolean emergencyLeft = !night && BlockerPrefs.emergencyLeft(sp);
 
+        long focus = night ? 0 : BlockerPrefs.focusUntil(sp);
+
         LinearLayout box = new LinearLayout(svc);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         box.setBackgroundColor(BG);
         box.setPadding(dp(28), dp(48), dp(28), dp(48));
-        box.addView(text(night ? "Hora de dormir" : what + (what.endsWith("s") ? " bloqueados" : " bloqueado"), 26, Color.WHITE, true));
+        box.addView(text(night ? "Hora de dormir" : focus > 0 ? "Modo foco até às " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(focus)) : what + (what.endsWith("s") ? " bloqueados" : " bloqueado"), 26, Color.WHITE, true));
         box.addView(text(
             night
                 ? "Dormir bem é o que faz o músculo crescer. Amanhã os reels voltam."
+                : focus > 0
+                ? "Fechaste isto tu, para fazeres outra coisa." + (balance > 0 ? " Os teus " + balance + " min ficam guardados." : "")
                 : balance > 0
                     ? "Tens " + balance + " min ganhos a treinar."
                     : "O saldo acabou. Faz uma série agora: cada rep bem feita vale minutos e a app volta a abrir.",
             16, MUTED, false));
         if (night) {
             box.addView(button("Ok, vou dormir", true, v -> exit()));
+        } else if (focus > 0) {
+            box.addView(button("Ok, voltar", true, v -> exit()));
+            if (emergencyLeft) box.addView(emergencyButton());
         } else {
             box.addView(button(balance > 0 ? "Usar minutos" : "Fazer uma série agora", true, v -> openApp(what)));
             if (balance > 0) box.addView(button("Treinar para ganhar mais", false, v -> openApp(what)));
-            if (emergencyLeft) box.addView(button("Emergência: 5 min (1× por dia)", false, v -> {
-                BlockerPrefs.emergency(svc);
-                hide();
-            }));
+            if (emergencyLeft) box.addView(emergencyButton());
             box.addView(button("Sair", false, v -> exit()));
         }
 
@@ -118,6 +122,13 @@ final class BlockOverlay {
         }));
 
         attach(box);
+    }
+
+    private Button emergencyButton() {
+        return button("Emergência: 5 min (1× por dia)", false, v -> {
+            BlockerPrefs.emergency(svc);
+            hide();
+        });
     }
 
     private boolean attach(View box) {

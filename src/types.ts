@@ -337,6 +337,8 @@ export interface State {
   pain: { date: string; areas: PainArea[] }[];
   /** Proteína sem pesar: lanches marcados e quanto comeste das refeições (0 pouco, 1 normal, 2 muito). */
   food: Record<string, { snacks: string[]; meals: (0 | 1 | 2 | null)[]; items?: { id: string; n: number }[]; /** Fora da lista: escritos à mão ou vistos numa foto. */ custom?: { name: string; g: number; kcal: number }[] }>;
+  /** Refeições guardadas por ele, para juntar tudo com um toque. */
+  dishes?: Dish[];
   /** Medidas de 2 em 2 semanas (cm). */
   measures: { date: string; arm?: number; chest?: number; waist?: number; thigh?: number; shoulders?: number }[];
   /** Férias ou doente: entre estas datas (YYYY-MM-DD) não há treino marcado nem streak perdida. */
@@ -344,6 +346,8 @@ export interface State {
   /** Registos apagados ("w:2026-12-24" → quando), para a nuvem não os trazer de volta. */
   deleted?: Record<string, number>;
 }
+
+export interface Dish { id: string; name: string; items: { id: string; n: number }[]; custom: { name: string; g: number; kcal: number }[] }
 
 export type PainArea = 'ombros' | 'pulsos' | 'costas' | 'joelhos';
 export type GymPart = 'peito' | 'costas' | 'ombros' | 'bíceps' | 'tríceps' | 'antebraços' | 'abdómen' | 'pernas' | 'braços';

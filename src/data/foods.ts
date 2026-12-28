@@ -1,5 +1,5 @@
 // Alimentos comuns em Portugal, por porção do dia a dia. Valores aproximados: servem para acertar o dia, não para pesar comida.
-import type { State } from '../types';
+import type { Dish, State } from '../types';
 
 export interface Food { id: string; name: string; portion: string; g: number; kcal: number; group: string }
 const G = (group: string, l: [string, string, string, number, number][]): Food[] => l.map(([id, name, portion, g, kcal]) => ({ id, name, portion, g, kcal, group }));
@@ -96,5 +96,28 @@ export function ownFoods(food: State['food'], q = '') {
     }
   return [...m.entries()].filter(([k]) => plain(q).split(/\s+/).every((w) => k.includes(w))).map(([, v]) => v).sort((a, b) => b.n - a.n || b.day.localeCompare(a.day) || b.i - a.i);
 }
+/** Proteína e calorias de uma refeição guardada. */
+export const dishSum = (d: Dish) => ({
+  g: Math.round(d.items.reduce((a, i) => a + (FOOD[i.id]?.g ?? 0) * i.n, 0) + d.custom.reduce((a, c) => a + c.g, 0)),
+  kcal: Math.round(d.items.reduce((a, i) => a + (FOOD[i.id]?.kcal ?? 0) * i.n, 0) + d.custom.reduce((a, c) => a + c.kcal, 0)),
+});
+
+/** Uma a três coisas que chegam para a proteína que falta, a começar pelo que ele costuma comer. */
+export function closeGap(food: State['food'], missing: number): Food[] {
+  const used = new Map<string, number>();
+  for (const d of Object.values(food)) for (const i of d.items ?? []) used.set(i.id, (used.get(i.id) ?? 0) + 1);
+  const rich = (f: Food | undefined): f is Food => !!f && f.g >= 7 && f.kcal / f.g <= 20;
+  const pool = [...new Set([...[...used].sort((a, b) => b[1] - a[1]).map(([id]) => id), 'skyr', 'atum', 'frango', 'ovos', 'leite'])].map((id) => FOOD[id]).filter(rich).slice(0, 7);
+  let best: Food[] = [], cost = Infinity;
+  const walk = (from: number, pick: Food[], g: number) => {
+    // Faltar custa mais do que passar, e quanto menos coisas melhor.
+    const c = pick.length ? (g < missing ? (missing - g) * 3 : g - missing) + pick.length * 4 : Infinity;
+    if (c < cost) (cost = c), (best = pick);
+    if (pick.length < 3) for (let i = from; i < pool.length; i++) walk(i + 1, [...pick, pool[i]!], g + pool[i]!.g);
+  };
+  walk(0, [], 0);
+  return best;
+}
+
 export const HALF = ', meia';
 export const searchFoods = (q: string) => FOODS.filter((f) => plain(q).split(/\s+/).every((w) => plain(`${f.name} ${f.group}`).includes(w)));

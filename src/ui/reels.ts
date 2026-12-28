@@ -16,6 +16,7 @@ function balance() {
       <p class="muted">${bal >= cap ? 'Saldo cheio: treinar agora dá XP, mas não junta minutos.' : `Cabem mais ${cap - bal} min até ao máximo de ${cap / 60} h.`}</p>
       <a class="btn primary" href="#/session/snack">${icon('bolt', 20)} Ganhar minutos</a></section>
     ${isAndroidApp() ? `<a class="row-item" href="#/reels/block" data-tab><span class="ri-icon">${icon('lock')}</span><span class="ri-text"><b>Bloqueio</b><small id="blk2">A verificar…</small></span>${icon('chevron')}</a>` : ''}
+    ${isAndroidApp() ? '<div id="focus"></div>' : ''}
     <h3>Vistos nos últimos 7 dias</h3>
     <section class="card">${seen.some(Boolean) ? `<b class="chart-t">${seen[6]} min hoje, ${seen.reduce((a, b) => a + b, 0)} na semana</b>${barChart(seen, days.map((d) => String(dateOf(d).getDate())), 'minutos')}` : `<p class="muted small">${isAndroidApp() ? 'Ainda não viste reels esta semana.' : 'O tempo visto só se mede na app Android.'}</p>`}</section>
     ${help('Como se ganham minutos', [`Cada rep com nota 60 ou mais vale ${dec(rate)} min. Abaixo disso vale metade, e contada à mão um terço.`, `Uma ida ao ginásio vale ${gymMinNow(state)} min.`, 'Cada semana seguida a treinar dá mais 10%, até 50%.', 'Um dia inteiro sem reels dá mais 15 min.', 'O saldo só desce enquanto estás a ver.'])}`;
@@ -67,7 +68,10 @@ export function reelsScreen(tab = '') {
     },
   });
   if (rul) watchLocks(app, redraw);
-  if (isAndroidApp() && !block && !rul) void blockLine('blk2');
+  if (isAndroidApp() && !block && !rul) {
+    void blockLine('blk2');
+    void import('./blocker').then((m) => m.focusCard($('#focus'))).catch(() => {});
+  }
   const blk = document.getElementById('blocker');
   if (blk) void import('./blocker').then((m) => m.blockerCard(blk, 'block')).catch(() => (blk.innerHTML = '<p class="bad small">O Android não respondeu. Fecha a app e volta a abrir.</p>'));
 }

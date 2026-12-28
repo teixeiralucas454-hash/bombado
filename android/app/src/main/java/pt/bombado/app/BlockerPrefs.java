@@ -97,6 +97,35 @@ final class BlockerPrefs {
         return true;
     }
 
+    static final String FOCUS_UNTIL = "focusUntil", FOCUS_AT = "focusAt"; // modo foco: tudo fechado até a esta hora
+    static final int FOCUS_MAX = 240;
+    private static final long FOCUS_FIX = 2 * 60_000L;
+
+    /** Fim do modo foco, ou 0. Se atrasarem o relógio, um foco com mais do que o máximo por cumprir já não vale. */
+    static long focusUntil(SharedPreferences sp) {
+        long until = sp.getLong(FOCUS_UNTIL, 0), left = until - Now.ms();
+        return left > 0 && left <= FOCUS_MAX * 60_000L ? until : 0;
+    }
+
+    /** Só nos primeiros 2 min é que se pode desistir: serve para enganos, não para vontades. */
+    static boolean focusFix(SharedPreferences sp) {
+        return focusUntil(sp) > 0 && Math.abs(Now.ms() - sp.getLong(FOCUS_AT, 0)) < FOCUS_FIX;
+    }
+
+    /** Fecha tudo durante uns minutos. Dá para prolongar; encurtar ou acabar (0) só logo a seguir. */
+    static synchronized boolean focus(Context c, int minutes) {
+        SharedPreferences sp = get(c);
+        long now = Now.ms(), old = focusUntil(sp), until = minutes > 0 ? now + Math.min(FOCUS_MAX, minutes) * 60_000L : 0;
+        if (minutes > 0 && !sp.getBoolean(ENABLED, true)) return false;
+        if (until < old && !focusFix(sp)) return false;
+        SharedPreferences.Editor e = sp.edit().putLong(FOCUS_UNTIL, until);
+        if (old == 0) e.putLong(FOCUS_AT, now);
+        if (minutes > 0) e.putLong(TEST_UNTIL, 0).putLong(EMERG_UNTIL, 0); // pedir foco fecha o que estivesse aberto
+        e.apply();
+        log(c, minutes > 0 ? "modo foco: " + minutes + " min" : "modo foco cancelado");
+        return true;
+    }
+
     static void testUnlock(Context c, int minutes) {
         long until = minutes > 0 ? Now.ms() + minutes * 60_000L : 0;
         get(c).edit().putLong(TEST_UNTIL, until).apply();

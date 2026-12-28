@@ -173,6 +173,50 @@ public class BlockerServiceTest {
     }
 
     @Test
+    public void focoFechaComSaldoForaDeCasaENasFerias() {
+        balance(60);
+        sp.edit().putString(BlockerPrefs.WHERE, "home").putBoolean(BlockerPrefs.SCHED, false).putString(BlockerPrefs.HOME_SSID, "Casa")
+            .putBoolean(BlockerPrefs.VACATION_FREE, true).putString(BlockerPrefs.VACATION, "2099-01-01").commit();
+        open(TIKTOK);
+        assertNull(screen());
+        BlockerPrefs.testUnlock(svc, 60);
+        assertTrue(BlockerPrefs.focus(svc, 30));
+        open(HOME);
+        pass(5);
+        open(TIKTOK);
+        assertNotNull(find("Modo foco até às 20:3"));
+        assertNotNull(find("60 min ficam guardados"));
+        assertNull(find("Usar minutos"));
+        find("Ok, voltar").performClick();
+        open(HOME);
+        pass(31 * 60);
+        open(TIKTOK);
+        assertNull(screen());
+    }
+
+    @Test
+    public void focoSoSeCancelaLogoAseguirEAEmergenciaAbre() {
+        balance(60);
+        BlockerPrefs.focus(svc, 60);
+        assertTrue(BlockerPrefs.focus(svc, 0));
+        assertEquals(0, BlockerPrefs.focusUntil(sp));
+        BlockerPrefs.focus(svc, 60);
+        pass(180);
+        assertFalse(BlockerPrefs.focus(svc, 0));
+        assertFalse(BlockerPrefs.focus(svc, 30));
+        assertTrue(BlockerPrefs.focus(svc, 120));
+        assertFalse("prolongar não reabre os 2 min", BlockerPrefs.focus(svc, 0));
+        open(TIKTOK);
+        find("Emergência").performClick();
+        open(TIKTOK);
+        assertNull(screen());
+        pass(5 * 60 + 5);
+        assertNotNull(find("Modo foco"));
+        sp.edit().putBoolean(BlockerPrefs.ENABLED, false).putLong(BlockerPrefs.FOCUS_UNTIL, 0).commit();
+        assertFalse("sem bloqueio ligado não há foco", BlockerPrefs.focus(svc, 60));
+    }
+
+    @Test
     public void sairFechaOEcra() {
         open(TIKTOK);
         find("Sair").performClick();

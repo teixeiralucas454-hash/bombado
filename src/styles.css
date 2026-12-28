@@ -1013,3 +1013,10 @@ article.ex .target { margin: 2px 0 0; }
 .own-step button:disabled { opacity: 0.35; }
 .own-pick h4 { margin: 16px 0 8px; }
 .own-done { position: sticky; bottom: 0; padding-top: 12px; background: inherit; }
+
+/* Modo foco e refeições guardadas */
+.focus .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 12px; }
+.focus .row .btn { padding-left: 4px; padding-right: 4px; margin: 0; white-space: nowrap; }
+.dishes .food-row { padding: 8px 0; }
+.dishes .food-row .btn.text { width: auto; padding: 0 12px; font-size: 15px; }
+.gap { margin: 12px 0 0; }

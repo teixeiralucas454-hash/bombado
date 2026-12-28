@@ -45,6 +45,30 @@ export async function afterSnack(what: string) {
   await open();
 }
 
+/** Modo foco: fechar tudo por vontade própria durante um tempo, com saldo ou sem ele. */
+export async function focusCard(el: HTMLElement) {
+  const b = await blocker();
+  const draw = (s: BlockerStatus) => {
+    const on = s.focusUntil ?? 0;
+    const left = Math.ceil((on - Date.now()) / 60_000);
+    el.innerHTML = `<h3>Modo foco</h3><section class="card focus">${on ? `<b class="big">Até às ${hhmm(on)}</b><p class="muted small">Tudo fechado, em qualquer sítio. O saldo fica guardado.</p>
+        <div class="row">${s.focusFix ? '<button class="btn secondary" data-focus="0">Cancelar</button>' : ''}${left <= 210 ? `<button class="btn secondary" data-focus="${left + 30}">Mais 30 min</button>` : ''}</div>`
+      : !s.service || !s.enabled ? '<p class="muted small">Fecha os reels durante o tempo que quiseres. Para isso, liga primeiro o bloqueio.</p>'
+      : `<p class="muted small">Para estudar, treinar ou dormir a sesta: fecha os reels mesmo com saldo e fora de casa. Tens 2 min para te arrependeres. Depois, só a emergência abre.</p>
+        <div class="row">${[[30, '30 min'], [60, '1 h'], [120, '2 h'], [240, '4 h']].map(([m, t]) => `<button class="btn secondary" data-focus="${m}">${t}</button>`).join('')}</div>`}</section>`;
+  };
+  el.onclick = async (e) => {
+    const m = (e.target as HTMLElement).closest<HTMLElement>('[data-focus]')?.dataset.focus;
+    if (m === undefined) return;
+    const s = await within(b.focus({ minutes: Number(m) }), 4000).catch((err) => (report('modo foco', err), null));
+    if (!s) return toast('O Android não respondeu. Tenta outra vez.');
+    draw(s);
+    void import('./home').then((h) => h.blockLine('blk2'));
+    toast(s.focusUntil ? `Reels fechados até às ${hhmm(s.focusUntil)}` : m === '0' ? 'Modo foco cancelado' : 'Liga primeiro o bloqueio');
+  };
+  draw(await b.status());
+}
+
 /** Aparece quando o Android bloqueia uma app: gasta minutos ganhos ou vai treinar. */
 export function unlockScreen(what: string) {
   const bal = screenBalance(state);
@@ -65,6 +89,11 @@ export function unlockScreen(what: string) {
   void blocker().then(async (b) => {
     const t = document.getElementById('testOpen');
     const s = await b.status();
+    if (s.focusUntil && t) {
+      app.querySelector('h1')!.textContent = `Modo foco até às ${hhmm(s.focusUntil)}`;
+      app.querySelector('.lead')!.innerHTML = `Os teus <b class="bal">${bal} min</b> ficam guardados até lá.`;
+      for (const x of app.querySelectorAll('.spend-grid, .muted, a[href^="#/session/snack"]')) x.remove();
+    }
     if (!t || (!s.testPhase && !s.emergencyLeft)) return;
     t.textContent = s.testPhase ? 'Fase de testes: abrir 30 min' : 'Emergência: 5 min (uma vez por dia)';
     t.hidden = false;

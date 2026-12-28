@@ -1,4 +1,4 @@
-// 2.13: montar um treino, acertá-lo, fazê-lo, e o desafio de 1 minuto até ao recorde. Uso: node scripts/own.cjs [url] [pasta]
+// Montar um treino, acertá-lo, fazê-lo, o desafio de 1 minuto até ao recorde, e as refeições guardadas. Uso: node scripts/own.cjs [url] [pasta]
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const url = process.argv[2] || 'https://localhost:4173/', out = process.argv[3] || 'screens';
@@ -76,6 +76,19 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
       const txt = await p.textContent('.summary'), h = (await st(p)).history.at(-1);
       ok(/Novo recorde/.test(txt) && /O recorde era 5/.test(txt), 'resumo com o novo recorde');
       ok(h.sets[0].c && h.sets[0].done === 7 && h.minutes > 0, `guardado: ${h.sets[0].done} reps, ${h.minutes} min`);
+    })(),
+    (async () => {
+      const p = await open('#/food'), today = async () => Object.values((await st(p)).food).at(-1);
+      for (const x of ['skyr', 'ovos']) { await p.click(`[data-action=add][data-id=${x}]`); await p.waitForTimeout(80); }
+      ok(/Faltam \d+ g\. (Chega com|Começa por)/.test(await p.textContent('.gap')), `sugestão: ${await p.textContent('.gap')}`);
+      await p.click('[data-action=saveDish]'); await p.fill('#dn', 'Lanche'); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/o8-guardar.png` }); await p.click('#dOk');
+      await p.waitForSelector('.dishes'); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/o9-refeicoes.png` });
+      await p.click('[data-action=dish]'); await p.waitForTimeout(100);
+      ok((await today()).items.every((i) => i.n === 2), 'juntar a refeição com um toque');
+      await p.click('.toast.undo button'); await p.waitForTimeout(100);
+      ok((await today()).items.every((i) => i.n === 1), 'e anular');
+      await p.click('[data-action=dishEdit]'); await p.waitForSelector('.modal, dialog, .sheet'); await p.getByRole('button', { name: /Apagar/ }).click(); await p.waitForTimeout(200);
+      ok(!(await st(p)).dishes.length, 'apagar a refeição');
     })(),
   ]);
   await b.close();

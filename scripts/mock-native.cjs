@@ -24,6 +24,7 @@ const out = process.argv[3];
       setUnlockUntil: async (o) => { window.__calls.push(['setUnlockUntil', o]); if (o.balance !== undefined) st.balanceMs = o.balance * 60000; },
       takeMeter: async () => { const ms = st.meterMs; st.meterMs = 0; return { ms }; },
       emergency: async () => { if (st.emergencyLeft) { st.emergUntil = Date.now() + 3e5; st.emergencyLeft = false; st.emergUsedToday = true; } return { ...st }; },
+      focus: async ({ minutes }) => { if (minutes || st.focusFix) { if (minutes) st.testUntil = 0; st.focusUntil = minutes ? Date.now() + minutes * 60000 : 0; st.focusFix = !!minutes; } return { ...st }; },
       testUnlock: async ({ minutes }) => { st.testUntil = minutes ? Date.now() + minutes * 60000 : 0; return { ...st }; },
       setWidget: async (o) => { window.__calls.push(['setWidget', o]); },
       pending: async () => ({ blocked: null }), openAccessibility: async () => {}, openAppSettings: async () => {}, openApp: () => new Promise(() => {}), requestBattery: async () => { window.__calls.push(['requestBattery', {}]); }, pinWidget: async () => ({ ok: true }),
@@ -61,6 +62,14 @@ const out = process.argv[3];
   if (Math.abs(s.screenSpent - 2.5) > 0.01) console.log('FALHA desconto repetido', s.screenSpent);
   await page.goto(url + '#/reels/block'); await page.waitForSelector('[data-test="30"]'); await page.click('[data-test="30"]');
   await page.waitForSelector('[data-test="0"]', { timeout: 3000 }).catch(() => console.log('FALHA desbloqueio de teste'));
+  // Modo foco: liga, vê-se no estado e no ecrã de desbloqueio, e cancela-se.
+  await page.goto(url + '#/reels'); await page.waitForSelector('[data-focus="60"]'); await page.screenshot({ path: `${out}/m6-reels.png`, fullPage: true });
+  await page.click('[data-focus="60"]'); await page.waitForSelector('[data-focus="0"]', { timeout: 3000 }).catch(() => console.log('FALHA modo foco'));
+  await page.screenshot({ path: `${out}/m7-foco.png` });
+  await page.goto(url + '#/unlock/TikTok'); await page.waitForTimeout(500);
+  if (!/Modo foco até/.test(await page.textContent('.unlock')) || await page.$('.spend-grid')) console.log('FALHA desbloqueio em modo foco');
+  await page.goto(url + '#/reels'); await page.waitForSelector('[data-focus="0"]'); await page.click('[data-focus="0"]');
+  await page.waitForSelector('[data-focus="60"]', { timeout: 3000 }).catch(() => console.log('FALHA cancelar foco'));
   // Lembrete de treino: liga, marca só dias futuros (hoje não, se já treinou) e desliga.
   await page.goto(url + '#/settings/reminders'); await page.waitForSelector('[data-set=remind]');
   const train = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'notify' && c[1].notifications[0].id === 100).map((c) => c[1].notifications.length).pop() ?? 0);

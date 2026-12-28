@@ -96,6 +96,8 @@ public class BlockerPlugin extends Plugin {
         r.put("wake", sp.getInt(BlockerPrefs.WAKE, 7 * 60));
         r.put("bedtimeNow", HomeNetwork.bedtime(sp));
         r.put("freeTrip", HomeNetwork.freeTrip(sp));
+        r.put("focusUntil", BlockerPrefs.focusUntil(sp));
+        r.put("focusFix", BlockerPrefs.focusFix(sp));
         r.put("extra", sp.getString(BlockerPrefs.EXTRA, ""));
         r.put("pause", sp.getBoolean(BlockerPrefs.PAUSE, false));
         r.put("pauseAsked", sp.getInt(BlockerPrefs.PAUSE_ASKED, 0));
@@ -161,6 +163,13 @@ public class BlockerPlugin extends Plugin {
     @PluginMethod
     public void testUnlock(PluginCall call) {
         if (BlockerPrefs.TEST_PHASE) BlockerPrefs.testUnlock(getContext(), call.getInt("minutes", 0));
+        status(call);
+    }
+
+    /** Modo foco: fecha tudo durante uns minutos (0 cancela, só nos primeiros 2 min). */
+    @PluginMethod
+    public void focus(PluginCall call) {
+        BlockerPrefs.focus(getContext(), call.getInt("minutes", 0));
         status(call);
     }
 

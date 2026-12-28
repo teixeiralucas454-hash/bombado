@@ -171,5 +171,5 @@ export async function blockLine(id: string) {
   const stalled = st.service && st.running === false;
   const off = !st.service || !st.enabled || stalled;
   el.classList.toggle('bad', off);
-  el.textContent = stalled ? 'O Android parou o bloqueio' : !st.service ? 'Bloqueio desligado: falta dar acesso' : !st.enabled ? 'Bloqueio desligado' : (st.testUntil ?? 0) > Date.now() ? `Emergência: tudo aberto até às ${new Date(st.testUntil!).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}` : st.freeTrip ? 'Férias: reels livres' : st.bedtimeNow ? 'Hora de dormir: tudo bloqueado' : st.homeNow || st.where === 'always' ? 'Bloqueio ligado' : 'Fora de casa: sem bloqueio';
+  el.textContent = stalled ? 'O Android parou o bloqueio' : !st.service ? 'Bloqueio desligado: falta dar acesso' : !st.enabled ? 'Bloqueio desligado' : (st.testUntil ?? 0) > Date.now() ? `Emergência: tudo aberto até às ${new Date(st.testUntil!).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}` : st.focusUntil ? `Modo foco até às ${new Date(st.focusUntil).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}` : st.freeTrip ? 'Férias: reels livres' : st.bedtimeNow ? 'Hora de dormir: tudo bloqueado' : st.homeNow || st.where === 'always' ? 'Bloqueio ligado' : 'Fora de casa: sem bloqueio';
 }
