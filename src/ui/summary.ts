@@ -1,6 +1,6 @@
 // Ecrã de fim de treino: XP a subir, baú para abrir, conquistas e subidas de nível.
 import { EX } from '../data/exercises';
-import { WORKOUTS } from '../data/plan';
+import { kgText, WORKOUTS } from '../data/plan';
 import type { Summary } from '../game/finish';
 import { confetti, fx } from '../game/fx';
 import { questLabel, QUEST_XP } from '../game/quests';
@@ -24,8 +24,8 @@ export function summaryScreen(s: Summary) {
     <section class="mins-card"><div><b>+${s.minutes - s.lost}</b><span>min de reels</span></div><small>Saldo: ${s.balance} min</small></section>
     ${s.lost ? `<p class="small muted bankfull">Ganhaste ${s.minutes} min, mas o saldo está cheio. O máximo muda-se em Reels, Quanto vale.</p>` : ''}
     ${s.lines.length ? `<h3>Comparado com a última vez</h3><div class="list-card">${s.lines.map((l) => {
-      const hold = EX[l.ex]!.detect.kind === 'hold', d = l.diff;
-      return `<a class="li" href="#/train/ex/${l.ex}"><span>${EX[l.ex]!.name}</span><small>${l.sets.map((n) => (hold ? fmtTime(n) : n)).join(' · ')}${s.goals[l.ex] ? `. Próximo alvo: ${hold ? fmtTime(s.goals[l.ex]!) : s.goals[l.ex]}` : ''}</small><b class="${d && d > 0 ? 'up' : ''}">${d === null ? '1.ª vez' : d === 0 ? 'igual' : `${d > 0 ? '+' : '−'}${Math.abs(d)}${hold ? ' s' : ''}`}</b></a>`;
+      const hold = EX[l.ex]!.detect.kind === 'hold', d = l.diff, g = s.goals[l.ex];
+      return `<a class="li" href="#/train/ex/${l.ex}"><span>${EX[l.ex]!.name}</span><small>${l.sets.map((n) => (hold ? fmtTime(n) : n)).join(' · ')}${l.kg ? ` com ${kgText(l.kg)}` : ''}${g ? `. Próximo alvo: ${hold ? fmtTime(g.target) : g.target}${g.kg ? ` com ${kgText(g.kg)} na mochila` : ''}` : ''}</small><b class="${l.dkg > 0 || (!l.dkg && d && d > 0) ? 'up' : ''}">${d === null ? '1.ª vez' : l.dkg ? `${l.dkg > 0 ? '+' : '−'}${kgText(Math.abs(l.dkg))}` : d === 0 ? 'igual' : `${d > 0 ? '+' : '−'}${Math.abs(d)}${hold ? ' s' : ''}`}</b></a>`;
     }).join('')}</div>` : ''}
     <section class="card xpcard">
       <div class="big-xp">+<b id="xpGain">0</b> XP</div>

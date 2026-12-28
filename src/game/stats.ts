@@ -23,8 +23,8 @@ export function weeklyReps(history: SessionLog[], weeks = 8, now = new Date()) {
 /** Cada treino em que se fez um exercício, do mais antigo para o mais recente. */
 export function exerciseLog(history: SessionLog[], ex: string) {
   return history.flatMap((h) => {
-    const sets = h.sets.filter((x) => x.ex === ex && x.done > 0).map((x) => x.done);
-    return sets.length ? [{ date: h.date, sets, best: Math.max(...sets) }] : [];
+    const done = h.sets.filter((x) => x.ex === ex && x.done > 0), sets = done.map((x) => x.done);
+    return sets.length ? [{ date: h.date, sets, best: Math.max(...sets), kg: Math.max(...done.map((x) => x.w ?? 0)) }] : [];
   });
 }
 
@@ -33,14 +33,17 @@ export interface ExLine {
   sets: number[];
   /** Diferença para a última vez, nas séries que as duas têm em comum. null se é a primeira. */
   diff: number | null;
+  /** Quilos na mochila, e a diferença: com outro peso, as reps não se comparam. */
+  kg: number;
+  dkg: number;
 }
 /** O treino que acabou, exercício a exercício, comparado com a última vez de cada um. */
 export function compareLast(before: SessionLog[], sets: SetLog[]): ExLine[] {
   const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
   return [...new Set(sets.filter((x) => x.done > 0).map((x) => x.ex))].map((ex) => {
-    const now = sets.filter((x) => x.ex === ex && x.done > 0).map((x) => x.done);
-    const prev = exerciseLog(before, ex).pop()?.sets, n = Math.min(now.length, prev?.length ?? 0);
-    return { ex, sets: now, diff: prev ? sum(now.slice(0, n)) - sum(prev.slice(0, n)) : null };
+    const mine = sets.filter((x) => x.ex === ex && x.done > 0), now = mine.map((x) => x.done), kg = Math.max(...mine.map((x) => x.w ?? 0));
+    const last = exerciseLog(before, ex).pop(), prev = last?.sets, dkg = last ? kg - last.kg : 0, n = Math.min(now.length, prev?.length ?? 0);
+    return { ex, sets: now, diff: prev ? sum(now.slice(0, n)) - sum(prev.slice(0, n)) : null, kg, dkg };
   });
 }
 
@@ -74,7 +77,7 @@ export function weeksToGoal(history: SessionLog[], exIds: string[], goal: number
   const ids = new Set(exIds);
   const ys = history
     .filter((h) => h.complete)
-    .map((h) => Math.max(0, ...h.sets.filter((s) => ids.has(s.ex) && !s.manual).map((s) => s.done)))
+    .map((h) => Math.max(0, ...h.sets.filter((s) => ids.has(s.ex) && !s.manual && !s.w).map((s) => s.done)))
     .filter((v) => v > 0)
     .slice(-8);
   if (ys.length < 4) return null;

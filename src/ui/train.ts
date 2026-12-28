@@ -1,6 +1,6 @@
 // Treino: começar, exercícios, níveis, dias e material, férias e pausas.
 import { EX } from '../data/exercises';
-import { buildWorkout, coach, initialSlots, todayKind, WORKOUTS } from '../data/plan';
+import { buildWorkout, coach, dropPack, kgText, initialSlots, todayKind, WORKOUTS } from '../data/plan';
 import { weakPoint } from '../game/body';
 import { canChangeAt, stampChange } from '../game/extras';
 import { primeAudio } from '../game/fx';
@@ -69,7 +69,7 @@ function levels() {
     const st = state.slots[d.id] ?? { idx: 0, target: 0 }, max = EX[d.chain[st.idx]!]!.range[1];
     return `<section class="card path">${d.chain.map((id, i) => {
       const e = EX[id]!, cls = i < st.idx ? 'got' : i === st.idx ? 'cur' : 'lock';
-      return `<div class="node ${cls}">${exFigure(e, 'tiny')}<small>${e.name}</small>${i < st.idx ? `<em>${icon('check', 12)} dominado</em>` : i > st.idx ? `<em>${icon('lock', 14)}</em>` : d.chain[i + 1] ? `<div class="qbar"><i style="width:${(Math.min(1, st.target / max) * 100).toFixed(0)}%"></i></div><em>${st.target} de ${max}</em>` : '<em>nível máximo</em>'}</div>`;
+      return `<div class="node ${cls}">${exFigure(e, 'tiny')}<small>${e.name}</small>${i < st.idx ? `<em>${icon('check', 12)} dominado</em>` : i > st.idx ? `<em>${icon('lock', 14)}</em>` : d.chain[i + 1] ? `<div class="qbar"><i style="width:${(Math.min(1, st.target / max) * 100).toFixed(0)}%"></i></div><em>${st.target} de ${max}</em>` : `<em>${st.kg ? `mochila, ${kgText(st.kg)}` : 'nível máximo'}</em>`}</div>`;
     }).join('<span class="arrow">›</span>')}</section>`;
   }).join('')}`;
 }
@@ -103,11 +103,12 @@ export function planFields(p: Profile | null) {
       <option value="weekend" ${p?.split === 'weekend' ? 'selected' : ''}>Corpo inteiro, e treino rápido nos outros dias</option>
       <option value="ppl" ${p?.split === 'ppl' ? 'selected' : ''}>Empurrar, puxar e pernas (3 ou mais dias)</option></select></label>
     <label class="toggle"><input type="checkbox" name="holidays" ${p?.holidays !== false ? 'checked' : ''}><span>Feriados contam como dia de treino</span></label>
-    <label class="toggle"><input type="checkbox" name="dumbbells" ${p?.dumbbells ? 'checked' : ''}><span>Tenho halteres</span></label>`;
+    <label class="toggle"><input type="checkbox" name="dumbbells" ${p?.dumbbells ? 'checked' : ''}><span>Tenho halteres</span></label>
+    <label class="toggle"><input type="checkbox" name="pack" ${p?.pack !== false ? 'checked' : ''}><span>Juntar peso numa mochila quando ficar fácil</span></label>`;
 }
 export function readPlan(f: FormData) {
   const nums = (k: string) => f.getAll(k).map(Number);
-  return { days: nums('days'), gymDays: nums('gym'), dumbbells: f.get('dumbbells') === 'on', split: f.get('split') === 'auto' ? undefined : (f.get('split') as Profile['split']), holidays: f.get('holidays') === 'on' };
+  return { days: nums('days'), gymDays: nums('gym'), dumbbells: f.get('dumbbells') === 'on', split: f.get('split') === 'auto' ? undefined : (f.get('split') as Profile['split']), holidays: f.get('holidays') === 'on', pack: f.get('pack') === 'on' };
 }
 
 function planScreen() {
@@ -134,6 +135,7 @@ function planScreen() {
       state.slots = { ...state.slots, ...initialSlots(next) };
     }
     state.profile = next;
+    if (!next.pack) dropPack(state);
     save();
     toast('Plano guardado');
     location.replace('#/train');
@@ -219,7 +221,7 @@ export function workoutPreview(kind: WorkoutKind) {
     <h3>${items.length} exercícios</h3>
     ${items.map((i) => {
       const e = EX[i.ex]!, m = mate(i);
-      return `<article class="card ex">${exFigure(e)}<div><h3>${e.name}</h3><p class="muted small">${e.muscles}</p><p class="target">${i.sets} × ${i.hold ? fmtTime(i.target) : `${i.target} reps`}</p>${i.test || i.drop ? `<small class="acc">${i.test ? '1.ª série ao máximo (teste do mês)' : 'Última série em drop set'}</small>` : ''}${m ? `<small class="muted">A alternar com ${EX[m.ex]!.name}</small>` : ''}</div></article>`;
+      return `<article class="card ex">${exFigure(e)}<div><h3>${e.name}</h3><p class="muted small">${e.muscles}</p><p class="target">${i.sets} × ${i.hold ? fmtTime(i.target) : `${i.target} reps`}${i.kg ? ` com ${kgText(i.kg)}` : ''}</p>${i.test || i.drop ? `<small class="acc">${i.test ? '1.ª série ao máximo (teste do mês)' : 'Última série em drop set'}</small>` : ''}${m ? `<small class="muted">A alternar com ${EX[m.ex]!.name}</small>` : ''}</div></article>`;
     }).join('')}
     <div class="sticky stack">${state.settings.warmup && kind !== 'mobility'
       ? '<button class="btn primary" data-action="warm">Aquecer 2 min e começar</button><button class="btn secondary" data-action="go">Começar sem aquecer</button>'

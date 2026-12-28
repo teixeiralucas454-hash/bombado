@@ -158,6 +158,8 @@ export interface SetLog {
   e?: 0 | 1 | 2;
   /** Série máxima do teste do mês. */
   t?: boolean;
+  /** Quilos na mochila. */
+  w?: number;
   /** Reps acrescentadas com "+1 rep" numa série com câmara (já incluídas em done): também valem um terço. */
   m?: number;
 }
@@ -181,6 +183,8 @@ export interface SessionLog {
 export interface SlotState {
   idx: number; // posição na escada de progressão
   target: number;
+  /** Quilos na mochila, no topo da escada. */
+  kg?: number;
 }
 
 export interface Profile {
@@ -197,6 +201,8 @@ export interface Profile {
   split?: 'ppl' | 'weekend';
   /** Feriados contam como dia de treino. */
   holidays?: boolean;
+  /** Pôr peso numa mochila quando o último exercício da escada fica fácil (por defeito, sim). */
+  pack?: boolean;
 }
 
 export interface Settings {

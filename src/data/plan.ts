@@ -130,6 +130,24 @@ export function initialSlots(p: Profile): Record<string, SlotState> {
   return slots;
 }
 
+/** Exercícios do topo de uma escada que levam mochila às costas sem tapar o corpo à câmara, e o máximo de quilos. */
+const PACK: Record<string, number> = { 'decline-pushup': 20, 'bulgarian-squat': 20, lunge: 20, pullup: 10 }; // muitas barras de porta aguentam 100 a 130 kg
+export const kgText = (kg?: number) => (kg ? `${String(kg).replace('.', ',')} kg` : '');
+/** O bloco em que este exercício já leva mochila (está no topo e é o que se faz agora). */
+export function packSlot(s: State, ex: string): { id: string; max: number } | null {
+  const def = Object.values(SLOT_DEFS).find((d) => d.chain[d.chain.length - 1] === ex);
+  return PACK[ex] && def && s.profile?.pack !== false && s.slots[def.id]?.idx === def.chain.length - 1 ? { id: def.id, max: PACK[ex]! } : null;
+}
+/** Desligar a mochila: volta às reps do topo sem peso. */
+export function dropPack(s: State) {
+  for (const [id, st] of Object.entries(s.slots)) {
+    if (!st.kg) continue;
+    const chain = SLOT_DEFS[id]?.chain;
+    if (chain) st.target = Math.max(st.target, EX[chain[Math.min(st.idx, chain.length - 1)]!]!.range[1]);
+    delete st.kg;
+  }
+}
+
 export interface PlannedItem {
   slot: string;
   ex: string;
@@ -142,6 +160,8 @@ export interface PlannedItem {
   drop?: boolean;
   /** Teste de força do mês: 1.ª série ao máximo. */
   test?: boolean;
+  /** Quilos na mochila. */
+  kg?: number;
 }
 
 /**
@@ -192,13 +212,13 @@ export const GYM_SKIP: Record<GymPart, string[]> = {
 
 /** Como tornar mais difícil sem material de ginásio. */
 const HARDER: Record<string, string> = {
-  'decline-pushup': 'põe uma mochila com livros às costas (começa com 5 kg).',
+  'decline-pushup': 'desce em 4 s.',
   'diamond-pushup': 'põe uma mochila com livros às costas.',
   'archer-pushup': 'desce em 4 s para cada lado.',
   pushup: 'põe uma mochila com livros às costas.',
-  'bulgarian-squat': 'segura uma mochila cheia ao peito.',
+  'bulgarian-squat': 'desce em 4 s.',
   squat: 'segura uma mochila cheia ao peito.',
-  pullup: 'pendura uma mochila com livros ou faz a descida em 5 s.',
+  pullup: 'faz a descida em 5 s.',
   chinup: 'pendura uma mochila com livros.',
   'dead-hang': 'pendura-te numa toalha dobrada sobre a barra para treinar a pega.',
   'glute-bridge': 'faz numa perna só ou com a mochila na anca.',
@@ -277,7 +297,7 @@ export function coach(s: State, now = new Date(), kind?: WorkoutKind) {
     if (!def || !def.chain.length || !has(id)) continue;
     const ex = def.chain[Math.min(st.idx, def.chain.length - 1)]!;
     const best = (from: number, to: number) => {
-      const xs = s.history.filter((h) => h.complete && Date.parse(h.date) >= from && Date.parse(h.date) < to).flatMap((h) => h.sets.filter((l) => l.ex === ex && !l.manual).map((l) => l.done));
+      const xs = s.history.filter((h) => h.complete && Date.parse(h.date) >= from && Date.parse(h.date) < to).flatMap((h) => h.sets.filter((l) => l.ex === ex && !l.manual && (l.w ?? 0) === (st.kg ?? 0)).map((l) => l.done));
       return xs.length >= 2 ? Math.max(...xs) : null;
     };
     const recent = best(t - W3, t + 1), before = best(t - 2 * W3, t - W3);
@@ -291,7 +311,8 @@ export function coach(s: State, now = new Date(), kind?: WorkoutKind) {
       } else notes.push(`${EX[ex]!.name} parado há 3 semanas: +1 série para desbloquear.`);
     }
     // No topo da escada e com o alvo no máximo: sobe a carga em casa.
-    if (st.idx >= def.chain.length - 1 && st.target >= EX[ex]!.range[1] && HARDER[ex]) notes.push(`${EX[ex]!.name} está fácil: ${HARDER[ex]}`);
+    if (st.kg && !skip.has(id) && !test.has(id)) notes.push(`${EX[ex]!.name} com ${kgText(st.kg)} na mochila, às costas e bem apertada.`);
+    else if (st.idx >= def.chain.length - 1 && st.target >= EX[ex]!.range[1] && HARDER[ex] && !packSlot(s, ex)) notes.push(`${EX[ex]!.name} está fácil: ${HARDER[ex]}`);
   }
   return { factor, setsDelta, skip, extra, drop, test, pain, notes, deload };
 }
@@ -324,7 +345,9 @@ export function buildWorkout(kind: WorkoutKind, s: State, now = new Date()): Pla
       const [lo] = EX[ex]!.range;
       const target = back < 1 && !mob ? Math.max(lo, Math.round(st.target * back)) : st.target;
       const test = (!light && c?.test.has(d.id)) || undefined;
-      return { slot: d.id, ex, sets, target, hold: isHold(ex), noProgress: light || mob || undefined, drop: c?.drop.has(d.id) || undefined, test };
+      return { slot: d.id, ex, sets, target, hold: isHold(ex), noProgress: light || mob || undefined, drop: c?.drop.has(d.id) || undefined, test,
+        // O teste do mês e a mini-série são sem peso, para se compararem e para começarem já.
+        kg: (!test && kind !== 'snack' && packSlot(s, ex) && st.kg) || undefined };
     });
 }
 
@@ -359,15 +382,16 @@ export interface Unlock {
 /**
  * Aplica a sobrecarga progressiva depois de um treino:
  * todas as séries cumpridas → +1 rep (ou +5 s), +2 se foi fácil, igual se quase falhou; acima do intervalo → exercício
- * seguinte da escada; num dia leve só sobe se chegou ao alvo normal; muito abaixo do alvo → alvo desce um pouco. O teste do mês sobe o alvo para 65% do máximo.
+ * seguinte da escada, ou, no topo, mais quilos na mochila; num dia leve só sobe se chegou ao alvo normal; muito abaixo do alvo → alvo desce um pouco. O teste do mês sobe o alvo para 65% do máximo.
  */
-export function progress(slots: Record<string, SlotState>, items: PlannedItem[], logs: SetLog[]): Unlock[] {
+export function progress(slots: Record<string, SlotState>, items: PlannedItem[], logs: SetLog[], pack = true): Unlock[] {
   const unlocks: Unlock[] = [];
   for (const it of items) {
     const def = SLOT_DEFS[it.slot];
     const st = slots[it.slot];
     const sets = logs.filter((l) => l.ex === it.ex);
     if (!def || !st || it.noProgress || sets.length < it.sets) continue;
+    if (st.kg && !it.kg) continue; // feito sem a mochila: não diz nada sobre o alvo com peso
     const ex = EX[it.ex]!;
     const avg = sets.reduce((a, l) => a + l.done, 0) / sets.length;
     const felt = sets.filter((l) => l.e !== undefined).map((l) => l.e!);
@@ -385,6 +409,11 @@ export function progress(slots: Record<string, SlotState>, items: PlannedItem[],
         st.idx++;
         st.target = EX[next]!.range[0];
         unlocks.push({ from: it.ex, to: next });
+      } else if (!next && pack && PACK[it.ex] && st.target > ex.range[1]) {
+        const kg = Math.min(PACK[it.ex]!, st.kg ? st.kg + 2.5 : 5);
+        // Mais peso pede menos reps; com o máximo de quilos, fica-se pelo topo.
+        st.target = kg === st.kg ? ex.range[1] : Math.max(ex.range[0], Math.round(ex.range[1] * 0.75));
+        st.kg = kg;
       }
     } else if (max) {
       // Depois de uma série ao máximo, as outras saem mais fracas: o teste sobe o alvo, nunca o desce.

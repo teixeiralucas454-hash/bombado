@@ -16,7 +16,7 @@ export const GOLD: Record<Part, number> = { shoulders: 1.6, chest: 1.3, arm: 0.4
 export const SLOTS: Record<Part, { label: string; slots: string[] }> = {
   shoulders: { label: 'ombros e costas', slots: ['push-vert', 'pull-main'] },
   chest: { label: 'peito', slots: ['push-main', 'db-press'] },
-  arm: { label: 'braços', slots: ['dips', 'db-curl'] },
+  arm: { label: 'braços', slots: ['dips', 'db-curl', 'pull-main'] },
   thigh: { label: 'pernas', slots: ['legs-main', 'goblet'] },
 };
 const DAY = 864e5;
@@ -74,7 +74,7 @@ export function targets(s: State, now = new Date()) {
   let perKg = 1.8, extra = 300, line = 'Pesa-te 1 a 3 vezes por semana e a app acerta as metas sozinha.';
   if (r !== null) {
     const pct = (r / kg) * 100;
-    const waists = s.measures.filter((m) => m.waist);
+    const waists = s.measures.filter((m) => m.waist && now.getTime() - at(m.date) < 60 * DAY); // as antigas já não dizem nada
     const w = waists.length > 1 ? waists[waists.length - 1]!.waist! - waists[waists.length - 2]!.waist! : 0;
     if (pct < -0.1) {
       perKg = 2.2;

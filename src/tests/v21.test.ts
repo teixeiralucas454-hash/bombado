@@ -13,7 +13,7 @@ const item = (ex: string, sets: number): PlannedItem => ({ slot: ex, ex, sets, t
 describe('comparar com a última vez', () => {
   const h = [log('2026-12-20T10:00:00Z', [set('pushup', 10), set('pushup', 9), set('pushup', 8)]), log('2026-12-22T10:00:00Z', [set('squat', 20)])];
   it('soma só as séries em comum e ignora as vazias', () => {
-    expect(compareLast(h, [set('pushup', 12), set('pushup', 10), set('pushup', 0), set('plank', 40)])).toEqual([
+    expect(compareLast(h, [set('pushup', 12), set('pushup', 10), set('pushup', 0), set('plank', 40)])).toMatchObject([
       { ex: 'pushup', sets: [12, 10], diff: 3 },
       { ex: 'plank', sets: [40], diff: null },
     ]);

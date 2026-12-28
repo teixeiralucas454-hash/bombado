@@ -1,6 +1,6 @@
 // Ecrã de treino com câmara: cada série só avança com repetições verificadas pela pose.
 import { EX } from '../data/exercises';
-import { buildWorkout, type PlannedItem } from '../data/plan';
+import { buildWorkout, kgText, type PlannedItem } from '../data/plan';
 import { finishSession, type Summary } from '../game/finish';
 import { confetti, fx, speak } from '../game/fx';
 import { comboMult, holdXpPerSec, repXp } from '../game/rewards';
@@ -98,6 +98,10 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
 
   /** A série que está a ser feita agora, ou null se ainda não tem nada. */
   function partial(): SetLog | null {
+    const p = measured();
+    return p && cur().it.kg ? { ...p, w: cur().it.kg } : p;
+  }
+  function measured(): SetLog | null {
     if (stepIdx >= steps.length || !tracker || (phase !== 'active' && phase !== 'done')) return null;
     const { it } = cur();
     if (manual) {
@@ -209,7 +213,8 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       <small class="tag">Exercício ${items.indexOf(it) + 1} de ${items.length}</small>
       <h2>${e.name}</h2>
       ${exFigure(e, 'big')}
-      <p class="target">${it.sets} série${it.sets > 1 ? 's' : ''} × ${it.hold ? fmtTime(it.target) : repsText(it.target)}</p>
+      <p class="target">${it.sets} série${it.sets > 1 ? 's' : ''} × ${it.hold ? fmtTime(it.target) : repsText(it.target)}${it.kg ? ` com ${kgText(it.kg)}` : ''}</p>
+      ${it.kg ? '<p class="small muted">Mochila às costas, bem apertada.</p>' : ''}
       <ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul>
       <p class="cam">${e.camera}</p>
       <button class="btn big" data-action="ready">Começar série</button>${cam ? HAND : ''}
@@ -217,13 +222,13 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       <button class="link" data-action="skip">Saltar exercício</button>
     </div>`);
     // Quem já está a treinar ficou longe do telemóvel: diz em voz alta o que vem a seguir.
-    if (cam && logs.length) speak(`${e.name}, ${it.hold ? `${it.target} segundos` : repsText(it.target)}. Levanta uma mão quando estiveres pronto.`);
+    if (cam && logs.length) speak(`${e.name}, ${it.hold ? `${it.target} segundos` : repsText(it.target)}${it.kg ? `, com ${kgText(it.kg).replace('kg', 'quilos')} na mochila` : ''}. Levanta uma mão quando estiveres pronto.`);
   }
 
   function prepareHud(it: PlannedItem, set: number) {
     const e = EX[it.ex]!;
     setText(el.exName, e.name);
-    setText(el.setInfo, `Série ${set} de ${it.sets}`);
+    setText(el.setInfo, `Série ${set} de ${it.sets}${it.kg ? ` · ${kgText(it.kg)}` : ''}`);
     setText(el.target, it.hold ? `/ ${fmtTime(it.target)}` : `/ ${it.target}`);
     setText(el.count, it.hold ? '0s' : '0');
     el.demo.innerHTML = exFigure(e, 'tiny');
@@ -408,7 +413,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         ${fixBar()}${effortBar()}
         <div class="row"><button class="btn secondary" data-action="less" aria-label="Tirar 15 segundos">−15 s</button><button class="btn secondary" data-action="more" aria-label="Juntar 15 segundos">+15 s</button></div>
         <button class="btn big" data-action="skipRest">Começar já</button>${cam ? HAND : ''}
-        <div class="next">${exFigure(ne, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : repsText(next.it.target)}</small></div></div>
+        <div class="next">${exFigure(ne, 'tiny')}<div><small>A seguir</small><b>${ne.name}</b><small>Série ${next.set} de ${next.it.sets} · ${next.it.hold ? fmtTime(next.it.target) : repsText(next.it.target)}${next.it.kg ? ` com ${kgText(next.it.kg)}` : ''}</small></div></div>
         ${move && known ? `<p class="small muted">${ne.camera}</p>` : ''}
         ${musicBar()}
       </div>`);
