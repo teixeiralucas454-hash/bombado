@@ -216,9 +216,10 @@ const weekKey = (d: Date) => dayKey(new Date(d.getFullYear(), d.getMonth(), d.ge
 
 /**
  * O treinador decide sozinho: descarga a cada 6.ª semana, menos intensidade com pouco sono,
- * exercícios trocados com dores, e +1 série onde estagnaste 3 semanas.
+ * exercícios trocados com dores, e +1 série onde estagnaste 3 semanas. Com `kind`, só fala do que esse treino tem.
  */
-export function coach(s: State, now = new Date()) {
+export function coach(s: State, now = new Date(), kind?: WorkoutKind) {
+  const has = (id: string) => !kind || WORKOUTS[kind].slots.some((d) => d.id === id);
   const today = dayKey(now);
   const notes: string[] = [];
   let factor = comeback(s, now).factor;
@@ -245,18 +246,12 @@ export function coach(s: State, now = new Date()) {
       notes.push(`Dívida de sono de ${Math.round(debt)} h esta semana: treino um pouco mais leve até recuperares.`);
     }
   }
-  // Sobretreino: 5 ou mais treinos (casa + ginásio) em 7 dias.
-  const recent = new Set([
-    ...s.history.filter((h) => h.complete && !['snack', 'mobility'].includes(h.kind) && Date.parse(h.date) > now.getTime() - 7 * 864e5 && dayOf(h.date) !== today).map((h) => dayOf(h.date)),
-    ...s.checkins.filter((c) => c < today && Date.parse(c) > now.getTime() - 7 * 864e5),
-  ]);
-  if (recent.size >= 5) {
+  // Sobretreino: os seis dias antes de hoje, todos com treino (casa ou ginásio). Um plano de cinco dias não conta.
+  const active = new Set([...s.history.filter((h) => h.complete && !['snack', 'mobility'].includes(h.kind)).map((h) => dayOf(h.date)), ...s.checkins]);
+  if ([1, 2, 3, 4, 5, 6].every((i) => active.has(dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i))))) {
     factor *= 0.9;
-    notes.push(`Já são ${recent.size} treinos em 7 dias: hoje mais leve. O músculo cresce no descanso.`);
+    notes.push('Seis dias seguidos sem descanso: hoje mais leve. O músculo cresce quando paras.');
   }
-  // Teste de força mensal: o 1.º treino do mês.
-  const test = !s.history.some((h) => h.complete && dayOf(h.date).startsWith(today.slice(0, 7)) && !['snack', 'mobility'].includes(h.kind)) && s.history.some((h) => h.complete);
-  if (test) notes.push('Teste de força do mês: na 1.ª série de flexões e de barras faz o máximo que conseguires.');
   const pain = (s.pain ?? []).find((x) => x.date === today)?.areas ?? [];
   const skip = new Set(pain.flatMap((a) => PAIN_SKIP[a]));
   const gp = gymRecent(s, now);
@@ -264,6 +259,14 @@ export function coach(s: State, now = new Date()) {
     gp.forEach((p) => GYM_SKIP[p].forEach((id) => skip.add(id)));
     notes.push(`Fizeste ${gp.join(', ')} no ginásio: hoje esses descansam.`);
   }
+  // Teste de força mensal: a 1.ª vez que flexões e barras calham no mês. Num dia leve fica para o treino seguinte.
+  const test = new Set<string>();
+  if (factor >= 1 && !deload && s.history.some((h) => h.complete))
+    for (const id of ['push-main', 'pull-main']) {
+      const chain = SLOT_DEFS[id]!.chain;
+      if (has(id) && !skip.has(id) && !s.history.some((h) => dayOf(h.date).startsWith(today.slice(0, 7)) && h.sets.some((x) => x.t && chain.includes(x.ex)))) test.add(id);
+    }
+  if (test.size) notes.push(`Teste de força do mês: na 1.ª série de ${test.size > 1 ? 'flexões e na de barra' : test.has('push-main') ? 'flexões' : 'barra'} faz o máximo que conseguires.`);
   if (pain.length) notes.push(`Dores em ${pain.join(' e ')}: tirámos os exercícios que puxam por aí e juntámos mobilidade.`);
   // Estagnação: o melhor das últimas 3 semanas não passa o das 3 anteriores.
   const extra = new Set<string>();
@@ -271,7 +274,7 @@ export function coach(s: State, now = new Date()) {
   const t = now.getTime(), W3 = 21 * 864e5;
   for (const [id, st] of Object.entries(s.slots)) {
     const def = SLOT_DEFS[id];
-    if (!def || !def.chain.length) continue;
+    if (!def || !def.chain.length || !has(id)) continue;
     const ex = def.chain[Math.min(st.idx, def.chain.length - 1)]!;
     const best = (from: number, to: number) => {
       const xs = s.history.filter((h) => h.complete && Date.parse(h.date) >= from && Date.parse(h.date) < to).flatMap((h) => h.sets.filter((l) => l.ex === ex && !l.manual).map((l) => l.done));
@@ -297,13 +300,19 @@ export function coach(s: State, now = new Date()) {
 export function buildWorkout(kind: WorkoutKind, s: State, now = new Date()): PlannedItem[] {
   const dumbbells = s.profile?.dumbbells ?? false;
   const light = kind === 'quick' || kind === 'snack' || kind === 'mobility';
-  const c = kind === 'mobility' ? null : coach(s, now);
+  const c = kind === 'mobility' ? null : coach(s, now, kind);
   const back = c?.factor ?? 1;
   const weak = new Set(weakPoint(s).slots);
-  const pick = kind === 'snack' ? snackSlot(s, now) : null;
-  const slots = WORKOUTS[kind].slots.filter((d) => (dumbbells || !d.dumbbells) && (!pick || d.id === pick) && !c?.skip.has(d.id));
+  let pick = kind === 'snack' ? snackSlot(s, now) : null;
+  // A mini-série desbloqueia minutos: há sempre uma. Com dores na zona escolhida, vai a outra.
+  if (pick && c?.skip.has(pick)) {
+    const other = pick === 'push-main' ? 'legs-main' : 'push-main';
+    if (!c.skip.has(other)) pick = other;
+  }
+  let slots = WORKOUTS[kind].slots.filter((d) => (dumbbells || !d.dumbbells) && (pick ? d.id === pick : !c?.skip.has(d.id)));
   // Com dores, a mobilidade entra no fim (só nos treinos normais).
   if (c?.pain.length && !light) slots.push(...WORKOUTS.mobility.slots.filter((m) => m.id !== 'mob-hang' || !c.pain.includes('ombros')));
+  if (!slots.length) slots = WORKOUTS.mobility.slots; // tudo a descansar: solta o corpo
   return slots
     .map((d) => {
       const st = s.slots[d.id] ?? { idx: 0, target: EX[d.chain[0]!]!.range[0] };
@@ -314,7 +323,7 @@ export function buildWorkout(kind: WorkoutKind, s: State, now = new Date()): Pla
       const sets = light || mob ? d.sets : Math.max(1, d.sets + extra + (c?.setsDelta ?? 0));
       const [lo] = EX[ex]!.range;
       const target = back < 1 && !mob ? Math.max(lo, Math.round(st.target * back)) : st.target;
-      const test = !light && c?.test && (d.id === 'push-main' || d.id === 'pull-main') ? true : undefined;
+      const test = (!light && c?.test.has(d.id)) || undefined;
       return { slot: d.id, ex, sets, target, hold: isHold(ex), noProgress: light || mob || undefined, drop: c?.drop.has(d.id) || undefined, test };
     });
 }
@@ -326,6 +335,20 @@ export function nextKind(history: SessionLog[], p?: Profile | null): WorkoutKind
   const last = history.findLast((h) => h.complete && ROTATION.includes(h.kind));
   if (!last) return 'push';
   return ROTATION[(ROTATION.indexOf(last.kind) + 1) % ROTATION.length]!;
+}
+
+/**
+ * O treino a propor nesse dia: o próximo da rotação, ou o seguinte se o exercício principal está a descansar
+ * (ginásio de ontem, dores de hoje). O que ficou para trás volta logo depois.
+ */
+export function todayKind(s: State, now = new Date()): WorkoutKind {
+  const first = nextKind(s.history, s.profile), at = ROTATION.indexOf(first);
+  if (at < 0) return first;
+  const skip = new Set([
+    ...(gymRecent(s, now) ?? []).flatMap((p) => GYM_SKIP[p]),
+    ...((s.pain ?? []).find((x) => x.date === dayKey(now))?.areas ?? []).flatMap((a) => PAIN_SKIP[a]),
+  ]);
+  return [0, 1, 2].map((i) => ROTATION[(at + i) % 3]!).find((k) => !skip.has(WORKOUTS[k].slots[0]!.id)) ?? first;
 }
 
 export interface Unlock {
@@ -349,13 +372,13 @@ export function progress(slots: Record<string, SlotState>, items: PlannedItem[],
     const avg = sets.reduce((a, l) => a + l.done, 0) / sets.length;
     const felt = sets.filter((l) => l.e !== undefined).map((l) => l.e!);
     const effort = felt.length ? felt.reduce<number>((a, b) => a + b, 0) / felt.length : 1;
+    const max = sets.find((l) => l.t && !l.manual)?.done ?? 0, tested = Math.min(ex.range[1] + 1, Math.round(max * 0.65));
     if (sets.every((l) => l.done >= l.target)) {
       // Dia leve (pouco sono, descarga, regresso): cumprir um alvo reduzido não é sinal de estar mais forte.
       if (it.target < st.target && !sets.every((l) => l.done >= st.target)) continue;
       const easy = effort < 0.5;
       st.target += (it.hold ? 5 : 1) * (easy ? 2 : effort > 1.5 ? 0 : 1);
-      const max = sets.find((l) => l.t && !l.manual)?.done ?? 0;
-      if (max) st.target = Math.max(st.target, Math.min(ex.range[1] + 1, Math.round(max * 0.65)));
+      st.target = Math.max(st.target, tested);
       const next = def.chain[st.idx + 1];
       // Fácil e já perto do topo: passa à seguinte sem esperar pelas últimas reps.
       if (next && (st.target > ex.range[1] || (easy && st.target >= ex.range[1] * 0.85))) {
@@ -363,6 +386,9 @@ export function progress(slots: Record<string, SlotState>, items: PlannedItem[],
         st.target = EX[next]!.range[0];
         unlocks.push({ from: it.ex, to: next });
       }
+    } else if (max) {
+      // Depois de uma série ao máximo, as outras saem mais fracas: o teste sobe o alvo, nunca o desce.
+      st.target = Math.max(st.target, Math.min(ex.range[1], tested));
     } else if (avg < it.target * 0.6) {
       st.target = Math.max(ex.range[0], st.target - (it.hold ? 5 : 1));
     }

@@ -25,7 +25,7 @@ export function summaryScreen(s: Summary) {
     ${s.lost ? `<p class="small muted bankfull">Ganhaste ${s.minutes} min, mas o saldo está cheio. O máximo muda-se em Reels, Quanto vale.</p>` : ''}
     ${s.lines.length ? `<h3>Comparado com a última vez</h3><div class="list-card">${s.lines.map((l) => {
       const hold = EX[l.ex]!.detect.kind === 'hold', d = l.diff;
-      return `<a class="li" href="#/train/ex/${l.ex}"><span>${EX[l.ex]!.name}</span><small>${l.sets.map((n) => (hold ? fmtTime(n) : n)).join(' · ')}</small><b class="${d && d > 0 ? 'up' : ''}">${d === null ? '1.ª vez' : d === 0 ? 'igual' : `${d > 0 ? '+' : '−'}${Math.abs(d)}${hold ? ' s' : ''}`}</b></a>`;
+      return `<a class="li" href="#/train/ex/${l.ex}"><span>${EX[l.ex]!.name}</span><small>${l.sets.map((n) => (hold ? fmtTime(n) : n)).join(' · ')}${s.goals[l.ex] ? `. Próximo alvo: ${hold ? fmtTime(s.goals[l.ex]!) : s.goals[l.ex]}` : ''}</small><b class="${d && d > 0 ? 'up' : ''}">${d === null ? '1.ª vez' : d === 0 ? 'igual' : `${d > 0 ? '+' : '−'}${Math.abs(d)}${hold ? ' s' : ''}`}</b></a>`;
     }).join('')}</div>` : ''}
     <section class="card xpcard">
       <div class="big-xp">+<b id="xpGain">0</b> XP</div>

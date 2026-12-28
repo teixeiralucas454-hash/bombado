@@ -1,17 +1,17 @@
 // Lembretes de treino: avisos do Android, dia a dia, e evento no calendário para a versão web (puro, testável).
-import { dayKey, dayOf, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
+import { dayKey, dayOf, isTrainingDay, todayKind, WORKOUTS } from '../data/plan';
 import type { State } from '../types';
 import { awayNow } from './records';
 
 /** Dias a avisar nas próximas três semanas: os de treino, sem os já feitos nem as férias e pausas. */
 export function trainReminders(s: State, now = new Date()): { at: Date; body: string }[] {
   if (!s.profile || !s.settings.remind) return [];
-  const out: { at: Date; body: string }[] = [], short = WORKOUTS[nextKind(s.history, s.profile)].short;
+  const out: { at: Date; body: string }[] = [];
   for (let i = 0; i < 21; i++) {
     const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, s.settings.remindHour), k = dayKey(at);
     if (at <= now || !isTrainingDay(s.profile, at) || awayNow(s, k)) continue;
     if (s.checkins.includes(k) || s.history.some((h) => h.complete && dayOf(h.date) === k)) continue;
-    out.push({ at, body: `${short}: está pronto. Um toque e a câmara conta por ti.` });
+    out.push({ at, body: `${WORKOUTS[todayKind(s, at)].short}: está pronto. Um toque e a câmara conta por ti.` });
   }
   return out;
 }

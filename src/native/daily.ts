@@ -1,6 +1,6 @@
 // Tarefas da app Android depois de cada gravação: widget, resumo do dia, e o "compromisso" do bloqueio.
 import { EX } from '../data/exercises';
-import { buildWorkout, dayKey, dayOf, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
+import { buildWorkout, dayKey, dayOf, isTrainingDay, todayKind, WORKOUTS } from '../data/plan';
 import { screenBalance } from '../game/extras';
 import { awayNow } from '../game/records';
 import { photoReminder, trainReminders } from '../game/reminder';
@@ -40,7 +40,7 @@ export function missedYesterday(s: State, now = new Date()) {
 function widgetDay(s: State, now: Date) {
   const k = dayKey(now);
   const done = s.history.some((h) => h.complete && dayOf(h.date) === k) || s.checkins.includes(k);
-  const kind = s.profile ? nextKind(s.history, s.profile) : 'full';
+  const kind = s.profile ? todayKind(s, now) : 'full';
   const items = s.profile ? buildWorkout(kind, s, now) : [];
   const st = streak(s, now), away = awayNow(s, k), rest = !!s.profile && !isTrainingDay(s.profile, now);
   const text = done ? ['Treino de hoje feito', 'Descansa e come proteína']

@@ -1,6 +1,6 @@
 // Treino: começar, exercícios, níveis, dias e material, férias e pausas.
 import { EX } from '../data/exercises';
-import { buildWorkout, coach, initialSlots, nextKind, WORKOUTS } from '../data/plan';
+import { buildWorkout, coach, initialSlots, todayKind, WORKOUTS } from '../data/plan';
 import { weakPoint } from '../game/body';
 import { canChangeAt, stampChange } from '../game/extras';
 import { primeAudio } from '../game/fx';
@@ -31,7 +31,7 @@ const LIB: [string, string[]][] = [
 ];
 
 function start() {
-  const kind = nextKind(state.history, state.profile), weak = weakPoint(state), a = awayNow(state), next = awayNext(state);
+  const kind = todayKind(state), weak = weakPoint(state), a = awayNow(state), next = awayNext(state);
   const tile = (attr: string, ic: string, t: string, s: string) => `<button class="card start-tile" ${attr}><b>${icon(ic, 18)} ${t}</b><small class="muted">${s}</small></button>`;
   const r = recovery(state);
   return `<section class="hero k-${kind}"><p class="eyebrow">O próximo do plano</p><h2>${WORKOUTS[kind].short}</h2><p class="muted">${WORKOUTS[kind].name}</p>
@@ -206,7 +206,7 @@ export const resetTrip = () => (trip = null);
 // ---------------------------------------------------------------- antes do treino
 const AREAS: PainArea[] = ['ombros', 'pulsos', 'costas', 'joelhos'];
 export function workoutPreview(kind: WorkoutKind) {
-  const w = WORKOUTS[kind], items = buildWorkout(kind, state), notes = coach(state).notes;
+  const w = WORKOUTS[kind], items = buildWorkout(kind, state), notes = coach(state, new Date(), kind).notes;
   const sore = state.pain.find((x) => x.date === today())?.areas ?? [];
   const light = kind === 'mobility' || kind === 'snack';
   const go = () => (location.hash = `#/session/${kind}`);

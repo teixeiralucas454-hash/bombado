@@ -139,15 +139,17 @@ describe('treinador: mais regras', () => {
     expect(coach(s, now).notes.join(' ')).toMatch(/Dívida de sono/);
     const t = fresh();
     for (let d = 10; d <= 15; d++) t.history.push(done(day(2027, 1, d)));
-    expect(coach(t, now).notes.join(' ')).toMatch(/treinos em 7 dias/);
+    expect(coach(t, now).notes.join(' ')).toMatch(/sem descanso/);
   });
   it('1.º treino do mês é teste de força', () => {
     const s = fresh();
     s.history.push(done(day(2027, 1, 30)));
     const w = buildWorkout('full', s, day(2027, 2, 6));
     expect(w.find((i) => i.slot === 'push-main')?.test).toBe(true);
-    s.history.push(done(day(2027, 2, 6)));
-    expect(buildWorkout('full', s, day(2027, 2, 7)).find((i) => i.slot === 'push-main')?.test).toBeUndefined();
+    s.history.push({ ...done(day(2027, 2, 6)), sets: [{ ex: 'pushup', done: 20, target: 8, t: true }] });
+    const next = buildWorkout('full', s, day(2027, 2, 7));
+    expect(next.find((i) => i.slot === 'push-main')?.test).toBeUndefined();
+    expect(next.find((i) => i.slot === 'pull-main')?.test).toBe(true); // as barras ainda não foram testadas
   });
 });
 

@@ -26,6 +26,8 @@ export interface Summary {
   streak: number;
   complete: boolean;
   perfect: boolean;
+  /** Alvos que subiram para a próxima vez, por exercício. */
+  goals: Record<string, number>;
   /** O que se fez em cada exercício, comparado com a última vez. */
   lines: ExLine[];
   /** Qualidade média das reps vistas pela câmara (0..1), ou null se não viu nenhuma. */
@@ -77,7 +79,9 @@ export function finishSession(
   const gained = Math.round(repXp) + bonuses.reduce((a, b) => a + b.xp, 0);
   s.xp += gained;
 
+  const was = Object.fromEntries(items.map((it) => [it.slot, s.slots[it.slot]?.target ?? 0]));
   const unlocks = complete ? progress(s.slots, items, logs) : [];
+  const goals = Object.fromEntries(items.filter((it) => (s.slots[it.slot]?.target ?? 0) > was[it.slot]! && !unlocks.some((u) => u.from === it.ex)).map((it) => [it.ex, s.slots[it.slot]!.target]));
   let chest: Chest | null = null;
   if (complete) {
     chest = rollChest(s.titles);
@@ -103,7 +107,7 @@ export function finishSession(
   return {
     kind, reps, minutes, balance: screenBalance(s), lost, repXp: Math.round(repXp), bonuses, xpBefore, xpAfter: s.xp, unlocks,
     achievements: achievements.map(({ icon, name, desc, xp }) => ({ icon, name, desc, xp })),
-    chest, streak: st, complete, perfect, quality, quests: qs.done, dailyChest: qs.chest, lines,
+    chest, streak: st, complete, perfect, quality, quests: qs.done, dailyChest: qs.chest, lines, goals,
   };
 }
 

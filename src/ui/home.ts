@@ -1,5 +1,5 @@
 // Hoje: o treino do dia e o estado de cada área numa linha. Nada se configura aqui.
-import { buildWorkout, coach, comeback, dayKey, dayOf, isGymDay, isTrainingDay, nextKind, WORKOUTS } from '../data/plan';
+import { buildWorkout, coach, comeback, dayKey, dayOf, isGymDay, isTrainingDay, todayKind, WORKOUTS } from '../data/plan';
 import { isHoliday } from '../data/holidays';
 import { targets } from '../game/body';
 import { bankCap, gymMinNow, screenBalance } from '../game/extras';
@@ -49,7 +49,7 @@ export function home() {
   // Dia de ginásio em que não dá para ir: escolhe-se treinar em casa (fica guardado só para hoje).
   const atHomeToday = localStorage.getItem(HOME_SWAP) === key;
   const gymDay = isGymDay(p, now) && !atHomeToday;
-  const main = nextKind(state.history, p);
+  const main = todayKind(state, doneToday ? new Date(now.getTime() + 864e5) : now);
   // Plano de fim de semana: nos dias úteis propõe o treino rápido (opcional, dá minutos de reels).
   const quickDay = main === 'full' && !training && !isGymDay(p, now);
   const kind = quickDay ? 'quick' : main;
@@ -67,7 +67,7 @@ export function home() {
   }).join('');
 
   // Uma frase só: o aviso do treinador se houver, senão uma frase do dia.
-  const line = back.factor < 1 ? `Voltas ao fim de ${back.days} dias: hoje é mais leve para entrares bem.` : coach(state, now).notes[0] ?? MOTTO[(now.getDate() + now.getMonth()) % MOTTO.length]!;
+  const line = back.factor < 1 ? `Voltas ao fim de ${back.days} dias: hoje é mais leve para entrares bem.` : coach(state, now, kind).notes[0] ?? MOTTO[(now.getDate() + now.getMonth()) % MOTTO.length]!;
   const mins = planMinutes(items, state.settings.alternate, state.settings.restSec);
   const go = (label: string, k: WorkoutKind = kind) => `<button class="btn primary" data-action="go" data-kind="${k}">${icon('play', 20)} ${label}</button>`;
   const plan = `<a class="btn text" href="#/workout/${kind}">Ver o plano</a>`;
