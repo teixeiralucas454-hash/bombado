@@ -1,13 +1,14 @@
 // Página de um exercício: começar, recorde, evolução, últimas vezes e técnica.
 import { EX } from '../data/exercises';
 import { dayOf, kgText, packSlot } from '../data/plan';
-import { exerciseLog } from '../game/stats';
+import { challengeBest, exerciseLog } from '../game/stats';
 import { save, state } from '../store';
 import { lineChart } from './charts';
 import { app, bind, fmtTime } from './dom';
 import { sessionSheet } from './day';
 import { exFigure } from './figure';
 import { icon } from './icons';
+import { CHALLENGES } from './train';
 import { dayText, empty, head, nav, shortDay } from './shell';
 
 export function exerciseScreen(id: string) {
@@ -16,11 +17,13 @@ export function exerciseScreen(id: string) {
   const hold = e.detect.kind === 'hold', show = (n: number) => (hold ? fmtTime(n) : String(n));
   const log = exerciseLog(state.history, id), best = state.bests[id], last = log[log.length - 1];
   const recent = log.slice(-12), first = recent[0];
+  const chal = challengeBest(state.history, id);
   const pack = packSlot(state, id), st = pack && state.slots[pack.id]!;
   app.innerHTML = `<main class="screen">${head({ title: e.name, back: ['#/train/exercises', 'Exercícios'] })}
     <p class="muted">${e.muscles}</p>
     ${exFigure(e, 'big')}
     <a class="btn primary" href="#/session/free/${id}">${icon('play', 20)} Fazer agora</a>
+    ${CHALLENGES.includes(id) ? `<a class="btn secondary" href="#/session/challenge/${id}">${icon('timer', 18)} Desafio de 1 minuto${chal ? `, recorde ${chal}` : ''}</a>` : ''}
     ${pack && st ? `<section class="card"><div class="stepper"><span>Peso na mochila<small class="muted">No plano: ${st.target} reps por série</small></span><button class="btn secondary" data-action="kg" data-d="-2.5" aria-label="Menos 2,5 kg" ${st.kg ? '' : 'disabled'}>−</button><b>${st.kg ? String(st.kg).replace('.', ',') : 0}</b><button class="btn secondary" data-action="kg" data-d="2.5" aria-label="Mais 2,5 kg" ${(st.kg ?? 0) >= pack.max ? 'disabled' : ''}>+</button></div>
       <p class="muted small">Em quilos, às costas e bem apertada. O plano junta peso sozinho quando chegas a ${e.range[1]} reps.${id === 'pullup' ? ' Vê antes quanto aguenta a tua barra, contigo e com a mochila.' : ''}</p></section>` : ''}
     ${log.length

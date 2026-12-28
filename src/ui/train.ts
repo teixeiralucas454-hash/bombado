@@ -5,6 +5,7 @@ import { weakPoint } from '../game/body';
 import { canChangeAt, stampChange } from '../game/extras';
 import { primeAudio } from '../game/fx';
 import { awayNext, awayNow, daysBetween, endAway, freeDay, setAway } from '../game/records';
+import { challengeBest } from '../game/stats';
 import { GROUPS, recovery } from '../game/recovery';
 import { pairs, planMinutes } from '../game/sequence';
 import { save, state } from '../store';
@@ -12,6 +13,7 @@ import type { PainArea, Profile, WorkoutKind } from '../types';
 import { $, app, bind, esc, fmtTime, toast } from './dom';
 import { exFigure } from './figure';
 import { startWorkout } from './home';
+import { ownList } from './own';
 import { icon } from './icons';
 import { lockLine, watchLocks } from './lock';
 import { isAndroidApp } from '../native/blocker';
@@ -22,13 +24,25 @@ export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 export const dayNames = () => WEEK_ORDER.filter((d) => state.profile?.days.includes(d)).map((d) => DAYS[d]).join(', ') || 'nenhum dia';
 
 const DISC = ['k-push', 'k-pull', 'k-legs', 'k-mobility', 'k-gym'];
-const LIB: [string, string[]][] = [
+export const LIB: [string, string[]][] = [
   ['Empurrar', ['incline-pushup', 'knee-pushup', 'pushup', 'diamond-pushup', 'archer-pushup', 'decline-pushup', 'pike-pushup', 'bench-dip', 'plank']],
   ['Puxar, na barra da porta', ['pullup-negative', 'chinup', 'pullup', 'dead-hang', 'hanging-knee-raise', 'leg-raise']],
   ['Pernas', ['squat', 'bulgarian-squat', 'lunge', 'glute-bridge', 'wall-sit']],
   ['Mobilidade', ['deep-squat', 'hip-flexor', 'doorway-stretch']],
   ['Halteres', ['goblet-squat', 'db-row', 'db-curl', 'db-press', 'rdl']],
 ];
+
+/** Desafio de 1 minuto: os exercícios que se fazem depressa e que a câmara conta bem de frente. */
+export const CHALLENGES = ['pushup', 'squat', 'pullup', 'lunge', 'bench-dip'];
+async function challenge() {
+  const ex = await choose('Desafio de 1 minuto', 'Quantas reps fazes em 60 segundos? Podes parar e voltar. Todas dão minutos.', CHALLENGES.map((id) => {
+    const best = challengeBest(state.history, id);
+    return [id, `${EX[id]!.name}${best ? ` · recorde ${best}` : ''}`, 'secondary'];
+  }));
+  if (!ex) return;
+  primeAudio();
+  location.hash = `#/session/challenge/${ex}`;
+}
 
 function start() {
   const kind = todayKind(state), weak = weakPoint(state), a = awayNow(state), next = awayNext(state);
@@ -37,7 +51,8 @@ function start() {
   return `<section class="hero k-${kind}"><p class="eyebrow">O próximo do plano</p><h2>${WORKOUTS[kind].short}</h2><p class="muted">${WORKOUTS[kind].name}</p>
       <button class="btn primary" data-action="go" data-kind="${kind}">${icon('play', 20)} Começar</button><a class="btn text" href="#/workout/${kind}">Ver o plano</a></section>
     <h3>Outros treinos</h3>
-    <section class="starts three">${tile('data-action="go" data-kind="quick"', 'timer', '15 min', 'corpo inteiro')}${tile('data-action="snack"', 'bolt', '5 min', 'uma série')}${tile('data-action="go" data-kind="mobility"', 'stretch', 'Mobilidade', 'soltar o corpo')}</section>
+    <section class="starts four">${tile('data-action="go" data-kind="quick"', 'timer', '15 min', 'corpo inteiro')}${tile('data-action="snack"', 'bolt', '5 min', 'uma série')}${tile('data-action="challenge"', 'trophy', '1 min', 'desafio de reps')}${tile('data-action="go" data-kind="mobility"', 'stretch', 'Mobilidade', 'soltar o corpo')}</section>
+    <h3>Os teus treinos</h3>${ownList()}
     <h3>O teu plano</h3>
     ${menu([
       row({ ic: 'calendar', href: '#/train/plan', title: 'Dias e material', sub: dayNames() }),
@@ -85,6 +100,7 @@ export function trainScreen(tab = '') {
   if (q) q.oninput = () => ($('#lib').innerHTML = library((query = q.value)));
   bind(app, {
     go: (el) => startWorkout(el.dataset.kind as WorkoutKind),
+    challenge,
     snack: () => {
       primeAudio();
       location.hash = '#/session/snack';

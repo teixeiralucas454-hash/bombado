@@ -6,6 +6,7 @@ import type { Summary } from './game/finish';
 import { applyShields } from './game/rewards';
 import { onFull, save, state } from './store';
 import type { WorkoutKind } from './types';
+import { EX } from './data/exercises';
 import { app, goHome, modal, report, toast } from './ui/dom';
 import { openDraft, recoverDraft } from './game/draft';
 import { exerciseScreen } from './ui/exercise';
@@ -16,6 +17,7 @@ import { reelsScreen } from './ui/reels';
 import { settingsScreen } from './ui/settings';
 import { sleepScreen } from './ui/sleep';
 import { loginScreen, onboarding } from './ui/start';
+import { ownScreen } from './ui/own';
 import { resetTrip, trainScreen, workoutPreview } from './ui/train';
 import { initUpdates } from './ui/pwa';
 import { cloudEnabled, hasSession } from './cloud/config';
@@ -107,6 +109,7 @@ function draw(): unknown {
       return loginScreen();
     case 'train':
       if (arg !== 'pause') resetTrip();
+      if (arg === 'own') return ownScreen(extra ?? 'new');
       return arg === 'ex' ? exerciseScreen(extra ?? '') : trainScreen(arg);
     case 'food':
       return foodScreen(arg);
@@ -125,8 +128,10 @@ function draw(): unknown {
       return workoutPreview(kind);
     }
     case 'session': {
-      const free = arg === 'free' && extra ? decodeURIComponent(extra) : undefined;
-      const kind = free ? 'snack' : KINDS.includes(arg as WorkoutKind) ? (arg as WorkoutKind) : 'push';
+      const timed = arg === 'challenge', free = (arg === 'free' || timed) && extra ? decodeURIComponent(extra) : undefined;
+      const routine = arg === 'custom' && !resume ? state.routines?.find((r) => r.id === extra) : undefined;
+      if ((arg === 'custom' && !routine && !resume) || (free && !EX[free])) return void location.replace('#/train');
+      const kind = arg === 'custom' ? 'custom' : free ? 'snack' : KINDS.includes(arg as WorkoutKind) ? (arg as WorkoutKind) : 'push';
       // A câmara e o MediaPipe só são carregados quando se começa um treino.
       return import('./ui/session').then(({ runSession }) =>
         runSession(kind, (s) => {
@@ -134,7 +139,7 @@ function draw(): unknown {
           // Mini-série vinda do ecrã de bloqueio: desbloqueia já com os minutos ganhos e volta à app.
           if (!free && kind === 'snack' && extra && isNative()) return import('./ui/blocker').then((b) => b.afterSnack(decodeURIComponent(extra)));
           location.replace('#/summary');
-        }, free, resume),
+        }, free, resume, { timed, routine }),
       );
     }
     case 'alarm':

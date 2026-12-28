@@ -23,10 +23,13 @@ export function weeklyReps(history: SessionLog[], weeks = 8, now = new Date()) {
 /** Cada treino em que se fez um exercício, do mais antigo para o mais recente. */
 export function exerciseLog(history: SessionLog[], ex: string) {
   return history.flatMap((h) => {
-    const done = h.sets.filter((x) => x.ex === ex && x.done > 0), sets = done.map((x) => x.done);
+    const done = h.sets.filter((x) => x.ex === ex && x.done > 0 && !x.c), sets = done.map((x) => x.done);
     return sets.length ? [{ date: h.date, sets, best: Math.max(...sets), kg: Math.max(...done.map((x) => x.w ?? 0)) }] : [];
   });
 }
+
+/** O melhor desafio de 1 minuto neste exercício, visto pela câmara. */
+export const challengeBest = (history: SessionLog[], ex: string) => Math.max(0, ...history.flatMap((h) => h.sets.filter((x) => x.c && x.ex === ex && !x.manual).map((x) => x.done - (x.m ?? 0))));
 
 export interface ExLine {
   ex: string;
@@ -40,7 +43,7 @@ export interface ExLine {
 /** O treino que acabou, exercício a exercício, comparado com a última vez de cada um. */
 export function compareLast(before: SessionLog[], sets: SetLog[]): ExLine[] {
   const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
-  return [...new Set(sets.filter((x) => x.done > 0).map((x) => x.ex))].map((ex) => {
+  return [...new Set(sets.filter((x) => x.done > 0 && !x.c).map((x) => x.ex))].map((ex) => {
     const mine = sets.filter((x) => x.ex === ex && x.done > 0), now = mine.map((x) => x.done), kg = Math.max(...mine.map((x) => x.w ?? 0));
     const last = exerciseLog(before, ex).pop(), prev = last?.sets, dkg = last ? kg - last.kg : 0, n = Math.min(now.length, prev?.length ?? 0);
     return { ex, sets: now, diff: prev ? sum(now.slice(0, n)) - sum(prev.slice(0, n)) : null, kg, dkg };

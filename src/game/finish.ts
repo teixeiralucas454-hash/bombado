@@ -4,12 +4,15 @@ import { dayKey, dayOf, progress, type PlannedItem, type Unlock } from '../data/
 import type { Quest, SetLog, State, WorkoutKind } from '../types';
 import { capBank, screenBalance, screenEarned, sessionMinutes } from './extras';
 import { buryGym, burySession, reviveGym, reviveSession } from './records';
-import { compareLast, type ExLine } from './stats';
+import { challengeBest, compareLast, type ExLine } from './stats';
 import { updateQuests } from './quests';
 import { BONUS, checkAchievements, levelInfo, rollChest, streak, type Chest } from './rewards';
 
 export interface Summary {
   kind: WorkoutKind;
+  name?: string;
+  /** Desafio de 1 minuto: o que fez e o recorde que havia. */
+  challenge?: { ex: string; done: number; before: number; manual: boolean };
   reps: number;
   /** Minutos de reels ganhos e o saldo com que se fica. */
   minutes: number;
@@ -44,28 +47,30 @@ export function finishSession(
   repXp: number,
   bestCombo: number,
   now = new Date(),
+  name?: string,
 ): Summary {
   const xpBefore = s.xp;
   const isHold = (id: string) => EX[id]!.detect.kind === 'hold';
   const setsOf = (it: PlannedItem) => logs.filter((l) => l.ex === it.ex);
   // Completo = pelo menos 75% das séries planeadas (permite saltar um exercício sem cadeira, por ex.).
   const planned = items.reduce((a, it) => a + it.sets, 0);
-  const complete = kind !== 'snack' && kind !== 'mobility' && logs.filter((l) => l.done > 0).length >= planned * 0.75; // mini-série e mobilidade não contam como treino do dia
+  const complete = kind !== 'snack' && kind !== 'mobility' && !(kind === 'custom' && planned < 6) && logs.filter((l) => l.done > 0).length >= planned * 0.75; // mini-série e mobilidade não contam como treino do dia
   const perfect = items.every((it) => {
     const sets = setsOf(it);
     return sets.length >= it.sets && sets.every((l) => l.done >= l.target);
   });
   let reps = 0;
   for (const l of logs) {
-    if (!l.manual) s.bests[l.ex] = Math.max(s.bests[l.ex] ?? 0, l.done - (l.m ?? 0)); // contadas à mão não batem recordes
+    if (!l.manual && !l.c) s.bests[l.ex] = Math.max(s.bests[l.ex] ?? 0, l.done - (l.m ?? 0)); // contadas à mão não batem recordes
     if (!isHold(l.ex)) {
       reps += l.done;
       s.totals[l.ex] = (s.totals[l.ex] ?? 0) + l.done;
     }
   }
   const minutes = sessionMinutes(s, logs, now);
-  const session = { date: now.toISOString(), kind, xp: 0, reps, sets: logs, perfect, complete, bestCombo, minutes };
-  const lines = compareLast(s.history, logs);
+  const session = { date: now.toISOString(), kind, xp: 0, reps, sets: logs, perfect, complete, bestCombo, minutes, ...(name ? { name } : {}) };
+  const lines = compareLast(s.history, logs), ch = logs.find((l) => l.c);
+  const challenge = ch && { ex: ch.ex, done: ch.done, before: challengeBest(s.history, ch.ex), manual: !!ch.manual };
   s.history.push(session);
   const lost = Math.round(capBank(s));
 
@@ -105,7 +110,7 @@ export function finishSession(
   const achievements = checkAchievements(s, { session, unlocked: unlocks.length > 0, chest: chest ?? undefined });
   session.xp = s.xp - xpBefore;
   return {
-    kind, reps, minutes, balance: screenBalance(s), lost, repXp: Math.round(repXp), bonuses, xpBefore, xpAfter: s.xp, unlocks,
+    kind, name, challenge, reps, minutes, balance: screenBalance(s), lost, repXp: Math.round(repXp), bonuses, xpBefore, xpAfter: s.xp, unlocks,
     achievements: achievements.map(({ icon, name, desc, xp }) => ({ icon, name, desc, xp })),
     chest, streak: st, complete, perfect, quality, quests: qs.done, dailyChest: qs.chest, lines, goals,
   };

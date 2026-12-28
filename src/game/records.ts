@@ -57,7 +57,7 @@ export function removeSession(s: State, date: string, kind: string) {
   s.xp = Math.max(0, s.xp - h!.xp);
   for (const set of h!.sets) {
     if (EX[set.ex]?.detect.kind !== 'hold') s.totals[set.ex] = Math.max(0, (s.totals[set.ex] ?? 0) - set.done);
-    const best = Math.max(0, ...s.history.flatMap((x) => x.sets.filter((y) => y.ex === set.ex && !y.manual).map((y) => y.done - (y.m ?? 0))));
+    const best = Math.max(0, ...s.history.flatMap((x) => x.sets.filter((y) => y.ex === set.ex && !y.manual && !y.c).map((y) => y.done - (y.m ?? 0))));
     if (best) s.bests[set.ex] = best;
     else delete s.bests[set.ex];
   }

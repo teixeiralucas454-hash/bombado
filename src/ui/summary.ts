@@ -11,15 +11,19 @@ import { exFigure } from './figure';
 
 const RARITY_CLS: Record<string, string> = { comum: 'common', raro: 'rare', 'épico': 'epic', 'lendário': 'legendary' };
 
+const challengeTitle = (c: NonNullable<Summary['challenge']>) => (c.manual || c.done < c.before ? 'Desafio feito' : c.done === c.before ? 'Igual ao recorde' : 'Novo recorde!');
+
 export function summaryScreen(s: Summary) {
   const before = levelInfo(s.xpBefore);
   const chestXp = s.chest?.xp ?? 0;
+  const what = s.challenge ? `${EX[s.challenge.ex]!.name}, desafio de 1 minuto` : s.name ? esc(s.name) : WORKOUTS[s.kind].short;
   const achXp = s.achievements.reduce((a, b) => a + b.xp, 0);
 
   app.innerHTML = `
   <main class="screen summary k-${s.kind}">
-    <h1>${s.complete ? (s.perfect ? 'Treino perfeito!' : 'Treino completo!') : 'Treino guardado'}</h1>
-    <p class="muted">${WORKOUTS[s.kind].short} · ${s.reps} ${s.reps === 1 ? 'rep' : 'reps'}${s.streak > 1 ? ` · ${s.streak} dias seguidos` : ''}</p>
+    <h1>${s.challenge ? challengeTitle(s.challenge) : s.complete ? (s.perfect ? 'Treino perfeito!' : 'Treino completo!') : 'Treino guardado'}</h1>
+    <p class="muted">${what} · ${s.reps} ${s.reps === 1 ? 'rep' : 'reps'}${s.streak > 1 ? ` · ${s.streak} dias seguidos` : ''}</p>
+    ${s.challenge ? `<section class="grade-card chal"><b>${s.challenge.done}</b><div><small>Num minuto</small><span>${s.challenge.manual ? 'Contado à mão, não entra nos recordes' : !s.challenge.before ? 'É o teu primeiro recorde' : s.challenge.done > s.challenge.before ? `O recorde era ${s.challenge.before}` : `O recorde é ${s.challenge.before}`}</span></div></section>` : ''}
     ${s.quality !== null ? `<section class="grade-card g${gradeOf(s.quality)}"><b>${gradeOf(s.quality)}</b><div><small>Nota de técnica</small><span>${Math.round(s.quality * 100)}% de qualidade média</span></div></section>` : ''}
     <section class="mins-card"><div><b>+${s.minutes - s.lost}</b><span>min de reels</span></div><small>Saldo: ${s.balance} min</small></section>
     ${s.lost ? `<p class="small muted bankfull">Ganhaste ${s.minutes} min, mas o saldo está cheio. O máximo muda-se em Reels, Quanto vale.</p>` : ''}
@@ -50,7 +54,7 @@ export function summaryScreen(s: Summary) {
   const gain = s.xpAfter - s.xpBefore - chestXp;
   countUp($('#xpGain'), 0, gain, 1200);
   fx.setDone();
-  if (s.complete) confetti();
+  if (s.complete || (s.challenge && !s.challenge.manual && s.challenge.done > s.challenge.before)) confetti();
   animateLevel(s.xpBefore, s.xpAfter - chestXp);
   if (s.achievements.length || s.unlocks.length) setTimeout(() => fx.unlock(), 1300);
 
@@ -60,7 +64,7 @@ export function summaryScreen(s: Summary) {
       void import('./share').then(({ shareCard }) =>
         shareCard({
           title: s.perfect ? 'Treino perfeito' : s.complete ? 'Treino completo' : 'Treino feito',
-          sub: `${WORKOUTS[s.kind].short} · ${new Date().toLocaleDateString('pt-PT')}`,
+          sub: `${s.name ?? (s.challenge ? `${EX[s.challenge.ex]!.name} em 1 minuto` : WORKOUTS[s.kind].short)} · ${new Date().toLocaleDateString('pt-PT')}`,
           xp: s.xpAfter - s.xpBefore,
           reps: s.reps,
           color: getComputedStyle($('.summary')).getPropertyValue('--k').trim(),

@@ -7,7 +7,7 @@ import { removeSession } from '../game/records';
 import { BONUS } from '../game/rewards';
 import { save, state } from '../store';
 import type { GymPart, SessionLog } from '../types';
-import { $, fmtTime, modal, toast, repsText } from './dom';
+import { $, esc, fmtTime, modal, toast, repsText } from './dom';
 import { icon } from './icons';
 import { dateOf, shortDay, today, undoable } from './shell';
 
@@ -52,7 +52,7 @@ export const discOf = (k: string) => {
   return h ? `k-${h.kind}` : state.checkins.includes(k) ? 'k-gym' : '';
 };
 export const sessionsOf = (k: string) => state.history.filter((h) => dayOf(h.date) === k);
-export const sessionName = (h: SessionLog) => (h.kind === 'snack' && h.sets[0] ? EX[h.sets[0].ex]?.name ?? 'Série' : WORKOUTS[h.kind].short);
+export const sessionName = (h: SessionLog) => (h.kind === 'snack' && h.sets[0] ? (EX[h.sets[0].ex]?.name ?? 'Série') + (h.sets[0].c ? ', 1 minuto' : '') : h.name ? esc(h.name) : WORKOUTS[h.kind].short);
 export const sessionLine = (h: SessionLog) => (h.manual ? 'Registado à mão' : [h.reps ? repsText(h.reps) : '', h.minutes ? `${h.minutes} min` : '', h.complete || h.kind === 'snack' || h.kind === 'mobility' ? '' : 'incompleto'].filter(Boolean).join(' · ') || 'Feito');
 
 const EFFORT = ['fácil', 'bom', 'quase falhou'];

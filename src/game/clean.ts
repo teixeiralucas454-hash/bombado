@@ -1,4 +1,5 @@
 // Arruma dados guardados antes de os usar: um registo partido deita-se fora sozinho, em vez de deixar a app em branco.
+import { EX } from '../data/exercises';
 import { WORKOUTS } from '../data/plan';
 import type { Profile, SessionLog, State } from '../types';
 
@@ -60,6 +61,7 @@ export function cleanState(input: unknown, base: State): { state: State; dropped
     shields: orElse(src.shields, base.shields),
     screenSpent: orElse(src.screenSpent, base.screenSpent),
     history: list<SessionLog>(src.history, (o) => when(o.date) && str(o.kind) && o.kind in WORKOUTS, session),
+    routines: maybe(src.routines, () => list(src.routines, (o) => str(o.id) && str(o.name) && Array.isArray(o.items), (o) => ({ ...o, items: list(o.items, (i) => str(i.ex) && i.ex in EX && num(i.sets) && i.sets >= 1) })).filter((r) => (r as { items: unknown[] }).items.length)),
     checkins: texts(src.checkins, when),
     usedShields: texts(src.usedShields, when),
     titles: texts(src.titles),

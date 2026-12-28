@@ -141,7 +141,14 @@ export interface Exercise {
   figure: Figure;
 }
 
-export type WorkoutKind = 'push' | 'pull' | 'legs' | 'full' | 'quick' | 'snack' | 'mobility';
+export type WorkoutKind = 'push' | 'pull' | 'legs' | 'full' | 'quick' | 'snack' | 'mobility' | 'custom';
+
+/** Um treino montado por ele. Sem target, o alvo sai do nível em que está. */
+export interface Routine {
+  id: string;
+  name: string;
+  items: { ex: string; sets: number; target?: number }[];
+}
 
 export interface SetLog {
   ex: string;
@@ -160,6 +167,8 @@ export interface SetLog {
   t?: boolean;
   /** Quilos na mochila. */
   w?: number;
+  /** Desafio de 1 minuto: pode ter pausas, por isso não se compara com uma série normal. */
+  c?: boolean;
   /** Reps acrescentadas com "+1 rep" numa série com câmara (já incluídas em done): também valem um terço. */
   m?: number;
 }
@@ -167,6 +176,8 @@ export interface SetLog {
 export interface SessionLog {
   date: string; // ISO
   kind: WorkoutKind;
+  /** Nome do treino montado por ele, na altura. */
+  name?: string;
   xp: number;
   reps: number;
   sets: SetLog[];
@@ -277,6 +288,8 @@ export interface State {
   settings: Settings;
   xp: number;
   slots: Record<string, SlotState>;
+  /** Treinos montados por ele. */
+  routines?: Routine[];
   bests: Record<string, number>;
   totals: Record<string, number>;
   history: SessionLog[];

@@ -34,6 +34,7 @@ const BY_KIND: Record<WorkoutKind, Move[]> = {
     { name: 'Agachamentos lentos', cue: 'Desce devagar, peito alto, sem contar reps.', fig: 'squat' },
   ],
   quick: [],
+  custom: [],
   snack: [],
   mobility: [],
 };

@@ -245,7 +245,7 @@ small { font-size: 12px; }
 .small { font-size: 13px; }
 .bad { color: var(--bad); font-weight: 700; }
 .warn { color: var(--gold); }
-.lastrun { position: absolute; left: 0; right: 0; top: calc(176px + var(--safe-t)); text-align: center; z-index: 2; color: #ffffffb0; font-size: 13px; text-shadow: 0 2px 8px #000; pointer-events: none; }
+.lastrun { position: absolute; left: 0; right: 0; top: calc(200px + var(--safe-t)); text-align: center; z-index: 2; color: #ffffffb0; font-size: 13px; text-shadow: 0 2px 8px #000; pointer-events: none; }
 .lastrun b { color: #fff; }
 .grade { position: absolute; left: 50%; top: 46%; transform: translate(-50%, 0) scale(0.6); opacity: 0; z-index: 3; font: 900 26px system-ui, sans-serif; padding: 8px 16px; border-radius: 14px; background: #000b; pointer-events: none; transition: 0.15s; }
 .grade.show { opacity: 1; transform: translate(-50%, -20px) scale(1); }
@@ -881,7 +881,7 @@ a.li { text-decoration: none; }
 .k-pull { --k: #2461d0; --on: #fff; }
 .k-legs { --k: #f0b323; --on: #1c1e22; }
 .k-full, .k-quick { --k: #177d43; --on: #fff; }
-.k-mobility { --k: #6b7078; --on: #fff; }
+.k-mobility, .k-custom { --k: #6b7078; --on: #fff; }
 h1, .hero h2, .brand, .unlock h1, .modal-card h2, .intro h2, .rest h2, .marker header b { text-transform: none; letter-spacing: -0.005em; line-height: 1; }
 h1 { font-size: 44px; }
 h3 { font-size: 21px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); margin: 36px 0 10px; }
@@ -992,3 +992,24 @@ article.ex .target { margin: 2px 0 0; }
 .scan-f .btn { width: auto; margin: 0; padding: 0 16px; }
 .scan-v { margin: 4px 0 12px; } .scan-v b { font-size: 22px; }
 .chips .chip-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Os teus treinos e o desafio de 1 minuto */
+.session.timed .counter small { font-size: 48px; color: #fff; margin-left: 12px; }
+.session.timed .lastrun { font-size: 18px; }
+.starts.four { display: grid; grid-template-columns: 1fr 1fr; }
+.starts.four .start-tile { min-height: 80px; padding: 12px 16px; font: inherit; text-align: left; border: 0; }
+.starts.four .start-tile b { flex-direction: row; align-items: center; }
+.own-ex { padding: 12px 16px; }
+.own-top { display: flex; align-items: center; gap: 12px; }
+.own-top > div { flex: 1; min-width: 0; }
+.own-top small { display: block; margin-top: 2px; font-size: 13px; }
+.own-ic { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--muted); flex: none; }
+.own-ic.up { transform: rotate(-90deg); }
+.own-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+.own-step { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
+.own-step small { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.own-step b { font: 800 24px/1 var(--disp); font-variant-numeric: tabular-nums; }
+.own-step button { height: 44px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text); font-size: 22px; }
+.own-step button:disabled { opacity: 0.35; }
+.own-pick h4 { margin: 16px 0 8px; }
+.own-done { position: sticky; bottom: 0; padding-top: 12px; background: inherit; }

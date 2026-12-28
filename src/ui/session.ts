@@ -1,8 +1,9 @@
 // Ecrã de treino com câmara: cada série só avança com repetições verificadas pela pose.
 import { EX } from '../data/exercises';
-import { buildWorkout, kgText, type PlannedItem } from '../data/plan';
+import { buildWorkout, kgText, routineItems, type PlannedItem } from '../data/plan';
 import { finishSession, type Summary } from '../game/finish';
 import { confetti, fx, speak } from '../game/fx';
+import { challengeBest } from '../game/stats';
 import { comboMult, holdXpPerSec, repXp } from '../game/rewards';
 import { clearDraft, resumeStep, saveDraft, type Draft } from '../game/draft';
 import { halfRest, sequence, swaps } from '../game/sequence';
@@ -10,8 +11,8 @@ import { bankCap, bankRoom, GOOD_FORM, sessionMinutes } from '../game/extras';
 import { countsReps, GapCounter, HandRaise, HoldTimer, RepCounter, type Grade, type Landmark, type Tracker } from '../pose/engine';
 import { drawSkeleton, getLandmarker, PoseCamera } from '../pose/camera';
 import { save, state } from '../store';
-import type { SetLog, WorkoutKind } from '../types';
-import { $, app, bind, fmtTime, goHome, modal, repsText, report, toast } from './dom';
+import type { Routine, SetLog, WorkoutKind } from '../types';
+import { $, app, bind, esc, fmtTime, goHome, modal, repsText, report, toast } from './dom';
 import { frameGuide } from './guide';
 import { exFigure } from './figure';
 import { keepAwake } from '../native/awake';
@@ -21,6 +22,7 @@ import { musicActions, musicBar, musicEnded, startMusic } from '../native/music'
 type Phase = 'loading' | 'intro' | 'countdown' | 'active' | 'rest' | 'done';
 
 const PR_XP = 25;
+const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const fmtBank = (m: number) => `${m / 60} h`;
 const AUTO_END_MS = 4000; // fim automático depois de atingir o alvo e parar
 const IDLE_WARN_MS = 12_000, IDLE_END_MS = 17_000; // parou antes do alvo: avisa, e fecha a série sozinha
@@ -30,10 +32,16 @@ const GRADE_MULT: Record<Grade, number> = { A: 1.25, B: 1, C: 0.75 };
 let gradeT = 0;
 const GOOD = '#3ecf7a', BAD = '#ff4d4d', IDLE = 'rgba(255,255,255,.55)';
 
-export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void, only?: string, resume?: Draft | null) {
+export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void, only?: string, resume?: Draft | null, opts: { timed?: boolean; routine?: Routine } = {}) {
   // Treino livre: um exercício escolhido, séries à vontade (alvo = o teu recorde ou o início da gama).
   const freeEx = only && EX[only] ? EX[only] : null;
-  const items: PlannedItem[] = freeEx
+  // Desafio: uma série de 60 s, com o recorde como alvo.
+  const timed = !!opts.timed && !!freeEx, toBeat = timed ? challengeBest(state.history, only!) : 0;
+  const name = resume?.name ?? opts.routine?.name;
+  const items: PlannedItem[] = timed
+    ? [{ slot: 'free', ex: only!, sets: 1, target: toBeat + 1, hold: false, noProgress: true }]
+    : opts.routine ? routineItems(state, opts.routine)
+    : freeEx
     ? [{ slot: 'free', ex: only!, sets: 3, target: Math.max(freeEx.range[0], state.bests[only!] ?? 0) || freeEx.range[0], hold: freeEx.detect.kind === 'hold', noProgress: true }]
     : resume?.items ?? buildWorkout(kind, state);
   const alternate = resume ? !!resume.alternate : !freeEx && !!state.settings.alternate;
@@ -52,7 +60,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   let release = () => {};
 
   app.innerHTML = `
-  <main class="session">
+  <main class="session ${timed ? 'timed' : ''}">
     <div class="stage"><video id="vid" playsinline muted></video><canvas id="cv"></canvas></div>
     <header class="hud">
       <button class="icon" data-action="quit" aria-label="Sair">✕</button>
@@ -93,13 +101,43 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   const hidePanel = () => el.panel.classList.remove('open');
 
   const cur = () => steps[stepIdx]!;
+  // ---------- desafio de 1 minuto ----------
+  const MINUTE = 60_000;
+  let clockT0 = 0; // só começa com a calibração feita, para os 60 s serem todos de reps
+  const elapsed = () => (clockT0 ? (paused ? pausedAt : performance.now()) - clockT0 : 0);
+  function startClock() {
+    clockT0 = performance.now();
+    fx.go();
+    showHint('Já! Um minuto', 1200, 'gold');
+    speak('Já!');
+    clearInterval(timer);
+    let said = 60;
+    timer = setInterval(() => {
+      if (paused) return;
+      const left = Math.max(0, Math.ceil((MINUTE - elapsed()) / 1000));
+      setText(el.target, fmtClock(left));
+      pace();
+      if (left === said) return;
+      said = left;
+      if (left === 30) speak('Metade. Faltam trinta segundos.');
+      else if (left === 10) speak('Dez segundos. Tudo o que tens.');
+      else if (left <= 3 && left > 0) fx.tick();
+      if (!left) endSet();
+    }, 200);
+  }
+  /** À frente ou atrás do recorde, ao ritmo a que ele foi feito. */
+  function pace() {
+    if (!toBeat) return;
+    const d = (manual ? manualCount : reps() + tapped) - Math.round((toBeat * elapsed()) / MINUTE);
+    setText(el.ghost, `Recorde ${toBeat} · ${d > 0 ? `${d} à frente` : d < 0 ? `${-d} atrás` : 'ao mesmo ritmo'}`);
+  }
   let paused = false; // diálogo aberto: nada conta e nada avança
   let pausedAt = 0;
 
   /** A série que está a ser feita agora, ou null se ainda não tem nada. */
   function partial(): SetLog | null {
     const p = measured();
-    return p && cur().it.kg ? { ...p, w: cur().it.kg } : p;
+    return p && { ...p, ...(cur().it.kg ? { w: cur().it.kg } : {}), ...(timed ? { c: true } : {}) };
   }
   function measured(): SetLog | null {
     if (stepIdx >= steps.length || !tracker || (phase !== 'active' && phase !== 'done')) return null;
@@ -127,7 +165,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const tag = $('#full');
     if (full && tag.hidden) showHint(`Saldo cheio: ${fmtBank(bankCap(state))}. A partir daqui ganhas só XP`, 2600, 'gold');
     tag.hidden = !full;
-    if (sets.length) saveDraft({ kind, items, logs: sets, xp, bestCombo, alternate });
+    if (sets.length) saveDraft({ kind, items, logs: sets, xp, bestCombo, alternate, name });
   }
   const guide = $('#guide');
   let guideKey = '';
@@ -210,16 +248,17 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     const e = EX[it.ex]!;
     prepareHud(it, set);
     showPanel(`<div class="intro">
-      <small class="tag">Exercício ${items.indexOf(it) + 1} de ${items.length}</small>
+      <small class="tag">${timed ? 'Desafio de 1 minuto' : `${name ? `${esc(name)} · ` : ''}Exercício ${items.indexOf(it) + 1} de ${items.length}`}</small>
       <h2>${e.name}</h2>
       ${exFigure(e, 'big')}
-      <p class="target">${it.sets} série${it.sets > 1 ? 's' : ''} × ${it.hold ? fmtTime(it.target) : repsText(it.target)}${it.kg ? ` com ${kgText(it.kg)}` : ''}</p>
+      <p class="target">${timed ? (toBeat ? `Recorde a bater: ${toBeat}` : 'O máximo de reps em 60 s') : `${it.sets} série${it.sets > 1 ? 's' : ''} × ${it.hold ? fmtTime(it.target) : repsText(it.target)}${it.kg ? ` com ${kgText(it.kg)}` : ''}`}</p>
       ${it.kg ? '<p class="small muted">Mochila às costas, bem apertada.</p>' : ''}
       <ul>${e.cues.map((c) => `<li>${c}</li>`).join('')}</ul>
       <p class="cam">${e.camera}</p>
-      <button class="btn big" data-action="ready">Começar série</button>${cam ? HAND : ''}
+      ${timed ? '<p class="small muted">O relógio só arranca quando a câmara te vir em posição. Podes parar e voltar.</p>' : ''}
+      <button class="btn big" data-action="ready">${timed ? 'Começar' : 'Começar série'}</button>${cam ? HAND : ''}
       ${musicBar()}
-      <button class="link" data-action="skip">Saltar exercício</button>
+      ${timed ? '' : '<button class="link" data-action="skip">Saltar exercício</button>'}
     </div>`);
     // Quem já está a treinar ficou longe do telemóvel: diz em voz alta o que vem a seguir.
     if (cam && logs.length) speak(`${e.name}, ${it.hold ? `${it.target} segundos` : repsText(it.target)}${it.kg ? `, com ${kgText(it.kg).replace('kg', 'quilos')} na mochila` : ''}. Levanta uma mão quando estiveres pronto.`);
@@ -231,6 +270,10 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     setText(el.setInfo, `Série ${set} de ${it.sets}${it.kg ? ` · ${kgText(it.kg)}` : ''}`);
     setText(el.target, it.hold ? `/ ${fmtTime(it.target)}` : `/ ${it.target}`);
     setText(el.count, it.hold ? '0s' : '0');
+    if (timed) {
+      setText(el.setInfo, 'Desafio de 1 minuto');
+      setText(el.target, fmtClock(60));
+    }
     el.demo.innerHTML = exFigure(e, 'tiny');
     el.depth.parentElement!.hidden = it.hold;
     $('#tap').hidden = it.hold;
@@ -247,6 +290,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     // "Última vez": o teu próprio fantasma a bater (mecânica de Strava/jogos de corrida).
     const prev = lastTime(it.ex, set);
     const best = state.bests[it.ex];
+    if (timed) return setText(el.ghost, toBeat ? `Recorde ${toBeat}` : 'Primeiro desafio');
     el.ghost.innerHTML = prev !== null
       ? `Última vez <b>${it.hold ? fmtTime(prev) : prev}</b>${best ? ` · Recorde <b>${it.hold ? fmtTime(best) : best}</b>` : ''}`
       : best ? `Recorde <b>${it.hold ? fmtTime(best) : best}</b>` : '';
@@ -255,7 +299,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   /** Resultado da mesma série no último treino com este exercício. */
   function lastTime(ex: string, set: number): number | null {
     for (let i = state.history.length - 1; i >= 0; i--) {
-      const sets = state.history[i]!.sets.filter((l) => l.ex === ex);
+      const sets = state.history[i]!.sets.filter((l) => l.ex === ex && !l.c);
       if (sets.length) return sets[set - 1]?.done ?? sets[sets.length - 1]!.done;
     }
     return null;
@@ -263,7 +307,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
 
   function checkRecord(it: PlannedItem, value: number) {
     const best = state.bests[it.ex] ?? 0;
-    if (prShown || best === 0 || value <= best) return;
+    if (timed || prShown || best === 0 || value <= best) return;
     prShown = true;
     fx.unlock();
     confetti(70);
@@ -282,7 +326,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         clearInterval(timer);
         fx.go();
         const c0 = cur();
-        speak(c0.it.hold ? 'Vai. Aguenta firme.' : c0.it.test && c0.set === 1 ? 'Teste do mês. Faz o máximo que conseguires.' : c0.it.drop && c0.set === c0.it.sets ? 'Drop set. Quando falhares, passa para a mais fácil e continua.' : 'Vai. Desce em dois segundos, sobe com força.');
+        if (!timed) speak(c0.it.hold ? 'Vai. Aguenta firme.' : c0.it.test && c0.set === 1 ? 'Teste do mês. Faz o máximo que conseguires.' : c0.it.drop && c0.set === c0.it.sets ? 'Drop set. Quando falhares, passa para a mais fácil e continua.' : 'Vai. Desce em dois segundos, sobe com força.');
         showHint('Vai!', 900);
         phase = 'active';
         if (manual) startManual();
@@ -301,6 +345,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     manualT0 = performance.now();
     const { it } = cur();
     clearInterval(manualTick);
+    if (timed) startClock();
     if (it.hold) manualTick = window.setInterval(() => !paused && setText(el.count, fmtTime(Math.floor((performance.now() - manualT0) / 1000))), 250);
   }
 
@@ -322,7 +367,8 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     setText(el.count, String(manualCount));
     fx.rep(1);
     speak(String(manualCount));
-    if (manualCount === cur().it.target) el.endSet.classList.add('glow');
+    if (timed) hitTarget(manualCount, performance.now());
+    else if (manualCount === cur().it.target) el.endSet.classList.add('glow');
     progressSaved();
   }
 
@@ -330,6 +376,12 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
   function hitTarget(count: number, t: number) {
     if (count < cur().it.target || targetHitAt) return;
     targetHitAt = t;
+    if (timed) {
+      if (!toBeat) return;
+      fx.unlock();
+      speak('Novo recorde! Continua.');
+      return showHint('Novo recorde! Continua', 2000, 'gold');
+    }
     el.endSet.classList.add('glow');
     showHint('Alvo! Mais uma para bónus?', 1500);
   }
@@ -345,7 +397,8 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     phase = 'rest'; // a série já está em logs: não volta a contar como série em curso
     progressSaved();
     fx.setDone();
-    speak(log.done >= it.target ? 'Série concluída!' : 'Série terminada');
+    if (timed) speak(`Tempo! ${repsText(log.done)}.`);
+    else speak(log.done >= it.target ? 'Série concluída!' : 'Série terminada');
     stepIdx++;
     if (stepIdx >= steps.length) return lastEffort();
     rest(log.done >= it.target, idle);
@@ -490,7 +543,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     }
     const had = state.history.length;
     try {
-      const summary = finishSession(state, kind, items, logs, xp, bestCombo);
+      const summary = finishSession(state, kind, items, logs, xp, bestCombo, new Date(), name);
       save();
       clearDraft();
       onDone(summary);
@@ -541,6 +594,10 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
       const down = f.depth > 0.5;
       if (f.event || (down && !wasDown)) lastMoveAt = t;
       wasDown = down;
+      if (timed) {
+        if (!clockT0 && lm && (f.count > 0 || !('calib' in f) || f.calib === null)) startClock();
+        return;
+      }
       if (targetHitAt && t - lastRepAt > AUTO_END_MS) return endSet();
       // Falhou antes do alvo: não tem de se levantar para tocar em "Terminar série".
       const idle = lastRepAt ? t - Math.max(lastRepAt, lastMoveAt) : 0;
@@ -609,7 +666,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
     if (good) fx.rep(combo);
     else fx.weak();
     const left = it.target - count;
-    speak(!good ? `${count}, mais fundo` : left === 2 ? `${count}. Só mais duas` : left === 0 ? `${count}. Boa!` : String(count));
+    speak(!good ? `${count}, mais fundo` : timed ? String(count) : left === 2 ? `${count}. Só mais duas` : left === 0 ? `${count}. Boa!` : String(count));
     addXp(repXp(it.ex) * comboMult(combo) * GRADE_MULT[grade], true);
     checkRecord(it, count);
     const m = comboMult(combo);
@@ -708,6 +765,7 @@ export async function runSession(kind: WorkoutKind, onDone: (s: Summary) => void
         // Os relógios da série não contam o tempo do diálogo.
         const gap = performance.now() - pausedAt;
         manualT0 += gap;
+        if (clockT0) clockT0 += gap;
         if (lastRepAt) lastRepAt += gap;
         if (lastMoveAt) lastMoveAt += gap;
         invalidSince = 0;

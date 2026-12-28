@@ -2,7 +2,7 @@
 // Cada "slot" tem uma escada de exercícios do mais fácil para o mais difícil.
 import { weakPoint } from '../game/body';
 import { fmtHours, sleepHours } from '../game/sleep';
-import type { PainArea, GymPart, Profile, SessionLog, SetLog, SlotState, State, WorkoutKind } from '../types';
+import type { PainArea, GymPart, Profile, Routine, SessionLog, SetLog, SlotState, State, WorkoutKind } from '../types';
 import { EX } from './exercises';
 import { isHoliday } from './holidays';
 
@@ -93,6 +93,8 @@ export const WORKOUTS: Record<WorkoutKind, WorkoutDef> = {
       { id: 'mob-hang', chain: ['dead-hang'], sets: 1 },
     ],
   },
+  // Montado por ele (state.routines): os exercícios saem de routineItems.
+  custom: { kind: 'custom', short: 'O teu treino', name: 'Exercícios escolhidos por ti', slots: [] },
 };
 
 const ROTATION: WorkoutKind[] = ['push', 'pull', 'legs'];
@@ -350,6 +352,29 @@ export function buildWorkout(kind: WorkoutKind, s: State, now = new Date()): Pla
         kg: (!test && kind !== 'snack' && packSlot(s, ex) && st.kg) || undefined };
     });
 }
+
+/** O alvo certo para um exercício escolhido à mão: o do plano, se é o que se faz agora; senão sai do nível e do recorde. */
+export function autoTarget(s: State, ex: string): number {
+  const [lo, hi] = EX[ex]!.range;
+  for (const d of Object.values(SLOT_DEFS)) {
+    const st = s.slots[d.id], i = d.chain.indexOf(ex);
+    if (!st || i < 0) continue;
+    if (i === st.idx) return st.target;
+    if (i < st.idx) return hi; // já dominado
+  }
+  const best = s.bests[ex] ?? 0;
+  return clamp(isHold(ex) ? Math.round((best * 0.7) / 5) * 5 : Math.round(best * 0.7), lo, hi);
+}
+
+/** Os exercícios de um treino montado por ele. Não mexe nos níveis do plano. */
+export const routineItems = (s: State, r: Routine): PlannedItem[] =>
+  r.items.filter((i) => EX[i.ex]).map((i) => {
+    const pack = i.target === undefined ? packSlot(s, i.ex) : null;
+    return { slot: `own-${i.ex}`, ex: i.ex, sets: i.sets, target: i.target ?? autoTarget(s, i.ex), hold: isHold(i.ex), noProgress: true, kg: (pack && s.slots[pack.id]?.kg) || undefined };
+  });
+
+/** A que parte do plano pertence um exercício. */
+export const partOf = (ex: string) => ROTATION.find((k) => WORKOUTS[k].slots.some((d) => d.chain.includes(ex)));
 
 /** Próximo treino da rotação (continua de onde ficou, mesmo que falhe dias). */
 export function nextKind(history: SessionLog[], p?: Profile | null): WorkoutKind {

@@ -14,6 +14,8 @@ export interface Draft {
   logs: SetLog[];
   xp: number;
   bestCombo: number;
+  /** Nome do treino montado por ele. */
+  name?: string;
   /** O treino ia a alternar exercícios. */
   alternate?: boolean;
 }
@@ -61,5 +63,5 @@ export function recoverDraft(s: State): Summary | null {
   clearDraft();
   const d = JSON.parse(raw) as Draft;
   const logs = d.logs.filter((l) => l.done > 0);
-  return logs.length ? finishSession(s, d.kind, d.items, logs, d.xp, d.bestCombo, new Date(d.at)) : null;
+  return logs.length ? finishSession(s, d.kind, d.items, logs, d.xp, d.bestCombo, new Date(d.at), d.name) : null;
 }
