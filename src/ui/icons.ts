@@ -10,6 +10,7 @@ const P: Record<string, string> = {
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.3M12 17v.1"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeoff: '<path d="M4 4l16 16M9.9 5.2A10 10 0 0112 5c6.4 0 10 7 10 7a17 17 0 01-3 3.7M6.3 6.8A16.5 16.5 0 002 12s3.6 7 10 7a10 10 0 004.2-.9M9.9 9.9a3 3 0 004.2 4.2"/>',
+  barcode: '<path d="M4 6v12M8 6v12M11 6v12M15 6v12M17.5 6v12M20.5 6v12"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   alarm: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 1.5M5 3L2.5 5.5M19 3l2.5 2.5"/>',
   play: '<path d="M7 4.5v15l12-7.5z"/>',

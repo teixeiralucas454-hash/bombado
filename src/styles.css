@@ -980,3 +980,14 @@ article.ex .target { margin: 2px 0 0; }
 /* Mão no ar: o botão enche enquanto a mão está levantada. */
 .panel [data-action='ready'], .panel [data-action='skipRest'] { background-image: linear-gradient(var(--ok), var(--ok)); background-repeat: no-repeat; background-size: calc(var(--hand, 0) * 100%) 100%; }
 .hand { margin: 10px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
+
+/* código de barras */
+.btn + .grid2 { margin-top: 10px; }
+.scan { position: relative; margin: 12px 0; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 14px; background: #000; }
+.scan video { width: 100%; height: 100%; object-fit: cover; }
+.scan i { position: absolute; inset: 24% 8%; border: 2px solid var(--acc); border-radius: 12px; }
+.scan-f { display: flex; gap: 8px; }
+.scan-f input { flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--card2); color: var(--text); font: 600 16px system-ui, sans-serif; }
+.scan-f .btn { width: auto; margin: 0; padding: 0 16px; }
+.scan-v { margin: 4px 0 12px; } .scan-v b { font-size: 22px; }
+.chips .chip-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

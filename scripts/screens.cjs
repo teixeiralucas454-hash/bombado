@@ -49,6 +49,34 @@ const seed = (full) => ({
   ok((await st(p)).food[key()].custom.length === 1, 'comida: anular');
   await p.click('.day-nav a'); await p.waitForTimeout(200);
   ok((await p.textContent('.day-nav b')) === 'Ontem', 'comida: dia anterior');
+  // ---- código de barras: câmara simulada com um código a sério, produto que falta, sem rede, número à mão
+  await go(p, '#/food');
+  await p.evaluate(() => {
+    const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'], inv = (t) => [...t].map((b) => 1 - b).join('');
+    const code = '5601049132995', par = 'LGGLLG', d = [...code].map(Number); // 5 à esquerda: LGGLLG
+    const bits = '101' + d.slice(1, 7).map((x, i) => (par[i] === 'L' ? L[x] : [...inv(L[x])].reverse().join(''))).join('') + '01010' + d.slice(7).map((x) => inv(L[x])).join('') + '101';
+    const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const g = c.getContext('2d');
+    const draw = () => { g.fillStyle = '#ddd'; g.fillRect(0, 0, 1280, 720); g.fillStyle = '#111'; [...bits].forEach((b, i) => b === '1' && g.fillRect(355 + i * 6, 220, 6, 280)); };
+    draw(); setInterval(draw, 100);
+    navigator.mediaDevices.getUserMedia = async (q) => { window.__cam = q.video.facingMode; return (window.__stream = c.captureStream(15)); };
+  });
+  const asked = []; let off = { status: 200, body: { product: { product_name: 'Leite Meio-Gordo', brands: 'Mimosa', serving_quantity: 250, serving_quantity_unit: 'ml', nutriments: { proteins_100g: 3.3, 'energy-kcal_100g': 48 } } } };
+  await p.route('https://world.openfoodfacts.org/**', (r) => { asked.push(r.request().url()); return off ? r.fulfill({ status: off.status, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(off.body) }) : r.abort(); });
+  const g0 = parseInt(await p.textContent('.protein .big'));
+  await p.click('[data-action=scan]'); await p.waitForTimeout(150); await p.screenshot({ path: `${out}/x-codigo.png` });
+  await p.waitForSelector('.scan-v', { timeout: 15000 });
+  ok(asked.length === 1 && asked[0].includes('/5601049132995?'), 'código: lido pela câmara'); ok((await p.evaluate(() => window.__cam)) === 'environment', 'código: câmara de trás');
+  ok(await p.evaluate(() => window.__stream.getTracks().every((t) => t.readyState === 'ended')), 'código: a câmara desliga-se depois de ler');
+  await p.fill('.edit [name=n]', '500'); ok(/^17 g/.test(await p.textContent('.scan-v')), 'código: os valores seguem a quantidade'); await p.screenshot({ path: `${out}/x-codigo-valores.png` });
+  await p.click('.edit .btn.primary'); ok(parseInt(await p.textContent('.protein .big')) === g0 + 17, 'código: entra no dia');
+  await p.click('[data-action=list]'); await p.click('[data-own]'); await p.click('.modal [data-close]');
+  ok(parseInt(await p.textContent('.protein .big')) === g0 + 34 && !!(await p.$('[data-action=own]')), 'comida: o que já leu fica a um toque');
+  off = { status: 404, body: { status: 0 } };
+  await p.click('[data-action=scan]'); await p.waitForSelector('#scHand', { timeout: 15000 }); await p.click('#scHand'); ok(!!(await p.$('.edit [name=kcal]')), 'código: o que falta escreve-se à mão'); await p.click('.modal [data-close]');
+  off = null; await p.click('[data-action=scan]'); await p.waitForSelector('#scAgain', { timeout: 15000 }); ok(/internet/.test(await p.textContent('#sc')), 'código: sem rede diz porquê'); await p.click('.modal [data-close]');
+  await p.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error('sem câmara')); });
+  await p.click('[data-action=scan]'); await p.waitForFunction(() => /não abriu/.test(document.querySelector('#scMsg')?.textContent ?? ''));
+  await p.fill('.scan-f input', '5601049132996'); await p.click('.scan-f .btn'); ok(/não está certo/.test(await p.textContent('#scMsg')), 'código: número errado é avisado'); await p.click('.modal [data-close]');
   // ---- peso e fita
   await go(p, '#/body');
   await p.click('.btn[data-action=weigh]'); await p.fill('.edit [name=kg]', '86.4'); await p.click('.edit .btn.primary');

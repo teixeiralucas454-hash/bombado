@@ -1,4 +1,6 @@
 // Alimentos comuns em Portugal, por porção do dia a dia. Valores aproximados: servem para acertar o dia, não para pesar comida.
+import type { State } from '../types';
+
 export interface Food { id: string; name: string; portion: string; g: number; kcal: number; group: string }
 const G = (group: string, l: [string, string, string, number, number][]): Food[] => l.map(([id, name, portion, g, kcal]) => ({ id, name, portion, g, kcal, group }));
 
@@ -81,4 +83,18 @@ export const FOODS: Food[] = [
 export const FOOD: Record<string, Food> = Object.fromEntries(FOODS.map((f) => [f.id, f]));
 
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** O que ele escreveu, leu ou fotografou nos últimos dias, uma vez cada, do mais usado para o menos. */
+export function ownFoods(food: State['food'], q = '') {
+  const m = new Map<string, { name: string; g: number; kcal: number; n: number; day: string; i: number }>();
+  let i = 0;
+  for (const [day, d] of Object.entries(food))
+    for (const c of d.custom ?? []) {
+      if (c.name.endsWith(HALF)) continue;
+      const k = plain(c.name), old = m.get(k);
+      // Se corrigiu os valores, contam os últimos.
+      m.set(k, { ...(old && old.day > day ? old : { name: c.name, g: c.g, kcal: c.kcal, day, i: i++ }), n: (old?.n ?? 0) + 1 });
+    }
+  return [...m.entries()].filter(([k]) => plain(q).split(/\s+/).every((w) => k.includes(w))).map(([, v]) => v).sort((a, b) => b.n - a.n || b.day.localeCompare(a.day) || b.i - a.i);
+}
+export const HALF = ', meia';
 export const searchFoods = (q: string) => FOODS.filter((f) => plain(q).split(/\s+/).every((w) => plain(`${f.name} ${f.group}`).includes(w)));
