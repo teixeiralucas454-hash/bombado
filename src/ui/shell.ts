@@ -6,18 +6,15 @@ import { $, app, esc, modal, toast, toasts } from './dom';
 import { icon } from './icons';
 
 // ---------------------------------------------------------------- navegação
-/** Cinco áreas, cada função numa só. O Hoje ao meio é o sítio mais fácil de tocar com o polegar. */
+/** O que se usa todos os dias. A Comida e o Progresso ficam dentro do Corpo. */
 const TABS: [string, string, string][] = [
-  ['#/train', 'Treino', 'dumbbell'],
-  ['#/food', 'Comida', 'food'],
   ['#/', 'Hoje', 'flame'],
+  ['#/train', 'Treino', 'dumbbell'],
+  ['#/reels', 'Reels', 'phone'],
+  ['#/sleep', 'Sono', 'moon'],
   ['#/body', 'Corpo', 'body'],
-  ['#/progress', 'Progresso', 'chart'],
 ];
-export const nav = (on: string) => `<nav class="tabbar">${TABS.map(([href, label, ic]) => {
-  const mid = href === '#/';
-  return `<a href="${href}" class="${on === href ? 'on' : ''}${mid ? ' mid' : ''}" ${on === href ? 'aria-current="page"' : ''}>${mid ? `<span class="mid-btn">${icon(ic, 26)}</span>` : icon(ic, 24)}<span>${label}</span></a>`;
-}).join('')}</nav>`;
+export const nav = (on: string) => `<nav class="tabbar">${TABS.map(([href, label, ic]) => `<a href="${href}" class="${on === href ? 'on' : ''}" ${on === href ? 'aria-current="page"' : ''}>${icon(ic, 24)}<span>${label}</span></a>`).join('')}</nav>`;
 
 type Tab = [href: string, label: string, on: boolean];
 /** Cabeçalho de um ecrã: voltar (se não for uma área principal), título, ação e separadores. */
@@ -26,6 +23,21 @@ export function head(o: { title: string; back?: [string, string]; action?: strin
     <div class="head-row"><h1>${o.title}</h1>${o.action ?? ''}</div>
     ${o.tabs ? `<nav class="tabs">${o.tabs.map(([h, l, on]) => `<a href="${h}" data-tab class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>` : ''}</header>`;
 }
+/** Os três lados do Corpo: o mesmo cabeçalho em todos, e por baixo as páginas de cada um. */
+export const bodyHead = (on: 'body' | 'food' | 'progress', pages: Tab[] = []) => head({
+  title: 'Corpo',
+  tabs: [['#/body', 'Medidas', on === 'body'], ['#/food', 'Comida', on === 'food'], ['#/progress', 'Progresso', on === 'progress']],
+}) + (pages.length ? `<nav class="subtabs">${pages.map(([h, l, here]) => `<a href="${h}" data-tab class="${here ? 'on' : ''}" ${here ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>` : '');
+
+/** De onde se abriu o plano de um treino, para o voltar ir dar ao mesmo sítio. */
+let origin: [string, string] = ['#/', 'Hoje'];
+export const setOrigin = (o: [string, string]) => void (origin = o);
+export const getOrigin = () => origin;
+/** O plano aberto, para se poder ver um exercício e voltar a ele. */
+let plan = '';
+export const setPlan = (href: string) => void (plan = href);
+export const getPlan = () => plan;
+
 // Mudar de separador não enche o histórico: o botão voltar sai do ecrã à primeira.
 document.addEventListener('click', (e) => {
   const a = (e.target as Element).closest?.<HTMLAnchorElement>('a[data-tab], a[data-back]');

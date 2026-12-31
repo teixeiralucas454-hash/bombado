@@ -49,7 +49,28 @@ final class Alarms {
     /** Soneca: quando começou e quando acaba, se ainda está por tocar, e se é ela que toca agora. */
     static final String NAP_FROM = "napFrom", NAP_AT = "napAt", NAP_DUE = "napDue", NAP = "nap";
 
+    /** Porque está a tocar (alarme, teste, soneca, adiado, adormeceu) e, se veio da lista, a hora e os dias. */
+    static final String WHY = "why", WHY_MIN = "whyMin", WHY_DAYS = "whyDays";
+    /** Férias (AAAA-MM-DD): os alarmes com dias da semana calam-se, a não ser que ele escolha o contrário. */
+    static final String AWAY_FROM = "awayFrom", AWAY_TO = "awayTo", AWAY_RING = "awayRing";
+    /** Um toque pode chegar uns segundos tarde sem se ter perdido. */
+    static final long LATE_MS = 2 * 60_000L;
+
     private Alarms() {}
+
+    static void away(Context c, String from, String to) {
+        SharedPreferences sp = prefs(c);
+        if (from.equals(sp.getString(AWAY_FROM, "")) && to.equals(sp.getString(AWAY_TO, ""))) return;
+        sp.edit().putString(AWAY_FROM, from).putString(AWAY_TO, to).commit();
+        schedule(c);
+    }
+
+    private static boolean silentDay(SharedPreferences sp, Calendar d) {
+        String to = sp.getString(AWAY_TO, "");
+        if (to.isEmpty() || sp.getBoolean(AWAY_RING, false)) return false;
+        String k = String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", d.get(Calendar.YEAR), d.get(Calendar.MONTH) + 1, d.get(Calendar.DAY_OF_MONTH));
+        return k.compareTo(to) <= 0 && k.compareTo(sp.getString(AWAY_FROM, "")) >= 0;
+    }
 
     static SharedPreferences prefs(Context c) {
         return c.createDeviceProtectedStorageContext().getSharedPreferences("bombado_alarm", Context.MODE_PRIVATE);
@@ -94,12 +115,12 @@ final class Alarms {
     }
 
     /** Próxima vez que este toca (ms), ou 0. */
-    private static long nextOf(JSONObject a, long now) {
+    private static long nextOf(SharedPreferences sp, JSONObject a, long now) {
         if (a == null || !a.optBoolean("on")) return 0;
         int min = a.optInt("minutes", 450);
         String days = "," + a.optString("days") + ",";
         boolean once = ",,".equals(days);
-        for (int i = 0; i <= 7; i++) {
+        for (int i = 0; i <= 120; i++) { // as férias podem durar meses
             Calendar d = Calendar.getInstance();
             d.setTimeInMillis(now);
             d.add(Calendar.DAY_OF_YEAR, i);
@@ -107,7 +128,7 @@ final class Alarms {
             d.set(Calendar.MINUTE, min % 60);
             d.set(Calendar.SECOND, 0);
             d.set(Calendar.MILLISECOND, 0);
-            if (d.getTimeInMillis() > now && (once || days.contains("," + (d.get(Calendar.DAY_OF_WEEK) - 1) + ","))) return d.getTimeInMillis();
+            if (d.getTimeInMillis() > now && (once || (days.contains("," + (d.get(Calendar.DAY_OF_WEEK) - 1) + ",") && !silentDay(sp, d)))) return d.getTimeInMillis();
         }
         return 0;
     }
@@ -118,7 +139,7 @@ final class Alarms {
         JSONArray l = list(sp);
         for (int i = 0; i < l.length(); i++) {
             JSONObject o = l.optJSONObject(i);
-            long at = nextOf(o, now);
+            long at = nextOf(sp, o, now);
             if (at > 0 && (best[0] == 0 || at < best[0])) best = new long[] { at, o.optInt("id") };
         }
         return best;
@@ -169,8 +190,19 @@ final class Alarms {
 
     /** Marca (ou desmarca) o próximo toque. Chama-se ao mudar a lista, depois de tocar, ao arrancar e ao mudar a hora. */
     static void schedule(Context c) {
-        cancel(c, ACTION_RING);
         SharedPreferences sp = prefs(c);
+        long was = sp.getLong(NEXT_AT, 0), late = Now.ms() - was;
+        JSONObject due = was > 0 && late >= 0 ? find(sp, sp.getInt(NEXT_ID, 0)) : null;
+        if (due != null && due.optBoolean("on")) {
+            if (late < LATE_MS) { // está mesmo a chegar: remarcar agora empurrava-o para outro dia
+                clock(c, Now.ms() + 1000, ACTION_RING);
+                return;
+            }
+            // A hora passou sem tocar (telemóvel desligado, app parada à força). Um alarme de uma vez acaba aqui:
+            // antes ficava para o dia seguinte e tocava quando já ninguém se lembrava dele.
+            if (due.optString("days").isEmpty()) usedOnce(sp, due.optInt("id"));
+        }
+        cancel(c, ACTION_RING);
         long[] n = next(sp, Now.ms());
         sp.edit().putInt(NEXT_ID, (int) n[1]).putLong(NEXT_AT, n[0]).commit();
         if (n[0] > 0) clock(c, n[0], ACTION_RING);

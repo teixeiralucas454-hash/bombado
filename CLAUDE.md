@@ -6,7 +6,7 @@ Textos em português de Portugal, curtos e sem travessões. Sem APIs pagas. As f
 
 ## Onde está cada coisa
 
-Cinco áreas (Treino, Comida, Hoje, Corpo, Progresso), mais Reels, Sono, Procurar e Definições a partir do Hoje. Cada função vive num só sítio; os outros ecrãs só apontam para lá. Uma área por ficheiro em `src/ui/`, e as peças comuns (cabeçalho, folha de edição, anular, calendário) em `shell.ts`. Tudo o que se regista tem de se poder corrigir, apagar e anular.
+Cinco áreas na barra (Hoje, Treino, Reels, Sono, Corpo). A Comida e o Progresso são separadores do Corpo (`bodyHead`), com os endereços de sempre (`#/food`, `#/progress`); Procurar e Definições abrem do Hoje. O Hoje mostra um só cartão conforme a hora: a noite dormida, o treino, os minutos ganhos, deitar (`nightNow`). Treinar tem um só caminho, `#/workout/<treino>`, com as dores e a lista; o voltar vai dar a `getOrigin()`. Cada função vive num só sítio; os outros ecrãs só apontam para lá. Uma área por ficheiro em `src/ui/`, e as peças comuns (cabeçalho, folha de edição, anular, calendário) em `shell.ts`. Tudo o que se regista tem de se poder corrigir, apagar e anular.
 
 Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para o que está feito ou bem. A cor forte é a do disco de cada treino (`.k-push` vermelho, `.k-pull` azul, `.k-legs` amarelo, `.k-full` verde, `--k` e `--on`), e só aparece onde quer dizer esse treino. Ícones e abertura saem de `public/icon.svg` com `node scripts/icons.cjs`.
 
@@ -19,6 +19,8 @@ Visual: chão escuro, giz (`--acc`) para o que se toca, verde (`--ok`) só para 
 - **Código de barras:** lido no telemóvel (`src/pose/barcode.ts`, ZXing) e procurado no Open Food Facts (`src/data/product.ts`), que só recebe o número. Os valores são de voluntários: fichas impossíveis contam como vazias.
 - **Alternar exercícios:** a ordem das séries sai de `sequence()` (`src/game/sequence.ts`), nunca de `items` em fila; o rascunho guarda `alternate` para continuar na série certa.
 - **Pausa de 10 s antes dos reels:** é desenhada pelo serviço (`BlockOverlay.showPause`) e cala o som do telemóvel; qualquer caminho que a feche tem de passar por `hide()`, que o devolve.
+- **Despertador:** o som cala-se por completo (volume 0) enquanto ele escreve a frase ou se mexe para as flexões, e volta 10 s depois de parar. `WHY`, `WHY_MIN` e `WHY_DAYS` guardam porque tocou: aparece no ecrã do alarme e no Diagnóstico. Um alarme de uma vez cuja hora passou sem tocar desliga-se em `schedule()`; antes ficava para o dia seguinte. Nas férias os alarmes da semana calam-se (`Alarms.away`, com `awayRing` para tocarem na mesma).
+- **Avisos no Hoje:** saem de `problemsOf()` (`src/native/health.ts`) e cada botão abre logo o sítio do Android que o resolve. Com as férias livres não se mostra o que só interessa ao bloqueio.
 - **Soneca:** `Alarms.nap` toca como um teste (um botão chega) e deixa `napFrom`/`napAt`; quem regista é `settleNap()`, que limpa os dois para não contar duas vezes.
 - **Modo foco:** `BlockerPrefs.focus` fecha tudo até uma hora, com saldo, fora de casa e nas férias. Só se cancela nos primeiros 2 min, e só abre com a emergência ou o desbloqueio de testes. Não conta como mudar o bloqueio (24 h).
 - **Férias:** `state.away` tem `from` e `until`, e pode começar no futuro: usar `awayNow()`. Nesses dias os reels ficam livres, a não ser que ele ligue `away.block`; abri-los já hoje conta como mudar o bloqueio (24 h). O Android recebe as datas e `vacationFree`, e o tempo visto em dias livres não se mede.

@@ -24,11 +24,11 @@ export function recoveryScore(now = new Date()) {
 }
 
 /** De manhã, em dois toques: horas e como te sentes. */
-export function morningCard() {
+export function morningCard(skip = false) {
   const h = Number(sessionStorage.getItem('bombado.sleepH') || 0);
   return `<section class="card morning"><b>${h ? 'E como te sentes?' : `${new Date().getHours() < 12 ? 'Bom dia. ' : ''}Quantas horas dormiste?`}</b>
     <div class="chips fill">${h ? FEEL.map((f, i) => `<button class="chip-btn" data-action="feel" data-v="${i}">${f}</button>`).join('') : [5, 6, 7, 8, 9].map((v) => `<button class="chip-btn" data-action="sleepH" data-v="${v}">${v} h</button>`).join('')}</div>
-    <button class="btn text" data-action="${h ? 'sleepBack' : 'night'}">${h ? 'Mudar as horas' : 'Outro valor'}</button></section>`;
+    <button class="btn text" data-action="${h ? 'sleepBack' : 'night'}">${h ? 'Mudar as horas' : 'Outro valor'}</button>${skip && !h ? '<button class="btn text" data-action="sleepSkip">Agora não</button>' : ''}</section>`;
 }
 
 function nightSheet(date: string, done: () => void) {
@@ -153,7 +153,7 @@ async function napCard(el: HTMLElement, redraw: () => void) {
       }
     } catch (err) {
       report('soneca', err);
-      toast('Não consegui marcar o despertador. Vê os acessos em Sono, Despertador.', 4000);
+      toast('Não consegui marcar o despertador. Vê os acessos em Sono, Deitar e acordar.', 4000);
     }
   };
 }
@@ -162,14 +162,14 @@ export function sleepScreen(tab = '') {
   const on = isAndroidApp() ? tab : '';
   const redraw = () => sleepScreen(tab);
   app.innerHTML = `<main class="screen">${head({
-    title: 'Sono', back: ['#/', 'Hoje'],
-    tabs: isAndroidApp() ? [['#/sleep', 'Noites', !on], ['#/sleep/alarm', 'Despertador', on === 'alarm'], ['#/sleep/bed', 'Deitar', on === 'bed']] : undefined,
+    title: 'Sono',
+    tabs: isAndroidApp() ? [['#/sleep', 'Noites', !on], ['#/sleep/alarm', 'Deitar e acordar', !!on]] : undefined,
   })}
-    ${on === 'alarm' ? `<section class="group" id="alarmCard"><p class="muted small">A carregar…</p></section>
-      ${help('Como funciona', ['O som baixa enquanto fazes as flexões. Se parares 10 segundos, volta a tocar alto.', 'Pousa o telemóvel no chão, de pé e virado para ti, com luz acesa: a câmara precisa de te ver.', 'As flexões também dão minutos de reels.', 'Em emergência escreves uma frase comprida sem erros. Sem resposta, pára ao fim de 45 minutos.'])}`
-    : on === 'bed' ? '<section class="group" id="sleepNative"><p class="muted small">A carregar…</p></section>'
+    ${on ? `<h3>Acordar</h3><section class="group" id="alarmCard"><p class="muted small">A carregar…</p></section>
+      ${help('Como funciona', ['O som cala-se quando começas as flexões ou a escrever a frase. Se parares 10 segundos, volta a tocar alto.', 'Pousa o telemóvel no chão, de pé e virado para ti, com luz acesa: a câmara precisa de te ver.', 'As flexões também dão minutos de reels.', 'Em emergência escreves uma frase comprida sem erros. Sem resposta, pára ao fim de 45 minutos.'])}
+      <h3>Deitar</h3><section class="group" id="sleepNative"><p class="muted small">A carregar…</p></section>`
     : nights()}
-  </main>${nav('#/')}`;
+  </main>${nav('#/sleep')}`;
   const nc = document.getElementById('napCard');
   if (nc) void napCard(nc, redraw).catch((e) => report('soneca', e));
   const al = document.getElementById('alarmCard'), sn = document.getElementById('sleepNative');

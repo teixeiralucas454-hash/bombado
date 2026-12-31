@@ -24,18 +24,18 @@ public class AlarmReceiver extends BroadcastReceiver {
                     start(c);
                     break;
                 case Alarms.ACTION_TEST:
-                    ring(c, sp, 3, true, 0);
+                    ring(c, sp, 3, true, 0, "teste");
                     start(c);
                     break;
                 case Alarms.ACTION_NAP:
                     sp.edit().putBoolean(Alarms.NAP_DUE, false).commit();
                     if (Alarms.shouldRing(c)) break; // já há um despertador a tocar
-                    ring(c, sp, 3, true, 0); // como o teste: tem um botão para parar
+                    ring(c, sp, 3, true, 0, "soneca"); // como o teste: tem um botão para parar
                     sp.edit().putBoolean(Alarms.NAP, true).commit();
                     start(c);
                     break;
                 case Alarms.ACTION_SNOOZE:
-                    ring(c, sp, sp.getInt(Alarms.REPS_NOW, 3), false, sp.getInt(Alarms.SNOOZED, 0));
+                    ring(c, sp, sp.getInt(Alarms.REPS_NOW, 3), false, sp.getInt(Alarms.SNOOZED, 0), "adiado");
                     start(c);
                     break;
                 case Alarms.ACTION_CHECK:
@@ -44,7 +44,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                     break;
                 case Alarms.ACTION_ASLEEP:
                     c.getSystemService(NotificationManager.class).cancel(ASK);
-                    ring(c, sp, sp.getInt(Alarms.REPS_NOW, 3), false, 99); // adormeceu outra vez: já não há adiar
+                    ring(c, sp, sp.getInt(Alarms.REPS_NOW, 3), false, 99, "adormeceu"); // adormeceu outra vez: já não há adiar
                     start(c);
                     break;
                 case Alarms.ACTION_AWAKE:
@@ -80,13 +80,16 @@ public class AlarmReceiver extends BroadcastReceiver {
         int id = sp.getInt(Alarms.NEXT_ID, 0);
         JSONObject o = Alarms.find(sp, id);
         Alarms.usedOnce(sp, id);
-        ring(c, sp, o == null ? 3 : o.optInt("reps", 3), false, 0);
+        // Este toque está gasto: sem isto, marcar o seguinte julgava que ainda faltava dar.
+        sp.edit().putLong(Alarms.NEXT_AT, 0).putInt(Alarms.WHY_MIN, o == null ? -1 : o.optInt("minutes", 450))
+            .putString(Alarms.WHY_DAYS, o == null ? "" : o.optString("days")).commit();
+        ring(c, sp, o == null ? 3 : o.optInt("reps", 3), false, 0, "alarme");
     }
 
-    private static void ring(Context c, SharedPreferences sp, int reps, boolean test, int snoozed) {
+    private static void ring(Context c, SharedPreferences sp, int reps, boolean test, int snoozed, String why) {
         // commit: o serviço arranca já a seguir e lê isto.
         sp.edit().putLong(Alarms.RINGING_SINCE, Now.ms()).putBoolean(Alarms.TEST, test).putBoolean(Alarms.NAP, false)
-            .putInt(Alarms.REPS_NOW, reps).putInt(Alarms.SNOOZED, snoozed).commit();
+            .putString(Alarms.WHY, why).putInt(Alarms.REPS_NOW, reps).putInt(Alarms.SNOOZED, snoozed).commit();
         Alarms.cancel(c, Alarms.ACTION_SNOOZE);
         Alarms.cancel(c, Alarms.ACTION_CHECK);
         Alarms.cancel(c, Alarms.ACTION_ASLEEP);

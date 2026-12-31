@@ -3,13 +3,10 @@ import { buildWorkout, coach, comeback, dayKey, dayOf, isGymDay, isTrainingDay, 
 import { isHoliday } from '../data/holidays';
 import { targets } from '../game/body';
 import { bankCap, gymMinNow, screenBalance } from '../game/extras';
-import { primeAudio } from '../game/fx';
 import { awayNow } from '../game/records';
 import { streak } from '../game/rewards';
-import { fmtHours, sleepHours } from '../game/sleep';
 import { isAndroidApp } from '../native/blocker';
 import { state } from '../store';
-import type { WorkoutKind } from '../types';
 import { planMinutes } from '../game/sequence';
 import { payBoss } from './cards';
 import { app, bind, esc, toast } from './dom';
@@ -19,7 +16,7 @@ import { icon } from './icons';
 import { newsRow, newsSeen } from './news';
 import { offered, periodName } from '../game/recap';
 import { menu, nav, row, shortDay } from './shell';
-import { morningCard, recoveryScore, sleepActions } from './sleep';
+import { morningCard, sleepActions } from './sleep';
 
 const INITIAL = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const HOME_SWAP = 'bombado.homeSwap';
@@ -33,14 +30,12 @@ const MOTTO = [
   'Os reels esperam. O treino não.',
 ];
 
-/** Um toque: aquecimento (se ligado) e câmara logo a seguir. */
-export function startWorkout(k: WorkoutKind) {
-  primeAudio();
-  const run = () => (location.hash = `#/session/${k}`);
-  if (!state.settings.warmup || k === 'mobility') return run();
-  // O modelo da câmara carrega durante o aquecimento, para o treino abrir logo.
-  void import('../pose/camera').then(({ getLandmarker }) => getLandmarker(state.settings.model)).catch(() => {});
-  void import('./warmup').then(({ runWarmup }) => runWarmup(k, run));
+const SKIP = 'bombado.sleepSkip', BED = 'bombado.bed';
+/** Hora de deitar escolhida no bloqueio (min desde a meia-noite, até 25h30). Sem ela, 23h30. */
+function nightNow(now: Date) {
+  const raw = Number(localStorage.getItem(BED) ?? -1), bed = raw < 0 ? 23 * 60 + 30 : raw < 720 ? raw + 1440 : raw;
+  const h = now.getHours(), t = (h < 4 ? h + 24 : h) * 60 + now.getMinutes();
+  return { night: t >= bed - 90, bed: `${Math.floor(bed / 60) % 24}:${String(bed % 60).padStart(2, '0')}` };
 }
 
 export function home() {
@@ -71,20 +66,32 @@ export function home() {
   // Uma frase só: o aviso do treinador se houver, senão uma frase do dia.
   const line = back.factor < 1 ? `Voltas ao fim de ${back.days} dias: hoje é mais leve para entrares bem.` : coach(state, now, kind).notes[0] ?? MOTTO[(now.getDate() + now.getMonth()) % MOTTO.length]!;
   const mins = planMinutes(items, state.settings.alternate, state.settings.restSec);
-  const go = (label: string, k: WorkoutKind = kind) => `<button class="btn primary" data-action="go" data-kind="${k}">${icon('play', 20)} ${label}</button>`;
-  const plan = `<a class="btn text" href="#/workout/${kind}">Ver o plano</a>`;
+  // Um só caminho para treinar: o plano, com a pergunta das dores, e daí começa-se.
+  const go = (label: string, cls = 'primary') => `<a class="btn ${cls}" href="#/workout/${kind}">${icon('play', 20)} ${label}</a>`;
+  const gymBtn = `<button class="btn primary" data-action="gym">${icon('dumbbell', 20)} Fui ao ginásio</button>`;
+  const sl = state.sleep.find((x) => x.date === key), { night, bed } = nightNow(now);
+  // Um cartão de cada vez, conforme a hora: a noite, o treino, os minutos ganhos, e deitar.
+  const asks = !away && !night && !sl && now.getHours() < 15 && !doneToday && localStorage.getItem(SKIP) !== key;
+  const won = Math.round(state.history.filter((h) => dayOf(h.date) === key).reduce((a, h) => a + (h.minutes ?? 0), 0));
 
   let hero: string;
   if (away) {
     const trip = away.why === 'ferias';
     hero = `<section class="hero"><p class="eyebrow">${trip ? 'Férias' : 'Doente'}</p><h2>Até ${shortDay(away.until)}</h2>
       <p class="muted">A streak está guardada. ${trip ? `${away.block ? 'Sem bloqueio à noite.' : 'Reels livres.'}${doneToday ? ' Treino de hoje feito.' : ' Se treinares, os minutos contam na mesma.'}` : 'Quando voltares, os alvos baixam um pouco.'}</p>
-      ${trip ? go(doneToday ? 'Treinar outra vez' : 'Treinar (opcional)') + plan : ''}
+      ${trip ? go(doneToday ? 'Treinar outra vez' : 'Treinar (opcional)') : ''}
       <a class="btn text" href="#/train/pause">${trip ? 'Mudar as datas' : 'Já estou melhor'}</a></section>`;
+  } else if (asks) {
+    hero = morningCard(true);
+  } else if (night) {
+    const late = doneToday || gymToday ? '' : gymDay ? gymBtn.replace('primary', 'text') : training ? go('Ainda vou treinar', 'text') : '';
+    hero = `<section class="hero night"><p class="eyebrow">${doneToday || gymToday ? `${icon('check', 16)} Treino feito` : 'O dia está a acabar'}</p><h2>Deitar às ${bed}</h2>
+      <p class="muted" id="nightAlarm">${isAndroidApp() ? 'A ver o despertador…' : 'Dormir 7 a 9 horas é quando o músculo cresce.'}</p>
+      <a class="btn secondary" href="#/workout/mobility">${icon('stretch', 18)} Soltar o corpo, 3 min</a>${isAndroidApp() ? '<a class="btn text" href="#/sleep/alarm">Deitar e acordar</a>' : ''}${late}</section>`;
   } else if (doneToday) {
-    hero = `<section class="hero"><p class="eyebrow ok">${icon('check', 16)} Feito hoje</p><h2>Treino feito</h2>
-      <p class="muted">A seguir: ${w.short}. Agora come proteína e dorme bem.</p>
-      <button class="btn secondary" data-action="go" data-kind="mobility">${icon('stretch', 18)} Mobilidade, 5 min</button></section>`;
+    hero = `<section class="hero"><p class="eyebrow ok">${icon('check', 16)} Treino feito</p><h2>${won ? `+${won} min` : 'Boa'}</h2>
+      <p class="muted">${won ? 'Ganhos hoje, para gastar em reels. ' : ''}A seguir no plano: ${w.short}.</p>
+      <a class="btn secondary" href="#/workout/mobility">${icon('stretch', 18)} Mobilidade, 5 min</a></section>`;
   } else if (gymToday) {
     const parts = state.gymParts?.[key];
     hero = `<section class="hero"><p class="eyebrow ok">${icon('check', 16)} Feito hoje</p><h2>Ginásio feito</h2>
@@ -93,19 +100,17 @@ export function home() {
   } else if (gymDay) {
     hero = `<section class="hero k-gym"><p class="eyebrow">Dia de ginásio</p><h2>Hoje é no ginásio</h2>
       <p class="muted">Quando voltares, regista: mantém a streak e dá ${gymMinNow(state)} min de reels.</p>
-      <button class="btn primary" data-action="gym">${icon('dumbbell', 20)} Fui ao ginásio</button><button class="btn text" data-action="swap">Hoje não dá, treino em casa</button></section>`;
+      ${gymBtn}<button class="btn text" data-action="swap">Hoje não dá, treino em casa</button></section>`;
   } else {
     const eyebrow = atHomeToday ? 'Em casa, em vez do ginásio' : training ? (isHoliday(now) && !p.days.includes(now.getDay()) ? 'Feriado, dia de treino' : 'Treino de hoje') : quickDay ? 'Opcional' : 'Descanso';
     hero = `<section class="hero k-${kind}"><p class="eyebrow">${eyebrow}</p><h2>${w.short}</h2>
       <p class="meta">${items.length} exercícios, cerca de ${mins} min</p><p class="motto">${esc(line)}</p>
-      ${go('Começar treino')}${plan}${atHomeToday ? '<button class="btn text" data-action="unswap">Afinal vou ao ginásio</button>' : ''}</section>`;
+      ${go('Começar treino')}${atHomeToday ? '<button class="btn text" data-action="unswap">Afinal vou ao ginásio</button>' : ''}</section>`;
   }
 
   payBoss();
   const st = streak(state), bal = screenBalance(state), cap = bankCap(state);
-  const sl = state.sleep.find((x) => x.date === key), rec = recoveryScore();
   const f = eaten(key), goal = targets(state).protein;
-  const asks = !sl && now.getHours() < 15; // a pergunta da noite já está em cima
   const past = offered(state, now);
   const bar = (pct: number) => `<i class="ri-bar"><i style="width:${Math.min(100, Math.max(0, pct))}%"></i></i>`;
   app.innerHTML = `
@@ -119,19 +124,19 @@ export function home() {
     <div id="health"></div>
     <nav class="week" aria-label="Esta semana">${week}</nav>
     ${hero}
-    ${asks ? morningCard() : ''}
     ${menu([
       past && localStorage.getItem('bombado.recap') !== past ? row({ ic: 'calendar', href: `#/progress/recap/${past}`, title: past.length === 4 ? `O teu ano de ${past}` : `O teu mês de ${periodName(past)}`, sub: 'A retrospetiva está pronta' }) : '',
-      row({ ic: 'phone', href: '#/reels', title: `${bal} min de reels${bal >= cap ? ', cheio' : ''}`, sub: isAndroidApp() ? 'A verificar o bloqueio…' : `Cada rep bem feita vale ${String(state.settings.minPerRep || 1).replace('.', ',')} min`, subId: 'blkState' }),
+      row({ ic: 'phone', href: '#/reels', title: `<span id="bal">${bal}</span> min de reels${bal >= cap ? ', cheio' : ''}`, sub: isAndroidApp() ? 'A verificar o bloqueio…' : `Cada rep bem feita vale ${String(state.settings.minPerRep || 1).replace('.', ',')} min`, subId: 'blkState' }),
       row({ ic: 'food', href: '#/food', title: `${f.g} g de proteína`, sub: `${f.g >= goal ? 'Meta cumprida' : `Faltam ${goal - f.g} g`}${bar((f.g / goal) * 100)}` }),
-      row({ ic: 'moon', href: '#/sleep', title: sl ? `${fmtHours(sleepHours(state, key) ?? sl.h)} de sono` : 'Sono', sub: rec !== null ? `Recuperação ${rec} de 100` : asks ? 'Sonecas e despertador' : 'Noite sem registo' }),
     ])}
-    ${now.getHours() >= 21 ? `<button class="btn text" data-action="go" data-kind="mobility">${icon('stretch', 18)} Rotina antes de dormir, 3 min</button>` : ''}
     ${newsRow()}
   </main>${nav('#/')}`;
 
   bind(app, {
-    go: (el) => startWorkout(el.dataset.kind as WorkoutKind),
+    sleepSkip: () => {
+      localStorage.setItem(SKIP, key);
+      home();
+    },
     newsOff: () => {
       newsSeen();
       home();
@@ -152,7 +157,16 @@ export function home() {
   if (isAndroidApp()) {
     void blockLine('blkState');
     void healthCard();
+    if (document.getElementById('nightAlarm')) void nightLine();
   }
+}
+
+/** À noite: a que horas toca o despertador. */
+async function nightLine() {
+  const { alarm } = await import('../native/alarm');
+  const s = await (await alarm()).status().catch(() => null), el = document.getElementById('nightAlarm');
+  if (!el) return;
+  el.textContent = s?.next && s.next - Date.now() < 24 * 36e5 ? `O despertador toca às ${new Date(s.next).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}.` : 'Nenhum despertador ligado para amanhã.';
 }
 
 /** No topo do Hoje: cada acesso que falta, com o botão que o resolve. Volta a ver quando se regressa das definições. */
@@ -162,10 +176,15 @@ async function healthCard() {
   const draw = async () => {
     const list = await problems().catch(() => []);
     if (!el?.isConnected) return document.removeEventListener('visibilitychange', back);
-    el.innerHTML = list.length ? `<section class="health"><b>${list.length === 1 ? 'Falta uma coisa' : `Faltam ${list.length} coisas`}</b>${list.map((p, i) => `<p>${p.text}</p><button class="btn secondary" data-fix="${i}">${p.button}</button>`).join('')}</section>` : '';
+    el.innerHTML = list.length ? `<section class="health"><b>${list.length === 1 ? 'Falta uma coisa' : `Faltam ${list.length} coisas`}</b>${list.map((p, i) => `<p>${p.text}</p><button class="btn secondary" data-fix="${i}">${p.button}</button>${p.hide ? `<button class="btn text" data-hide="${i}">Esconder por uma semana</button>` : ''}`).join('')}</section>` : '';
     for (const b of el.querySelectorAll<HTMLElement>('[data-fix]'))
       b.onclick = () => void list[Number(b.dataset.fix)]!.fix().then(draw).catch(() => toast('Não consegui abrir. Vai às definições do Android.'));
   };
+  el?.addEventListener('click', (e) => {
+    const i = (e.target as HTMLElement).closest<HTMLElement>('[data-hide]')?.dataset.hide;
+    if (i === undefined) return;
+    void problems().then((l) => (l.find((p) => p.hide)?.hide?.(), draw())).catch(() => {});
+  });
   const back = () => {
     if (document.visibilityState === 'visible') void draw();
   };
@@ -178,6 +197,11 @@ export async function blockLine(id: string) {
   const { blocker } = await import('../native/blocker');
   const st = await (await blocker()).status().catch(() => null);
   const el = document.getElementById(id);
+  if (st) {
+    try {
+      localStorage.setItem(BED, String(st.bed));
+    } catch { /* sem espaço: fica a hora de antes */ }
+  }
   if (!st || !el) return;
   const stalled = st.service && st.running === false;
   const off = !st.service || !st.enabled || stalled;

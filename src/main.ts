@@ -19,6 +19,7 @@ import { sleepScreen } from './ui/sleep';
 import { loginScreen, onboarding } from './ui/start';
 import { ownScreen } from './ui/own';
 import { searchScreen } from './ui/search';
+import { setOrigin, setPlan } from './ui/shell';
 import { resetTrip, trainScreen, workoutPreview } from './ui/train';
 import { initUpdates } from './ui/pwa';
 import { cloudEnabled, hasSession } from './cloud/config';
@@ -59,7 +60,7 @@ function route() {
 }
 
 /** Endereços de antes da 2.0 (widget, avisos e atalhos já criados). */
-const OLD: Record<string, string> = { pt: 'body', exercises: 'train/exercises', profile: 'settings', 'profile/sleep': 'sleep', 'profile/alarm': 'sleep/alarm', 'profile/block': 'reels/block', 'profile/minutes': 'reels/rules', 'profile/training': 'train', 'profile/data': 'settings/data' };
+const OLD: Record<string, string> = { pt: 'body', exercises: 'train/exercises', profile: 'settings', 'profile/sleep': 'sleep', 'profile/alarm': 'sleep/alarm', 'profile/block': 'reels/block', 'profile/minutes': 'reels/rules', 'profile/training': 'train', 'profile/data': 'settings/data', 'sleep/bed': 'sleep/alarm' };
 
 /** Fecha o treino interrompido e guarda o que foi feito. */
 function closeDraft() {
@@ -109,6 +110,10 @@ function draw(): unknown {
     case 'login':
       return loginScreen();
     case 'train':
+      if (arg !== 'ex') {
+        setOrigin(['#/train', 'Treino']);
+        setPlan('');
+      }
       if (arg !== 'pause') resetTrip();
       if (arg === 'own') return ownScreen(extra ?? 'new');
       return arg === 'ex' ? exerciseScreen(extra ?? '') : trainScreen(arg);
@@ -129,6 +134,7 @@ function draw(): unknown {
       return settingsScreen(arg);
     case 'workout': {
       const kind = KINDS.includes(arg as WorkoutKind) ? (arg as WorkoutKind) : 'push';
+      setPlan(`#/workout/${kind}`);
       return workoutPreview(kind);
     }
     case 'session': {
@@ -153,6 +159,8 @@ function draw(): unknown {
     case 'summary':
       return lastSummary ? summaryScreen(lastSummary) : home();
     default:
+      setOrigin(['#/', 'Hoje']);
+      setPlan('');
       home();
       if (open) askResume(open.kind, open.logs.filter((l) => l.done > 0).length);
       return;

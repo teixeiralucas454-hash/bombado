@@ -13,7 +13,7 @@ import { icon } from './icons';
 import { canFilm, videoSheet } from './bodyvideo';
 import { markPhoto } from './marker';
 import { shoot } from './shoot';
-import { choose, dayText, dec, editSheet, empty, head, help, nav, shift, sure, today, undoable } from './shell';
+import { bodyHead, choose, dayText, dec, editSheet, empty, help, nav, shift, sure, today, undoable } from './shell';
 import { dayKey } from '../data/plan';
 
 let more = false; // lista de pesagens completa
@@ -252,7 +252,7 @@ const failed = (e: unknown) => {
 
 export function bodyScreen(tab = '') {
   const redraw = () => bodyScreen(tab), isTape = tab === 'tape', isPhoto = tab === 'photos';
-  app.innerHTML = `<main class="screen">${head({ title: 'Corpo', tabs: [['#/body', 'Peso', !isTape && !isPhoto], ['#/body/tape', 'Medidas', isTape], ['#/body/photos', 'Fotos', isPhoto]] })}${isTape ? tape() : isPhoto ? photos() : weight()}</main>${nav('#/body')}`;
+  app.innerHTML = `<main class="screen">${bodyHead('body', [['#/body', 'Peso', !isTape && !isPhoto], ['#/body/tape', 'Fita', isTape], ['#/body/photos', 'Fotos', isPhoto]])}${isTape ? tape() : isPhoto ? photos() : weight()}</main>${nav('#/body')}`;
   let swap: { id: string; part: PhotoPart } | null = null;
   for (const inp of app.querySelectorAll<HTMLInputElement>('input[type=file]'))
     inp.onchange = () => {

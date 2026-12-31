@@ -42,9 +42,9 @@ export function onboarding() {
 /** Visita curta na primeira vez: 3 cartões, sem mais. */
 function tour() {
   const steps = [
-    ['play', 'Um toque e treinas', 'Em Hoje, "Começar treino" abre o aquecimento e a câmara. Pousa o telemóvel na vertical, de frente para ti.'],
+    ['play', 'Dois toques e treinas', 'Em Hoje, "Começar treino" mostra o plano e pergunta se te dói alguma coisa. Depois pousa o telemóvel na vertical, de frente para ti.'],
     ['check', 'Só conta o que fazes bem', 'Cada rep leva uma nota de 0 a 100. Com 60 ou mais vale os minutos todos, abaixo disso metade.'],
-    ['lock', 'Reels custam treino', isAndroidApp() ? 'Em casa, o TikTok e os Reels só abrem com saldo. Liga o bloqueio em Hoje, na linha dos reels.' : 'Na app Android, o TikTok e os Reels só abrem com os minutos que ganhas a treinar.'],
+    ['lock', 'Reels custam treino', isAndroidApp() ? 'Em casa, o TikTok e os Reels só abrem com saldo. Liga o bloqueio em Reels, Bloqueio.' : 'Na app Android, o TikTok e os Reels só abrem com os minutos que ganhas a treinar.'],
   ];
   let i = 0;
   const m = modal('<div id="tourBody"></div>');

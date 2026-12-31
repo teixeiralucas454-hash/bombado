@@ -190,7 +190,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
     if (part === 'sleep') {
       el.innerHTML = `${lockLine(state.settings.blockAt)}<label class="toggle"><input type="checkbox" data-c="night" ${s.bed >= 0 ? 'checked' : ''}> Bloquear reels à noite</label>
         ${s.bed >= 0 ? `<label class="field">Deitar<select data-c="bed">${times(21 * 60, 25 * 60 + 30, s.bed)}</select></label>
-        <label class="field">Acordar<select data-c="wake">${times(5 * 60, 10 * 60, s.wake)}</select></label>
+        <label class="field">Reels voltam a abrir às<select data-c="wake">${times(5 * 60, 10 * 60, s.wake)}</select></label>
         <p class="muted small">Entre estas horas os reels ficam fechados em qualquer sítio, sem minutos nem emergência. Nas férias não. Recebes um aviso 30 min antes de deitar.</p>` : ''}`;
       return;
     }
@@ -228,7 +228,7 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
         ${fold('pause', 'Pausa antes de abrir', s.pause ? 'Ligada, 10 s' : 'Desligada', `
           <label class="toggle"><input type="checkbox" data-c="pause" ${s.pause ? 'checked' : ''}> Esperar 10 s</label>
           <p class="small muted">Mesmo com saldo, a app pergunta se queres mesmo abrir. Só aparece se já não vias há 5 min.${s.pauseAsked ? ` Desististe ${s.pauseQuit ?? 0} de ${s.pauseAsked} vezes.` : ''}</p>`)}
-        <a class="fold-link" href="#/sleep/bed"><span><b>À noite</b><small>${s.bed >= 0 ? `Tudo fechado das ${hm(s.bed)} às ${hm(s.wake)}` : 'Sem bloqueio à noite'}</small></span>${icon('chevron')}</a>
+        <a class="fold-link" href="#/sleep/alarm"><span><b>À noite</b><small>${s.bed >= 0 ? `Tudo fechado das ${hm(s.bed)} às ${hm(s.wake)}` : 'Sem bloqueio à noite'}</small></span>${icon('chevron')}</a>
       </div>
       ${s.testPhase ? '' : `<div class="testbox"><b>Emergência de 5 min</b>
         <p class="small muted">${s.emergUntil > Date.now() ? `Tudo aberto até às ${hhmm(s.emergUntil)}.` : s.emergUsedToday ? 'Já a usaste hoje. Volta amanhã.' : s.strict ? 'Faltaste ao treino de ontem: hoje não há.' : 'Uma vez por dia, sem gastar minutos. Não há à noite nem no dia a seguir a faltares a um treino.'}</p>
@@ -297,7 +297,10 @@ export async function blockerCard(el: HTMLElement, part: 'block' | 'sleep' = 'bl
       const s = await b.requestLocation();
       if (!s.onWifi) return toast('Não estás ligado a nenhum Wi-Fi agora. Liga-te ao de casa e tenta outra vez.', 4000);
       if (!s.location) return toast('Falta a permissão de localização: o Android só diz o nome do Wi-Fi com ela. Info da app → Permissões.', 5000);
-      if (!s.ssid && !s.locationOn) return toast('Liga a Localização do telemóvel (barra rápida) e tenta outra vez: sem ela o Android esconde o nome do Wi-Fi.', 5500);
+      if (!s.ssid && !s.locationOn) {
+        toast('Liga a Localização, volta aqui e carrega outra vez: sem ela o Android esconde o nome do Wi-Fi.', 5500);
+        return b.openLocation();
+      }
       if (!s.ssid && homeList(s.homeSsid).length) return toast('O Android não está a mostrar o nome desta rede. Tenta outra vez daqui a uns segundos.', 4500);
       if (!s.ssid) {
         await set({ homeSsid: '*' });

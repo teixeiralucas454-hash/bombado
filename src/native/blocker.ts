@@ -88,6 +88,8 @@ interface BlockerPlugin {
   openAppSettings(): Promise<void>;
   openApp(o: { what: string }): Promise<void>;
   requestLocation(): Promise<BlockerStatus>;
+  /** Abre o ecrã do Android onde se liga a Localização. */
+  openLocation(): Promise<void>;
   addListener(ev: 'blocked', cb: (d: { blocked: string }) => void): Promise<unknown>;
 }
 
@@ -100,7 +102,7 @@ const mock = (globalThis as unknown as { __bombadoBlockerMock?: BlockerPlugin })
 export const blocker = () =>
   (plugin ??= mock
     ? Promise.resolve(mock)
-    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'takeMeter', 'testUnlock', 'emergency', 'focus', 'setWidget', 'pinWidget', 'requestBattery', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'addListener']));
+    : plainPlugin<BlockerPlugin>('Blocker', ['status', 'configure', 'setUnlockUntil', 'takeMeter', 'testUnlock', 'emergency', 'focus', 'setWidget', 'pinWidget', 'requestBattery', 'pending', 'openAccessibility', 'openAppSettings', 'openApp', 'requestLocation', 'openLocation', 'addListener']));
 
 /**
  * Acerta o saldo com o Android: o tempo visto no TikTok/Reels (contado ao segundo pelo serviço)

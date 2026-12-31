@@ -74,6 +74,11 @@ public class AlarmPlugin extends Plugin {
         r.put("snoozeLeft", Math.max(0, sp.getInt(Alarms.SNOOZES, 0) - sp.getInt(Alarms.SNOOZED, 0)));
         r.put("ringing", Alarms.shouldRing(c));
         r.put("test", sp.getBoolean(Alarms.TEST, false));
+        r.put("why", sp.getString(Alarms.WHY, ""));
+        r.put("whyMin", sp.getInt(Alarms.WHY_MIN, -1));
+        r.put("whyDays", sp.getString(Alarms.WHY_DAYS, ""));
+        r.put("awayTo", sp.getString(Alarms.AWAY_TO, ""));
+        r.put("awayRing", sp.getBoolean(Alarms.AWAY_RING, false));
         r.put("nap", sp.getBoolean(Alarms.NAP, false));
         r.put("napFrom", sp.getLong(Alarms.NAP_FROM, 0));
         r.put("napAt", sp.getLong(Alarms.NAP_AT, 0));
@@ -96,6 +101,7 @@ public class AlarmPlugin extends Plugin {
         }
         if (call.getData().has("sound")) e.putString(Alarms.SOUND, call.getString("sound", "sirene"));
         if (call.getData().has("ramp")) e.putBoolean(Alarms.RAMP, Boolean.TRUE.equals(call.getBoolean("ramp")));
+        if (call.getData().has("awayRing")) e.putBoolean(Alarms.AWAY_RING, Boolean.TRUE.equals(call.getBoolean("awayRing")));
         if (call.getData().has("check")) e.putBoolean(Alarms.CHECK, Boolean.TRUE.equals(call.getBoolean("check")));
         if (call.getData().has("snoozes")) e.putInt(Alarms.SNOOZES, Math.max(0, Math.min(3, call.getInt("snoozes", 0))));
         e.commit();

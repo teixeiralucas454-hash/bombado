@@ -49,7 +49,7 @@ export function summaryScreen(s: Summary) {
     ${s.unlocks.map((u) => `<section class="card unlock">${exFigure(EX[u.to]!, 'tiny')}<div><small>Novo exercício desbloqueado</small><b>${EX[u.to]!.name}</b><small class="muted">Dominaste ${EX[u.from]!.name}</small></div></section>`).join('')}
     ${s.achievements.length ? `<h3>Conquistas desbloqueadas</h3><section class="badges">${s.achievements.map((a) => `<div class="badge new"><span>${a.icon}</span><small>${a.name}</small><em>+${a.xp} XP</em></div>`).join('')}</section>` : ''}
     ${s.reps ? '<button class="btn secondary" data-action="share">Partilhar treino</button>' : ''}
-    <a class="btn big" href="#/">Continuar</a>
+    <div class="sticky stack"><a class="btn big" href="#/">Continuar</a></div>
   </main>`;
 
   const gain = s.xpAfter - s.xpBefore - chestXp;

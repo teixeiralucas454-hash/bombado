@@ -74,7 +74,7 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
     })(),
     (async () => {
       const p = await open('#/');
-      await p.click('.hero [data-action=go]'); await p.waitForSelector('.warmup');
+      if (await p.$('[data-action=sleepSkip]')) await p.click('[data-action=sleepSkip]'); await p.goto(url + '#/workout/push'); await p.click('.sticky [data-action=warm]'); await p.waitForSelector('.warmup');
       ok((await p.evaluate(() => window.__on)).at(-1) === true, 'ecrã ligado no aquecimento');
       await p.goto(url + '#/food'); await p.waitForTimeout(400);
       ok((await p.evaluate(() => window.__on)).at(-1) === false, 'sair do aquecimento larga o ecrã');

@@ -12,12 +12,11 @@ import { save, state } from '../store';
 import type { PainArea, Profile, WorkoutKind } from '../types';
 import { $, app, bind, esc, fmtTime, toast } from './dom';
 import { exFigure } from './figure';
-import { startWorkout } from './home';
 import { ownList } from './own';
 import { icon } from './icons';
 import { lockLine, watchLocks } from './lock';
 import { isAndroidApp } from '../native/blocker';
-import { choose, empty, head, menu, monthGrid, nav, row, shift, shortDay, today, undoable } from './shell';
+import { choose, empty, getOrigin, head, menu, monthGrid, nav, row, shift, shortDay, today, undoable } from './shell';
 
 export const DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -46,12 +45,13 @@ async function challenge() {
 
 function start() {
   const kind = todayKind(state), weak = weakPoint(state), a = awayNow(state), next = awayNext(state);
+  const link = (k: WorkoutKind, ic: string, t: string, s: string) => `<a class="card start-tile" href="#/workout/${k}"><b>${icon(ic, 18)} ${t}</b><small class="muted">${s}</small></a>`;
   const tile = (attr: string, ic: string, t: string, s: string) => `<button class="card start-tile" ${attr}><b>${icon(ic, 18)} ${t}</b><small class="muted">${s}</small></button>`;
   const r = recovery(state);
-  return `<section class="hero k-${kind}"><p class="eyebrow">O próximo do plano</p><h2>${WORKOUTS[kind].short}</h2><p class="muted">${WORKOUTS[kind].name}</p>
-      <button class="btn primary" data-action="go" data-kind="${kind}">${icon('play', 20)} Começar</button><a class="btn text" href="#/workout/${kind}">Ver o plano</a></section>
+  const one = buildWorkout('snack', state)[0];
+  return `<a class="next-up k-${kind}" href="#/workout/${kind}"><span><small>O próximo do plano</small><b>${WORKOUTS[kind].short}</b><small>${WORKOUTS[kind].name}</small></span>${icon('chevron')}</a>
     <h3>Outros treinos</h3>
-    <section class="starts four">${tile('data-action="go" data-kind="quick"', 'timer', '15 min', 'corpo inteiro')}${tile('data-action="snack"', 'bolt', '5 min', 'uma série')}${tile('data-action="challenge"', 'trophy', '1 min', 'desafio de reps')}${tile('data-action="go" data-kind="mobility"', 'stretch', 'Mobilidade', 'soltar o corpo')}</section>
+    <section class="starts four">${link('quick', 'timer', '15 min', 'corpo inteiro')}${tile('data-action="snack"', 'bolt', '5 min', one ? `${one.target} ${EX[one.ex]!.name.toLowerCase()}` : 'uma série')}${tile('data-action="challenge"', 'trophy', '1 min', 'desafio de reps')}${link('mobility', 'stretch', 'Mobilidade', 'soltar o corpo')}</section>
     <h3>Os teus treinos</h3>${ownList()}
     <h3>O teu plano</h3>
     ${menu([
@@ -99,7 +99,6 @@ export function trainScreen(tab = '') {
   const q = document.querySelector<HTMLInputElement>('#exq');
   if (q) q.oninput = () => ($('#lib').innerHTML = library((query = q.value)));
   bind(app, {
-    go: (el) => startWorkout(el.dataset.kind as WorkoutKind),
     challenge,
     snack: () => {
       primeAudio();
@@ -230,22 +229,28 @@ export function workoutPreview(kind: WorkoutKind) {
   const go = () => (location.hash = `#/session/${kind}`);
   const ps = light ? [] : pairs(items), alt = !!state.settings.alternate, saved = planMinutes(items, false, state.settings.restSec) - planMinutes(items, true, state.settings.restSec);
   const mate = (i: (typeof items)[number]) => (alt ? ps.find((p) => p.includes(i))?.find((x) => x !== i) : undefined);
-  app.innerHTML = `<main class="screen">${head({ title: w.short, back: ['#/train', 'Treino'] })}<p class="muted">${w.name}</p>
+  app.innerHTML = `<main class="screen">${head({ title: w.short, back: getOrigin() })}<p class="muted">${w.name}. ${items.length} exercícios, cerca de ${planMinutes(items, alt, state.settings.restSec)} min.</p>
     ${notes.length && !light ? `<ul class="coach-notes">${notes.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}
     ${light ? '' : `<h3>Dói alguma coisa hoje?</h3><div class="chips fill">${AREAS.map((a) => `<button class="chip-btn ${sore.includes(a) ? 'on warn' : ''}" data-action="pain" data-a="${a}">${a}</button>`).join('')}</div><p class="muted small">A app troca os exercícios que usam essa zona.</p>`}
-    ${ps.length ? `<label class="toggle"><input type="checkbox" id="alt" ${alt ? 'checked' : ''}> Alternar exercícios</label><p class="muted small">Uma série de cada, com metade do descanso, porque usam músculos diferentes. ${saved > 0 ? `Poupa cerca de ${saved} min. ` : ''}Tens de mudar o telemóvel de sítio mais vezes.</p>` : ''}
-    <h3>${items.length} exercícios</h3>
+    <h3>O que vais fazer</h3><div class="list-card">
     ${items.map((i) => {
       const e = EX[i.ex]!, m = mate(i);
-      return `<article class="card ex">${exFigure(e)}<div><h3>${e.name}</h3><p class="muted small">${e.muscles}</p><p class="target">${i.sets} × ${i.hold ? fmtTime(i.target) : `${i.target} reps`}${i.kg ? ` com ${kgText(i.kg)}` : ''}</p>${i.test || i.drop ? `<small class="acc">${i.test ? '1.ª série ao máximo (teste do mês)' : 'Última série em drop set'}</small>` : ''}${m ? `<small class="muted">A alternar com ${EX[m.ex]!.name}</small>` : ''}</div></article>`;
-    }).join('')}
+      const more = [i.kg ? `com ${kgText(i.kg)}` : '', i.test ? '1.ª série ao máximo, é o teste do mês' : i.drop ? 'última série em drop set' : '', m ? `A alternar com ${EX[m.ex]!.name}` : ''].filter(Boolean).join(' · ');
+      return `<a class="li" href="#/train/ex/${i.ex}"><span>${e.name}</span><small>${more || e.muscles}</small><b>${i.sets} × ${i.hold ? fmtTime(i.target) : i.target}</b></a>`;
+    }).join('')}</div>
+    ${ps.length ? `<label class="toggle"><input type="checkbox" id="alt" ${alt ? 'checked' : ''}> Alternar exercícios</label><p class="muted small">Uma série de cada, com metade do descanso, porque usam músculos diferentes. ${saved > 0 ? `Poupa cerca de ${saved} min. ` : ''}Tens de mudar o telemóvel de sítio mais vezes.</p>` : ''}
     <div class="sticky stack">${state.settings.warmup && kind !== 'mobility'
       ? '<button class="btn primary" data-action="warm">Aquecer 2 min e começar</button><button class="btn secondary" data-action="go">Começar sem aquecer</button>'
       : '<button class="btn primary" data-action="go">Começar</button>'}</div>
   </main>`;
   bind(app, {
     go: () => (primeAudio(), go()),
-    warm: () => (primeAudio(), void import('./warmup').then(({ runWarmup }) => runWarmup(kind, go))),
+    warm: () => {
+      primeAudio();
+      // O modelo da câmara carrega durante o aquecimento, para o treino abrir logo.
+      void import('../pose/camera').then(({ getLandmarker }) => getLandmarker(state.settings.model)).catch(() => {});
+      void import('./warmup').then(({ runWarmup }) => runWarmup(kind, go));
+    },
     pain: (el) => {
       const a = el.dataset.a as PainArea, areas = sore.includes(a) ? sore.filter((x) => x !== a) : [...sore, a];
       state.pain = state.pain.filter((x) => x.date !== today()).concat(areas.length ? [{ date: today(), areas }] : []).slice(-60);

@@ -34,8 +34,9 @@ const { chromium, devices } = require('playwright');
   await page.waitForTimeout(400);
   await shot('02-home');
 
+  if (await page.$('[data-action=sleepSkip]')) await page.click('[data-action=sleepSkip]');
   if (await page.$('[data-action=swap]')) await page.click('[data-action=swap]'); // dia de ginásio: treinar em casa
-  await page.click('.hero a[href^="#/workout"]');
+  await page.click('.hero a[href^="#/workout"]:not([href$=mobility])');
   await page.waitForSelector('.sticky [data-action=go]');
   await shot('03-preview');
   await page.click('.sticky [data-action=go]');

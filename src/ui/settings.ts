@@ -52,7 +52,7 @@ const FAQ: [string, string][] = [
   ['A câmara não conta as reps', 'Afasta-te um pouco, acende a luz e espera pelo contorno. Se continuar, usa "+1 rep": vale um terço dos minutos. Podes experimentar a deteção precisa em Definições, Sessão de treino.'],
   ['Fiz a série e ganhei 0 min', 'Se o saldo está no máximo, não entram mais minutos. Vê em Reels, Saldo.'],
   ['Os reels não bloqueiam', 'Vê se há um aviso no topo do Hoje. Depois abre Reels, Bloqueio e confirma os três passos. O Diagnóstico, no fim dessa página, mostra o que falhou.'],
-  ['Enganei-me num registo', 'Toca nele para o corrigir ou apagar: treinos em Progresso, Histórico; peso e medidas em Corpo; noites em Sono; comida no próprio dia.'],
+  ['Enganei-me num registo', 'Toca nele para o corrigir ou apagar: treinos em Corpo, Progresso, Histórico; peso, medidas e comida em Corpo; noites em Sono.'],
   ['Vou de férias', 'Marca as datas em Treino, Férias e pausas. A streak fica guardada e escolhes se os reels ficam livres ou bloqueados nesses dias.'],
   ['Quando subo de exercício?', 'Quando cumpres todas as séries no alvo máximo. Vê onde estás em Treino, Níveis.'],
   ['Mudei de telemóvel', 'Entra com a mesma conta em Definições, Conta e dados. As fotos do corpo e a chave da Google não passam.'],

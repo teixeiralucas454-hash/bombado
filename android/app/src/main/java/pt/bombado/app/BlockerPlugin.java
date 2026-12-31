@@ -134,6 +134,13 @@ public class BlockerPlugin extends Plugin {
         if (call.getData().has("pause")) e.putBoolean(BlockerPrefs.PAUSE, Boolean.TRUE.equals(call.getBoolean("pause")));
         if (call.getData().has("strict")) e.putBoolean(BlockerPrefs.STRICT, Boolean.TRUE.equals(call.getBoolean("strict")));
         e.apply();
+        if (call.getData().has("vacation")) {
+            try {
+                Alarms.away(getContext(), call.getString("vacationFrom", ""), call.getString("vacation", ""));
+            } catch (RuntimeException ex) {
+                android.util.Log.w("Bombado", "férias no despertador: " + ex); // o bloqueio não depende disto
+            }
+        }
         BlockerService.listen();
         status(call);
     }
@@ -243,6 +250,17 @@ public class BlockerPlugin extends Plugin {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(i);
         call.resolve();
+    }
+
+    /** Onde se liga a Localização do telemóvel: sem ela o Android esconde o nome do Wi-Fi. */
+    @PluginMethod
+    public void openLocation(PluginCall call) {
+        try {
+            getContext().startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            call.resolve();
+        } catch (RuntimeException e) {
+            call.reject("Não abriu as definições de localização");
+        }
     }
 
     /** Abre a app que estava bloqueada, depois de gastares minutos. */

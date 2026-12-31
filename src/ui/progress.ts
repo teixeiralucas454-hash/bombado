@@ -13,7 +13,7 @@ import { app, bind, esc, fmtTime, repsText, toast } from './dom';
 import { daySheet, discOf, sessionLine, sessionName, sessionSheet } from './day';
 import { before, periodName, recap, worth } from '../game/recap';
 import { icon } from './icons';
-import { dayText, dec, empty, head, help, menu, monthGrid, nav, row, shift, today } from './shell';
+import { bodyHead, dayText, dec, empty, help, menu, monthGrid, nav, row, shift, today } from './shell';
 
 function playerCard() {
   const lv = levelInfo(state.xp), st = streak(state);
@@ -146,8 +146,8 @@ export function progressScreen(tab = '') {
       toast(fresh.length === 1 ? `Nova conquista: ${fresh[0]!.name}` : `${fresh.length} conquistas novas`);
     }
   }
-  app.innerHTML = `<main class="screen">${head({ title: 'Progresso', tabs: [['#/progress', 'Resumo', tab !== 'history' && tab !== 'awards'], ['#/progress/awards', 'Desafios', tab === 'awards'], ['#/progress/history', 'Histórico', tab === 'history']] })}
-    ${tab === 'history' ? history() : tab === 'awards' ? awards() : summary()}</main>${nav('#/progress')}`;
+  app.innerHTML = `<main class="screen">${bodyHead('progress', [['#/progress', 'Resumo', tab !== 'history' && tab !== 'awards'], ['#/progress/awards', 'Desafios', tab === 'awards'], ['#/progress/history', 'Histórico', tab === 'history']])}
+    ${tab === 'history' ? history() : tab === 'awards' ? awards() : summary()}</main>${nav('#/body')}`;
   bind(app, {
     ...monthActions(redraw),
     title: (el) => {

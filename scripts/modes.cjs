@@ -86,9 +86,11 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   // e ver reels só pode descontar o tempo visto uma vez (na 1.3 descontava a cada volta à app).
   {
     const page = await open('#/');
-    const home = async () => { await page.goto(url + '#/'); await page.waitForTimeout(700); return Number((await page.textContent('.row-item:has(#blkState) b')).replace(/\D/g, '')); };
+    const home = async () => { await page.goto(url + '#/'); await page.waitForTimeout(700); return Number((await page.textContent('#bal')).replace(/\D/g, '')); };
     const before = await home();
-    await page.click('[data-action=go]');
+    if (await page.$('[data-action=sleepSkip]')) await page.click('[data-action=sleepSkip]');
+    await page.click('.hero a[href^="#/workout/"]:not([href$=mobility])');
+    await page.click('.sticky [data-action=warm]');
     await page.waitForSelector('.warmup.prep');
     await page.click('[data-action=ready]');
     await page.waitForSelector('.warmup:not(.prep)');
@@ -230,6 +232,7 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   const phrase = await page.textContent('#phr');
   await page.locator('#phrIn').pressSequentially(phrase.slice(0, 40) + 'x', { delay: 2 });
   await page.waitForTimeout(300);
+  ok(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'quiet').length > 5 && !document.querySelector('.alarm').classList.contains('loud')), 'escrever a frase cala o som');
   await page.screenshot({ path: `${out}/a3-frase.png` });
   await page.locator('#phrIn').pressSequentially(phrase.slice(40), { delay: 2 });
   ok(!!(await page.$('.alarm')), 'frase com erro não desliga');
@@ -301,7 +304,7 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   await page.waitForTimeout(2500);
   ok(await page.evaluate(() => window.__calls.some((c) => c[1] && c[1].vacation && c[1].vacationFrom && c[1].vacationFree === true)), 'férias chegam ao Android com os reels livres');
   await page.screenshot({ path: `${out}/f2-hoje.png`, fullPage: true });
-  await page.click('.hero [data-action=go]');
+  await page.click('.hero a[href^="#/workout/"]'); await page.click('.sticky [data-action=warm]');
   await page.waitForSelector('.warmup', { timeout: 5000 });
   ok(true, 'férias: treino opcional abre');
   await page.context().close();

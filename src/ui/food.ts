@@ -7,7 +7,7 @@ import { barChart } from './charts';
 import { $, app, bind, esc, modal, report, toast } from './dom';
 import { icon } from './icons';
 import { scanSheet } from './scan';
-import { dateOf, dayText, editSheet, empty, head, help, nav, shift, today, undoable } from './shell';
+import { bodyHead, dateOf, dayText, editSheet, empty, help, nav, shift, today, undoable } from './shell';
 
 /** Lanches de um toque até à 1.5: ficam para os dias já registados. */
 const SNACKS: Record<string, [string, number]> = {
@@ -218,7 +218,7 @@ export function foodScreen(day?: string) {
   // A partir da tarde, ou com o dia começado, diz com que é que se chega à meta.
   const gap = k === today() && g < goal && (g > 0 || new Date().getHours() >= 15) ? closeGap(state.food, goal - g) : [];
   const names = gap.map((x) => x.name.toLowerCase());
-  app.innerHTML = `<main class="screen">${head({ title: 'Comida' })}
+  app.innerHTML = `<main class="screen">${bodyHead('food')}
     <nav class="day-nav"><a href="${link(prev)}" data-tab aria-label="Dia anterior">${icon('back')}</a><b>${dayText(k)}</b>${k < today() ? `<a href="${link(shift(k, 1))}" data-tab aria-label="Dia seguinte">${icon('chevron')}</a>` : '<span></span>'}</nav>
     <section class="card protein"><div class="row-between"><b class="big">${g} g</b><span class="muted">de ${goal} g de proteína</span></div>
       <div class="qbar"><i style="width:${Math.min(100, (g / goal) * 100)}%"></i></div>
@@ -240,7 +240,7 @@ export function foodScreen(day?: string) {
       ${MEALS.map((m, i) => `<div class="meal"><span>${m}</span><div class="seg three">${['Pouco', 'Normal', 'Muito'].map((l, v) => `<button class="${f.meals[i] === v ? 'on' : ''}" data-action="meal" data-i="${i}" data-v="${v}">${l}</button>`).join('')}</div></div>`).join('')}</section>
     ${vals.filter(Boolean).length > 1 ? `<h3>Proteína em 7 dias</h3><section class="card">${barChart(vals, week.map((d) => String(dateOf(d).getDate())), 'gramas')}</section>` : ''}
     ${help('De onde vêm as metas', [`${t.line}`, 'A meta de proteína sai do teu peso médio da semana e do ritmo a que ele muda.', 'Os valores da lista são aproximados, por porção.'])}
-  </main>${nav('#/food')}`;
+  </main>${nav('#/body')}`;
 
   bind(app, {
     list: () => foodSheet(k, redraw),

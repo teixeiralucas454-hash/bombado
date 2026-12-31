@@ -27,7 +27,7 @@ const out = process.argv[3];
       focus: async ({ minutes }) => { if (minutes || st.focusFix) { if (minutes) st.testUntil = 0; st.focusUntil = minutes ? Date.now() + minutes * 60000 : 0; st.focusFix = !!minutes; } return { ...st }; },
       testUnlock: async ({ minutes }) => { st.testUntil = minutes ? Date.now() + minutes * 60000 : 0; return { ...st }; },
       setWidget: async (o) => { window.__calls.push(['setWidget', o]); },
-      pending: async () => ({ blocked: null }), openAccessibility: async () => {}, openAppSettings: async () => {}, openApp: () => new Promise(() => {}), requestBattery: async () => { window.__calls.push(['requestBattery', {}]); }, pinWidget: async () => ({ ok: true }),
+      pending: async () => ({ blocked: null }), openAccessibility: async () => {}, openAppSettings: async () => {}, openLocation: async () => { window.__calls.push(['openLocation', {}]); Object.assign(window.__blk, { locationOn: true }); }, openApp: () => new Promise(() => {}), requestBattery: async () => { window.__calls.push(['requestBattery', {}]); }, pinWidget: async () => ({ ok: true }),
       requestLocation: async () => ({ ...st }), addListener: async () => ({}),
     };
     window.__bombadoMusicMock = { status: async () => ({ installed: true }), start: async () => { window.__calls.push(['music', {}]); }, key: async (o) => { window.__calls.push(['musicKey', o]); } };
@@ -116,6 +116,14 @@ const out = process.argv[3];
   await page.screenshot({ path: `${out}/m1b-avisos.png`, fullPage: true });
   await page.evaluate(() => { Object.assign(window.__blk, { service: true, battery: true }); document.dispatchEvent(new Event('visibilitychange')); }); await page.waitForTimeout(500);
   if (await page.$('.health')) console.log('FALHA o aviso não desaparece', await page.textContent('.health'));
+  // Localização desligada: o botão abre logo o ecrã do Android, e o aviso some ao voltar.
+  await page.evaluate(() => { Object.assign(window.__blk, { where: 'home', homeSsid: 'Casa', location: true, locationOn: false }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForSelector('.health [data-fix]'); await page.click('.health [data-fix]'); await page.waitForTimeout(500);
+  if (await page.$('.health') || !(await page.evaluate(() => window.__calls.some((c) => c[0] === 'openLocation')))) console.log('FALHA aviso da localização');
+  await page.evaluate(() => { Object.assign(window.__blk, { locationOn: false }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForSelector('.health [data-hide]'); await page.click('.health [data-hide]'); await page.waitForTimeout(500);
+  if (await page.$('.health')) console.log('FALHA esconder o aviso');
+  await page.evaluate(() => { Object.assign(window.__blk, { locationOn: true }); });
   await page.evaluate(() => { Object.assign(window.__blk, { battery: false }); });
   await page.goto(url + '#/reels/block'); await page.waitForSelector('.fold'); await openAll(); await page.waitForSelector('[data-away="6"]');
   // Dias fora de casa: tocar no sábado liga-o.

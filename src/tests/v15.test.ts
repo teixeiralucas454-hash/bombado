@@ -28,6 +28,10 @@ describe('acessos em falta', () => {
   it('tudo dado não mostra nada', () => expect(ids({})).toEqual([]));
   it('depois de um APK novo sem acesso, avisa', () => expect(ids({ service: false })).toEqual(['acc']));
   it('serviço parado, app restrita e localização desligada', () => expect(ids({ running: false, restricted: true, battery: false, locationOn: false })).toEqual(['acc', 'wifi', 'info']));
+  it('nas férias com os reels livres não pede nada para o bloqueio', () => {
+    expect(ids({ freeTrip: true, service: false, locationOn: false, battery: false }, { on: false })).toEqual([]);
+    expect(ids({ freeTrip: true, locationOn: false, battery: false })).toEqual(['battery']); // o despertador continua a precisar
+  });
   it('com o bloqueio desligado de propósito só conta o despertador', () => {
     expect(ids({ enabled: false, service: false, battery: false }, { fullScreen: false })).toEqual(['battery', 'fullScreen']);
     expect(ids({ enabled: false, battery: false }, { on: false, exact: false })).toEqual([]);

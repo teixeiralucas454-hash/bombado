@@ -13,25 +13,25 @@ const ITEMS: Item[] = [
   ['Treino de 15 ou 5 minutos', 'Treino', '#/train', 'timer', 'rapido curto pouco tempo mini serie'],
   ['Desafio de 1 minuto', 'Treino', '#/train', 'trophy', 'recorde 60 segundos maximo'],
   ['Os teus treinos', 'Treino', '#/train', 'dumbbell', 'criar montar personalizado proprio rotina'],
-  ['Alternar exercícios', 'Treino, ver o plano', '#/train', 'timer', 'superserie menos tempo par'],
+  ['Alternar exercícios', 'Treino, no plano do dia', '#/train', 'timer', 'superserie menos tempo par'],
   ['Mobilidade', 'Treino', '#/train', 'stretch', 'alongar esticar alongamentos'],
   ['Recuperação muscular', 'Treino', '#/train', 'body', 'cansado dores descansar musculos'],
   ['Níveis dos exercícios', 'Treino, Níveis', '#/train/levels', 'chart', 'progressao escada mais dificil facil'],
   ['Dias de treino e material', 'Treino', '#/train/plan', 'calendar', 'plano halteres mochila altura idade nome feriados ginasio'],
   ['Férias ou doente', 'Treino', '#/train/pause', 'sun', 'pausa parar viagem ausente'],
-  ['Registar comida', 'Comida', '#/food', 'food', 'proteina calorias kcal alimentos comer almoco jantar'],
-  ['Código de barras', 'Comida', '#/food', 'barcode', 'ler produto embalagem scan'],
-  ['Foto da comida', 'Comida', '#/food', 'camera', 'ia prato calorias'],
-  ['Refeições guardadas', 'Comida', '#/food', 'food', 'repetir pequeno almoco favoritas'],
+  ['Registar comida', 'Corpo, Comida', '#/food', 'food', 'proteina calorias kcal alimentos comer almoco jantar'],
+  ['Código de barras', 'Corpo, Comida', '#/food', 'barcode', 'ler produto embalagem scan'],
+  ['Foto da comida', 'Corpo, Comida', '#/food', 'camera', 'ia prato calorias'],
+  ['Refeições guardadas', 'Corpo, Comida', '#/food', 'food', 'repetir pequeno almoco favoritas'],
   ['Peso', 'Corpo', '#/body', 'body', 'pesar pesagem balanca kg quilos'],
-  ['Medidas da fita', 'Corpo, Medidas', '#/body/tape', 'ruler', 'cintura ombros braco peito coxa cm medir'],
+  ['Medidas da fita', 'Corpo, Fita', '#/body/tape', 'ruler', 'cintura ombros braco peito coxa cm medir'],
   ['Fotos do corpo', 'Corpo, Fotos', '#/body/photos', 'camera', 'fisico avaliacao ia temporizador antes depois video evolucao'],
-  ['Retrospetiva do mês', 'Progresso', '#/progress/recap', 'calendar', 'resumo ano wrapped balanco'],
-  ['Desafio de 30 dias', 'Progresso, Desafios', '#/progress/awards', 'trophy', 'meta mensal mes'],
-  ['Missões e boss da semana', 'Progresso, Desafios', '#/progress/awards', 'bolt', 'bau golem xp'],
-  ['Conquistas e título', 'Progresso, Desafios', '#/progress/awards', 'trophy', 'medalhas'],
-  ['Recordes', 'Progresso, Desafios', '#/progress/awards', 'trophy', 'melhor maximo'],
-  ['Calendário e registar ginásio', 'Progresso, Histórico', '#/progress/history', 'calendar', 'treinos passados apagar corrigir dia esqueci'],
+  ['Retrospetiva do mês', 'Corpo, Progresso', '#/progress/recap', 'calendar', 'resumo ano wrapped balanco'],
+  ['Desafio de 30 dias', 'Corpo, Progresso, Desafios', '#/progress/awards', 'trophy', 'meta mensal mes'],
+  ['Missões e boss da semana', 'Corpo, Progresso, Desafios', '#/progress/awards', 'bolt', 'bau golem xp'],
+  ['Conquistas e título', 'Corpo, Progresso, Desafios', '#/progress/awards', 'trophy', 'medalhas'],
+  ['Recordes', 'Corpo, Progresso, Desafios', '#/progress/awards', 'trophy', 'melhor maximo'],
+  ['Calendário e registar ginásio', 'Corpo, Progresso, Histórico', '#/progress/history', 'calendar', 'treinos passados apagar corrigir dia esqueci'],
   ['Saldo de minutos', 'Reels', '#/reels', 'phone', 'tiktok instagram ganhar tempo ecra'],
   ['Modo foco', 'Reels', '#/reels', 'lock', 'estudar fechar tudo concentrar', true],
   ['Bloqueio de reels', 'Reels, Bloqueio', '#/reels/block', 'lock', 'tiktok instagram facebook browser desligar', true],
@@ -41,8 +41,8 @@ const ITEMS: Item[] = [
   ['Quanto vale cada rep', 'Reels, Quanto vale', '#/reels/rules', 'phone', 'minutos por repeticao limite maximo saldo'],
   ['Registar a noite', 'Sono', '#/sleep', 'moon', 'dormir horas sono recuperacao'],
   ['Soneca', 'Sono', '#/sleep', 'moon', 'sesta dormir 20 minutos'],
-  ['Despertador', 'Sono, Despertador', '#/sleep/alarm', 'alarm', 'alarme acordar manha flexoes', true],
-  ['Hora de deitar', 'Sono, Deitar', '#/sleep/bed', 'moon', 'noite bloqueio dormir', true],
+  ['Despertador', 'Sono, Deitar e acordar', '#/sleep/alarm', 'alarm', 'alarme acordar manha flexoes', true],
+  ['Hora de deitar', 'Sono, Deitar e acordar', '#/sleep/alarm', 'moon', 'noite bloqueio dormir', true],
   ['Voz, sons e descanso', 'Definições', '#/settings/session', 'voice', 'spotify musica aquecimento segundos camara vibrar som'],
   ['Lembretes', 'Definições', '#/settings/reminders', 'bell', 'avisos notificacoes agua'],
   ['Chave da inteligência artificial', 'Definições', '#/settings/ai', 'camera', 'gemini google ia api key'],
@@ -72,7 +72,7 @@ export function searchScreen() {
   const android = isAndroidApp(), areas: [string, string[]][] = [];
   for (const [title, where, , , , only] of ITEMS) {
     if (only && !android) continue;
-    const a = where.split(',')[0]!, g = areas.find((x) => x[0] === a);
+    const a = where.replace('Corpo, ', '').split(',')[0]!.replace(/^(Fita|Fotos)$/, 'Corpo'), g = areas.find((x) => x[0] === a);
     if (g) g[1].push(title);
     else areas.push([a, [title]]);
   }

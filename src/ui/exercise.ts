@@ -9,7 +9,7 @@ import { sessionSheet } from './day';
 import { exFigure } from './figure';
 import { icon } from './icons';
 import { CHALLENGES } from './train';
-import { dayText, empty, head, nav, shortDay } from './shell';
+import { dayText, empty, head, nav, shortDay, getPlan } from './shell';
 
 export function exerciseScreen(id: string) {
   const e = EX[id];
@@ -19,7 +19,7 @@ export function exerciseScreen(id: string) {
   const recent = log.slice(-12), first = recent[0];
   const chal = challengeBest(state.history, id);
   const pack = packSlot(state, id), st = pack && state.slots[pack.id]!;
-  app.innerHTML = `<main class="screen">${head({ title: e.name, back: ['#/train/exercises', 'Exercícios'] })}
+  app.innerHTML = `<main class="screen">${head({ title: e.name, back: getPlan() ? [getPlan(), 'Plano'] : ['#/train/exercises', 'Exercícios'] })}
     <p class="muted">${e.muscles}</p>
     ${exFigure(e, 'big')}
     <a class="btn primary" href="#/session/free/${id}">${icon('play', 20)} Fazer agora</a>

@@ -204,6 +204,66 @@ public class AlarmTest {
     }
 
     @Test
+    public void silencioTotalELogo() {
+        list(ONCE);
+        ring();
+        AlarmService.quiet(45_000);
+        pass(0.05); // sem esperar pelo segundo seguinte
+        assertEquals(0f, shadowOf(player()).getLeftVolume(), 0f);
+        pass(40);
+        assertEquals("a câmara demora a abrir", 0f, shadowOf(player()).getLeftVolume(), 0f);
+        pass(7);
+        assertEquals(1f, shadowOf(player()).getLeftVolume(), 0f);
+    }
+
+    @Test
+    public void umaVezQuePassouSemTocarNaoFicaParaAmanha() {
+        list(ONCE);
+        pass(3 * 3600); // app parada à força: ninguém entregou o toque
+        Alarms.schedule(app);
+        assertEquals(-1, due(Alarms.ACTION_RING));
+        assertFalse(Alarms.find(sp, 1).optBoolean("on"));
+    }
+
+    @Test
+    public void abrirAAppMesmoAHoraNaoPerdeOAlarme() {
+        list(ONCE);
+        pass(30 * 60 + 2);
+        Alarms.schedule(app);
+        assertEquals("ainda toca, já a seguir", 0, due(Alarms.ACTION_RING));
+        ring();
+        assertTrue(AlarmService.ringing);
+        assertEquals("uma vez só", -1, due(Alarms.ACTION_RING));
+    }
+
+    @Test
+    public void feriasCalamOsDaSemanaEDeixamOsDeUmaVez() {
+        list(DAILY); // segunda e terça; hoje é segunda
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT);
+        String until = f.format(new java.util.Date(Now.ms() + 3 * 86_400_000L));
+        Alarms.away(app, "", until);
+        assertEquals("só na segunda seguinte", 7 * 24 * 60 + 30, due(Alarms.ACTION_RING));
+        sp.edit().putBoolean(Alarms.AWAY_RING, true).commit();
+        Alarms.schedule(app);
+        assertEquals("se ele quiser, tocam", 30, due(Alarms.ACTION_RING));
+        sp.edit().putBoolean(Alarms.AWAY_RING, false).commit();
+        list(ONCE);
+        assertEquals(30, due(Alarms.ACTION_RING));
+        list(DAILY);
+        Alarms.away(app, "", "");
+        assertEquals("férias canceladas", 30, due(Alarms.ACTION_RING));
+    }
+
+    @Test
+    public void dizPorqueToca() {
+        list(DAILY);
+        ring();
+        assertEquals("alarme", sp.getString(Alarms.WHY, ""));
+        assertEquals(450, sp.getInt(Alarms.WHY_MIN, 0));
+        assertEquals("1,2", sp.getString(Alarms.WHY_DAYS, ""));
+    }
+
+    @Test
     public void umaVezDesligaSeEOsDosDiasContinuam() {
         list(ONCE);
         pass(30 * 60);

@@ -46,7 +46,15 @@ public class AlarmService extends Service {
     private boolean volumeFailed;
 
     static void quiet(long ms) {
-        quietUntil = Now.ms() + Math.min(ms, 20_000);
+        quietUntil = Now.ms() + Math.min(ms, 60_000);
+        AlarmService s = live;
+        if (s != null) s.loop.post(() -> { // já, sem esperar pelo segundo seguinte
+            try {
+                if (ringing) s.step(Now.ms());
+            } catch (RuntimeException e) {
+                Log.w("Bombado", "silêncio: " + e);
+            }
+        });
     }
 
     private static volatile AlarmService live;
@@ -186,7 +194,10 @@ public class AlarmService extends Service {
         ringing = true;
         live = this;
         startedAt = Now.ms();
-        log(this, "alarme: a tocar");
+        android.content.SharedPreferences sp = Alarms.prefs(this);
+        int m = sp.getInt(Alarms.WHY_MIN, -1);
+        String why = sp.getString(Alarms.WHY, "?");
+        log(this, "alarme: a tocar (" + why + ("teste".equals(why) || "soneca".equals(why) || m < 0 ? "" : String.format(java.util.Locale.ROOT, " das %02d:%02d", m / 60, m % 60)) + ")");
         quietUntil = 0;
         loud = null;
         audio = getSystemService(AudioManager.class);
@@ -247,7 +258,7 @@ public class AlarmService extends Service {
         }
         // Com o som a subir aos poucos, chega ao máximo em 30 s.
         float ramp = Alarms.prefs(this).getBoolean(Alarms.RAMP, false) ? Math.min(1f, 0.08f + (now - startedAt) / 30_000f) : 1f;
-        float vol = want ? ramp : 0.06f;
+        float vol = want ? ramp : 0f; // silêncio a sério: baixo ainda parecia que não tinha parado
         if (vol != volume && player != null) {
             volume = vol;
             player.setVolume(vol, vol);

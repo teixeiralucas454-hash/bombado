@@ -1,4 +1,6 @@
 // Reels: saldo de minutos, bloqueio e regras do que cada treino vale.
+import { EX } from '../data/exercises';
+import { buildWorkout } from '../data/plan';
 import { bankCap, BANK_OPTIONS, canChangeAt, changeGymMin, changeRate, cleanRate, FIX_MS, gymMinNow, screenBalance, stampChange } from '../game/extras';
 import { isAndroidApp } from '../native/blocker';
 import { save, state } from '../store';
@@ -9,12 +11,20 @@ import { icon } from './icons';
 import { lockLine, lockState, watchLocks } from './lock';
 import { choose, dateOf, dec, head, help, nav, shift, today } from './shell';
 
+/** Diz já que exercício vai pedir: a câmara abre logo a seguir. */
+const snackText = () => {
+  const it = buildWorkout('snack', state)[0];
+  if (!it) return 'Ganhar minutos';
+  const min = Math.min(Math.floor(it.target * (state.settings.minPerRep || 1)), bankCap(state) - screenBalance(state));
+  return `${it.target} ${EX[it.ex]!.name.toLowerCase()}${min > 0 ? `, até ${min} min` : ''}`;
+};
+
 function balance() {
   const bal = screenBalance(state), cap = bankCap(state), rate = state.settings.minPerRep || 1;
   const days = Array.from({ length: 7 }, (_, i) => shift(today(), i - 6)), seen = days.map((d) => Math.round(state.scrollDays?.[d] ?? 0));
   return `<section class="hero bal"><p class="eyebrow">Tens para gastar</p><h2>${bal} min</h2><div class="qbar"><i style="width:${Math.min(100, (bal / cap) * 100)}%"></i></div>
       <p class="muted">${bal >= cap ? 'Saldo cheio: treinar agora dá XP, mas não junta minutos.' : `Cabem mais ${cap - bal} min até ao máximo de ${cap / 60} h.`}</p>
-      <a class="btn primary" href="#/session/snack">${icon('bolt', 20)} Ganhar minutos</a></section>
+      <a class="btn primary" href="#/session/snack">${icon('bolt', 20)} ${snackText()}</a></section>
     ${isAndroidApp() ? `<a class="row-item" href="#/reels/block" data-tab><span class="ri-icon">${icon('lock')}</span><span class="ri-text"><b>Bloqueio</b><small id="blk2">A verificar…</small></span>${icon('chevron')}</a>` : ''}
     ${isAndroidApp() ? '<div id="focus"></div>' : ''}
     <h3>Vistos nos últimos 7 dias</h3>
@@ -38,8 +48,8 @@ function rules() {
 
 export function reelsScreen(tab = '') {
   const block = tab === 'block' && isAndroidApp(), rul = tab === 'rules', redraw = () => reelsScreen(tab);
-  app.innerHTML = `<main class="screen">${head({ title: 'Reels', back: ['#/', 'Hoje'], tabs: [['#/reels', 'Saldo', !block && !rul], ...(isAndroidApp() ? [['#/reels/block', 'Bloqueio', block] as [string, string, boolean]] : []), ['#/reels/rules', 'Quanto vale', rul]] })}
-    ${block ? '<section class="group" id="blocker"><p class="muted small">A carregar…</p></section>' : rul ? rules() : balance()}</main>${nav('#/')}`;
+  app.innerHTML = `<main class="screen">${head({ title: 'Reels', tabs: [['#/reels', 'Saldo', !block && !rul], ...(isAndroidApp() ? [['#/reels/block', 'Bloqueio', block] as [string, string, boolean]] : []), ['#/reels/rules', 'Quanto vale', rul]] })}
+    ${block ? '<section class="group" id="blocker"><p class="muted small">A carregar…</p></section>' : rul ? rules() : balance()}</main>${nav('#/reels')}`;
   const s = state.settings;
   const ask = (iso: string | undefined, title: string) =>
     choose(title, iso && Date.now() - Date.parse(iso) < FIX_MS ? 'É uma correção: o prazo de 24 h não recomeça.' : 'Tens 15 min para corrigir. Depois fica 24 h assim.', [['yes', 'Confirmar', 'primary']]);

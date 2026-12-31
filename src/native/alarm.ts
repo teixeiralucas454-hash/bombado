@@ -28,6 +28,13 @@ export interface AlarmStatus {
   test: boolean;
   /** É a soneca que toca; e quando começou e acaba a última, até a app a registar. */
   nap?: boolean;
+  /** Porque toca: alarme, teste, soneca, adiado ou adormeceu; e a hora e os dias do alarme da lista. */
+  why?: string;
+  whyMin?: number;
+  whyDays?: string;
+  /** Último dia das férias, e se os alarmes da semana tocam na mesma. */
+  awayTo?: string;
+  awayRing?: boolean;
   napFrom?: number;
   napAt?: number;
   notifications: boolean;
@@ -37,7 +44,7 @@ export interface AlarmStatus {
 
 interface AlarmPlugin {
   status(): Promise<AlarmStatus>;
-  configure(c: Partial<Pick<AlarmStatus, 'alarms' | 'sound' | 'ramp' | 'check' | 'snoozes'>>): Promise<AlarmStatus>;
+  configure(c: Partial<Pick<AlarmStatus, 'alarms' | 'sound' | 'ramp' | 'check' | 'snoozes' | 'awayRing'>>): Promise<AlarmStatus>;
   /** Baixa o som durante uns ms; se ninguém renovar, volta a tocar alto. */
   quiet(o: { ms: number }): Promise<void>;
   stop(): Promise<void>;

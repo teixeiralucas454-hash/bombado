@@ -1,5 +1,6 @@
 // Despertador: página de definições e o ecrã que só se desliga com flexões contadas pela câmara.
 import { EX } from '../data/exercises';
+import { dayKey } from '../data/plan';
 import { clearDraft, saveDraft } from '../game/draft';
 import { GOOD_FORM, sessionMinutes } from '../game/extras';
 import { finishSession } from '../game/finish';
@@ -19,6 +20,13 @@ import { icon } from './icons';
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const QUIET_MS = 10_000; // silêncio que cada movimento dá
 const push = (n: number) => `${n} ${n === 1 ? 'flexão' : 'flexões'}`;
+
+/** Que alarme é este: sem isto, um esquecido na lista parecia tocar sozinho. */
+function reason(s: AlarmStatus) {
+  if (s.test || s.nap || !s.why || (s.whyMin ?? -1) < 0) return '';
+  const own = `Alarme das ${hourText(s.whyMin!)}, ${daysText(s.whyDays ?? '').toLowerCase()}`;
+  return s.why === 'adiado' ? `${own}. Foi adiado` : s.why === 'adormeceu' ? `${own}. Não disseste que estavas acordado` : own;
+}
 
 /** O ecrã do alarme está aberto e a funcionar (mudar de página fecha-o, e tem de se poder refazer). */
 let live = false;
@@ -41,7 +49,7 @@ export async function alarmScreen() {
   let frame: (lm: Landmark[] | null, t: number) => void = () => {};
   let guideKey = '';
   let loudAt = 0;
-  let wasDown = false;
+  let wasDown = false, lastY = 9;
 
   app.innerHTML = `
   <main class="session alarm">
@@ -50,6 +58,7 @@ export async function alarmScreen() {
       <p class="eyebrow">${new Date().toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
       <b class="ring-time" id="bigClock"></b>
       <p class="lead">${st.nap ? 'Acabou a soneca' : st.test ? 'Isto é um teste' : `Acorda${state.profile?.name ? `, ${esc(state.profile.name)}` : ''}`}</p>
+      ${reason(st) ? `<p class="muted">${reason(st)}</p>` : ''}
       <button class="btn big" data-action="begin">${icon('play', 20)} Começar: ${push(goal)}</button>
       ${st.snoozeLeft > 0 && !st.test ? `<button class="btn secondary" data-action="snooze">Adiar 5 min (${st.snoozeLeft === 1 ? 'última vez' : `mais ${st.snoozeLeft}`})</button>` : ''}
     </section>
@@ -83,7 +92,7 @@ export async function alarmScreen() {
     big.textContent = $('#clock').textContent;
     if (over) return;
     const quiet = Date.now() < loudAt;
-    info.textContent = quiet ? (count ? `Continua, faltam ${goal - count}` : 'Som baixo. Começa já') : `Faz ${push(goal - count)} para desligar`;
+    info.textContent = quiet ? (count ? `Continua, faltam ${goal - count}` : 'Calado. Põe-te em posição') : `Faz ${push(goal - count)} para desligar`;
     root.classList.toggle('loud', !quiet);
   }, 500);
   const onVis = () => {
@@ -169,7 +178,8 @@ export async function alarmScreen() {
     phrase: () => {
       typing = true;
       cam?.close();
-      typePhrase(async () => {
+      hush(20_000);
+      typePhrase(() => hush(), async () => {
         if (over) return;
         await silence();
         close();
@@ -186,7 +196,8 @@ export async function alarmScreen() {
     if (started) return;
     started = true;
     $('#ring').remove();
-    hush(20_000); // tempo para pousar o telemóvel e pôr-se em posição
+    hush(45_000); // tempo para a câmara abrir, pousar o telemóvel e pôr-se em posição
+    const slack = Date.now() + 120_000;
     try {
       const detector = await getLandmarker(state.settings.model);
       if (over) return;
@@ -217,6 +228,12 @@ export async function alarmScreen() {
         hush();
         speak('Vai');
       }
+      // Qualquer movimento a sério conta como estar a tentar, mesmo que a câmara ainda não conte a rep.
+      const y = lm ? (lm[11]!.y + lm[12]!.y) / 2 : null;
+      if (y !== null && Math.abs(y - lastY) > 0.04) {
+        lastY = y;
+        if (!calibrating || Date.now() < slack) hush();
+      }
       const down = f.visible && f.calib === null && f.depth > 0.5;
       if (down && !wasDown) hush();
       wasDown = down;
@@ -241,8 +258,8 @@ export async function alarmScreen() {
   }
 }
 
-/** Emergência: a frase inteira, por ordem, sem colar e sem trocar letras. O alarme continua a tocar. */
-function typePhrase(done: () => void, cancel: () => void) {
+/** Emergência: a frase inteira, por ordem, sem colar e sem trocar letras. Cada letra certa cala o som mais 10 s. */
+function typePhrase(moved: () => void, done: () => void, cancel: () => void) {
   const phrase = pickPhrase();
   let ok = false;
   const m = modal(`<h2>Escreve isto sem erros</h2>
@@ -259,7 +276,7 @@ function typePhrase(done: () => void, cancel: () => void) {
     inp.classList.toggle('bad', c.wrong);
     return c.done;
   };
-  let before = '';
+  let before = '', best = 0;
   inp.addEventListener('paste', (e) => e.preventDefault());
   inp.addEventListener('drop', (e) => e.preventDefault());
   inp.addEventListener('input', () => {
@@ -267,6 +284,11 @@ function typePhrase(done: () => void, cancel: () => void) {
     // O teclado pode colar sem evento "paste": um salto grande de letras é recusado.
     if (inp.value.length - before.length > 25) inp.value = before;
     before = inp.value;
+    const at = check(phrase, inp.value).at;
+    if (at > best) {
+      best = at;
+      moved();
+    }
     if (draw()) {
       ok = true;
       m.close();
@@ -281,7 +303,7 @@ function typePhrase(done: () => void, cancel: () => void) {
 const when = (t: number) => {
   const m = Math.round((t - Date.now()) / 60_000);
   const h = Math.floor(m / 60);
-  return `Toca ${new Date(t).toLocaleDateString('pt-PT', { weekday: 'long' })}, daqui a ${h ? `${h} h ` : ''}${m % 60} min`;
+  return h >= 7 * 24 ? `Toca a ${new Date(t).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' })}` : `Toca ${new Date(t).toLocaleDateString('pt-PT', { weekday: 'long' })}, daqui a ${h ? `${h} h ` : ''}${m % 60} min`;
 };
 
 /** A câmara tem de estar autorizada de véspera: às 7 da manhã não é hora de pedir permissões. */
@@ -315,6 +337,7 @@ export async function alarmCard(el: HTMLElement) {
         <button class="alarm-open" data-edit="${x.id}" aria-label="Mudar o alarme das ${hourText(x.minutes)}"><b>${hourText(x.minutes)}</b><small>${daysText(x.days)} · ${push(x.reps)}</small></button>
         <label class="toggle"><input type="checkbox" data-on="${x.id}" ${x.on ? 'checked' : ''} aria-label="Ligar o alarme das ${hourText(x.minutes)}"><span></span></label></div>`).join('')}
       ${l.length < MAX_ALARMS ? `<button class="btn ${l.length ? 'secondary' : 'primary'}" data-new>${icon('plus', 18)} Novo alarme</button>` : ''}
+      ${s.awayTo && s.awayTo >= dayKey(new Date()) ? `<label class="toggle"><input type="checkbox" data-opt="awayRing" ${s.awayRing ? 'checked' : ''}><span>Tocar também nas férias</span></label><p class="small muted">${s.awayRing ? 'Os alarmes da semana tocam como sempre.' : 'Nas férias marcadas, os alarmes da semana ficam calados. Os de uma vez tocam na mesma.'}</p>` : ''}
       <h3>Como toca</h3>
       <div class="seg three">${SOUNDS.map(([k, n]) => `<button class="${s.sound === k ? 'on' : ''}" data-sound="${k}">${n}</button>`).join('')}</div>
       <label class="toggle"><input type="checkbox" data-opt="ramp" ${s.ramp ? 'checked' : ''}><span>Começa baixo e sobe em 30 s</span></label>

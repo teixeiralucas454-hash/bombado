@@ -545,10 +545,6 @@ h3 { font-family: var(--disp); font-weight: 600; font-size: 16px; letter-spacing
 .tabbar { background: #1c1e22f5; border-top: 1px solid var(--line); padding: 4px 4px calc(6px + var(--safe-b)); align-items: flex-end; }
 .tabbar a { font: 600 12px/1.1 system-ui, sans-serif; gap: 4px; padding: 6px 2px; }
 .tabbar a svg { width: 24px; height: 24px; fill: none; }
-.tabbar a.mid { position: relative; }
-.tabbar .mid-btn { display: grid; place-items: center; width: 58px; height: 58px; margin-top: -26px; border-radius: 50%; background: var(--card2); color: var(--text); border: 4px solid var(--bg); }
-.tabbar a.mid.on .mid-btn { background: var(--acc); color: #000; }
-.tabbar a.mid svg { width: 26px; height: 26px; }
 .screen { padding-bottom: calc(110px + var(--safe-b)); }
 
 /* Treino livre: ▶ em cada exercício */
@@ -1069,3 +1065,15 @@ article.ex .target { margin: 2px 0 0; }
 .rc-end dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .rc-end dt { color: var(--muted); }
 .rc-end dd { margin: 0; font: 800 26px var(--disp); }
+
+/* Páginas dentro de um separador (Corpo) */
+.subtabs { display: flex; gap: 8px; margin: 14px 0 16px; }
+.subtabs a { display: grid; place-items: center; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--card); color: var(--muted); font-weight: 600; }
+.subtabs a.on { background: var(--card2); color: var(--text); }
+
+/* Treino: o próximo do plano, numa linha com a cor do disco */
+.next-up { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 16px 20px; border-radius: var(--r); background: var(--k); color: var(--on); }
+.next-up b { display: block; font: 800 34px/1 var(--disp); margin: 4px 0; }
+.next-up small { display: block; font-size: 14px; }
+.home .morning { padding: 22px 20px 12px; border-radius: 20px; margin-top: 16px; }
+.home .morning > b { font-size: 22px; }
