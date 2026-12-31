@@ -207,11 +207,11 @@ public class AlarmTest {
     public void silencioTotalELogo() {
         list(ONCE);
         ring();
-        AlarmService.quiet(45_000);
+        AlarmService.quiet(90_000);
         pass(0.05); // sem esperar pelo segundo seguinte
         assertEquals(0f, shadowOf(player()).getLeftVolume(), 0f);
-        pass(40);
-        assertEquals("a câmara demora a abrir", 0f, shadowOf(player()).getLeftVolume(), 0f);
+        pass(85);
+        assertEquals("calado o tempo todo da frase", 0f, shadowOf(player()).getLeftVolume(), 0f);
         pass(7);
         assertEquals(1f, shadowOf(player()).getLeftVolume(), 0f);
     }

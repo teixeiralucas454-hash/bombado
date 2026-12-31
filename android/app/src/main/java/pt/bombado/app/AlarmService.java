@@ -23,7 +23,7 @@ import android.util.Log;
 
 /**
  * Despertador a tocar. Só a app o desliga (flexões contadas ou a frase escrita).
- * Durante as flexões a app pede silêncio por uns segundos de cada vez: se ele parar, o pedido expira e volta a tocar alto.
+ * Ao escolher flexões ou frase a app pede silêncio por um tempo contado (3 min no máximo): se ele não cumprir, o pedido expira e volta a tocar alto.
  */
 public class AlarmService extends Service {
     private static final String CHANNEL = "alarm";
@@ -46,7 +46,7 @@ public class AlarmService extends Service {
     private boolean volumeFailed;
 
     static void quiet(long ms) {
-        quietUntil = Now.ms() + Math.min(ms, 60_000);
+        quietUntil = Now.ms() + Math.min(ms, 180_000);
         AlarmService s = live;
         if (s != null) s.loop.post(() -> { // já, sem esperar pelo segundo seguinte
             try {

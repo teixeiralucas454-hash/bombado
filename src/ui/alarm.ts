@@ -18,7 +18,9 @@ import { frameGuide } from './guide';
 import { icon } from './icons';
 
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
-const QUIET_MS = 10_000; // silêncio que cada movimento dá
+const QUIET_MS = 20_000; // depois do tempo inicial, silêncio que cada movimento ou letra certa dá
+const PHRASE_MS = 90_000; // tempo calado para escrever a frase
+const pushMs = (reps: number) => Math.min(180_000, 60_000 + reps * 5000); // abrir a câmara, pousar o telemóvel e fazê-las
 const push = (n: number) => `${n} ${n === 1 ? 'flexão' : 'flexões'}`;
 
 /** Que alarme é este: sem isto, um esquecido na lista parecia tocar sozinho. */
@@ -83,16 +85,26 @@ export async function alarmScreen() {
   const big = $('#bigClock');
   big.textContent = $('#clock').textContent;
 
+  /** Cala já. Nunca encurta o tempo que ele ainda tem. */
   const hush = (ms = QUIET_MS) => {
-    loudAt = Date.now() + ms;
-    quiet(ms);
+    loudAt = Math.max(loudAt, Date.now() + ms);
+    quiet(loudAt - Date.now());
+  };
+  /** Escolher flexões ou frase cala logo e dá tempo para as fazer. Repetir a escolha dá pouco, para não ser um adiar sem fim. */
+  const given = new Set<string>();
+  const giveTime = (what: 'push' | 'phrase', ms: number) => {
+    hush(given.has(what) ? QUIET_MS : ms);
+    given.add(what);
   };
   const timer = window.setInterval(() => {
     clock();
     big.textContent = $('#clock').textContent;
     if (over) return;
     const quiet = Date.now() < loudAt;
-    info.textContent = quiet ? (count ? `Continua, faltam ${goal - count}` : 'Calado. Põe-te em posição') : `Faz ${push(goal - count)} para desligar`;
+    const left = Math.ceil((loudAt - Date.now()) / 1000);
+    info.textContent = quiet ? `${count ? `Faltam ${goal - count}` : 'Põe-te em posição'}. Volta a tocar em ${left} s` : `Faz ${push(goal - count)} para desligar`;
+    const p = document.querySelector('#phrLeft');
+    if (p) p.textContent = quiet ? `Volta a tocar em ${left} s` : 'Acabou o tempo. Continua a escrever para o calar.';
     root.classList.toggle('loud', !quiet);
   }, 500);
   const onVis = () => {
@@ -178,7 +190,7 @@ export async function alarmScreen() {
     phrase: () => {
       typing = true;
       cam?.close();
-      hush(20_000);
+      giveTime('phrase', PHRASE_MS);
       typePhrase(() => hush(), async () => {
         if (over) return;
         await silence();
@@ -187,7 +199,10 @@ export async function alarmScreen() {
         goHome(); // as flexões que fez até aqui são recuperadas do rascunho
       }, () => {
         typing = false;
-        if (started && !over && cam) void cam.open('user').then(() => cam!.start(frame)).catch((e) => report('câmara do alarme', e));
+        if (over) return;
+        if (!started) return void begin(); // "Afinal faço as flexões" já é escolher: não volta ao ecrã a tocar
+        giveTime('push', pushMs(goal - count));
+        if (cam) void cam.open('user').then(() => cam!.start(frame)).catch((e) => report('câmara do alarme', e));
       });
     },
   });
@@ -196,7 +211,7 @@ export async function alarmScreen() {
     if (started) return;
     started = true;
     $('#ring').remove();
-    hush(45_000); // tempo para a câmara abrir, pousar o telemóvel e pôr-se em posição
+    giveTime('push', pushMs(goal));
     const slack = Date.now() + 120_000;
     try {
       const detector = await getLandmarker(state.settings.model);
@@ -223,7 +238,7 @@ export async function alarmScreen() {
       const f = tracker.update(lm, t);
       const want = f.calib !== null ? frameGuide(tracker.pose) : '';
       if (want !== guideKey) guide.innerHTML = guideKey = want;
-      // Baixa o som quando fica em posição e em cada descida; ficar parado em prancha não chega.
+      // Mais tempo calado quando fica em posição e em cada descida; ficar parado em prancha não chega.
       if (calibrating && tracker.calibrated) {
         hush();
         speak('Vai');
@@ -258,7 +273,7 @@ export async function alarmScreen() {
   }
 }
 
-/** Emergência: a frase inteira, por ordem, sem colar e sem trocar letras. Cada letra certa cala o som mais 10 s. */
+/** Emergência: a frase inteira, por ordem, sem colar e sem trocar letras. Abrir cala logo o som; depois do tempo, cada letra certa cala-o mais um pouco. */
 function typePhrase(moved: () => void, done: () => void, cancel: () => void) {
   const phrase = pickPhrase();
   let ok = false;
@@ -266,6 +281,7 @@ function typePhrase(moved: () => void, done: () => void, cancel: () => void) {
     <p class="phrase" id="phr"></p>
     <textarea id="phrIn" rows="4" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Escreve a frase"></textarea>
     <p class="small muted" id="phrErr"></p>
+    <p class="small" id="phrLeft"></p>
     <button class="btn secondary" data-close>Afinal faço as flexões</button>`, () => !ok && cancel());
   m.el.classList.add('phrase-modal');
   const inp = $<HTMLTextAreaElement>('#phrIn', m.el);

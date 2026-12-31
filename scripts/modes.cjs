@@ -172,12 +172,14 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   await page.screenshot({ path: `${out}/a1-alarme.png` });
   ok(await page.evaluate(() => !window.__calls.some((c) => c[0] === 'quiet')), 'alarme: toca alto até se carregar em começar');
   await page.click('[data-action=begin]');
+  ok(await page.evaluate(() => window.__calls.some((c) => c[0] === 'quiet' && c[1].ms > 70000)), 'alarme: carregar em começar cala logo, com tempo para as flexões');
   await inPosition(page);
   await doReps(page, 2);
   await page.screenshot({ path: `${out}/a2-flexoes.png` });
   ok(await page.evaluate(() => !window.__calls.some((c) => c[0] === 'stop')), 'alarme: 2 de 3 flexões não chegam');
-  await page.waitForTimeout(11000);
-  ok(await page.evaluate(() => document.querySelector('.alarm').classList.contains('loud')), 'alarme: parar 10 s volta a tocar alto');
+  await page.waitForTimeout(12000);
+  ok(await page.evaluate(() => !document.querySelector('.alarm').classList.contains('loud')), 'alarme: não volta a tocar a meio do tempo');
+  ok(await page.waitForSelector('.alarm.loud', { timeout: 80000 }).then(() => true, () => false), 'alarme: sem acabar as flexões volta a tocar alto');
   await page.evaluate(() => window.__push(1));
   await page.waitForSelector('.home', { timeout: 12000 });
   await page.waitForTimeout(500);
@@ -226,9 +228,20 @@ const init = eval('(' + src.slice(src.indexOf(mark) + mark.length, src.indexOf('
   ok(!!(await page.$('.home')), 'alarme: desistir da frase e acabar as flexões desliga');
   await page.context().close();
 
+  // Sem ter começado: "Afinal faço as flexões" passa logo à câmara, calado.
+  page = await open('#/', true);
+  await page.click('[data-action=phrase]', { timeout: 10000 });
+  await page.click('.modal .btn[data-close]');
+  await page.waitForTimeout(700);
+  ok(await page.evaluate(() => !document.querySelector('#ring') && !document.querySelector('.alarm').classList.contains('loud')), 'alarme: trocar a frase pelas flexões começa logo e calado');
+  await page.context().close();
+
   // Emergência: a frase com um erro não desliga; certa, desliga (mesmo sem acentos nem maiúsculas).
   page = await open('#/', true);
   await page.click('[data-action=phrase]', { timeout: 10000 });
+  await page.waitForTimeout(700);
+  ok(await page.evaluate(() => window.__calls.some((c) => c[0] === 'quiet' && c[1].ms > 85000) && !document.querySelector('.alarm').classList.contains('loud')), 'abrir a frase cala logo, sem escrever nada');
+  await page.screenshot({ path: `${out}/a3-frase-aberta.png` });
   const phrase = await page.textContent('#phr');
   await page.locator('#phrIn').pressSequentially(phrase.slice(0, 40) + 'x', { delay: 2 });
   await page.waitForTimeout(300);
